@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { assets, assetMetadata, handleIptv } from "../src/iptv.ts";
 for (const key of Object.keys(assets) as (keyof typeof assets)[]) {
   const response = await fetch(assets[key], { redirect: "error", signal: AbortSignal.timeout(30000) });
@@ -11,6 +12,14 @@ for (const key of Object.keys(assets) as (keyof typeof assets)[]) {
   const mime = response.headers.get("content-type")?.split(";")[0]?.trim();
   assert.ok(mime === meta.mimeType || mime === "application/octet-stream", key + ": unexpected HTTP MIME " + mime);
   console.log(key, response.status, bytes.length, mime, meta.sha256);
+  // Decode the complete file, not just headers or duration metadata.
+  const decoded = spawnSync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-f", key === "logo" ? "png_pipe" : "mp3", "-i", "pipe:0", ...(key === "logo" ? ["-f","null","-"] : ["-map","0:a:0","-ac","1","-ar","16000","-f","s16le","pipe:1"])], {input:bytes, maxBuffer: 32*1024*1024, timeout:30000});
+  assert.equal(decoded.status, 0, key + " decode: " + (decoded.error?.message ?? decoded.stderr?.toString()));
+  if (key !== "logo") {
+    assert.ok(decoded.stdout.length > 32000, key + " decoded audio too short");
+    assert.ok(decoded.stdout.some(byte => byte !== 0), key + " decoded audio is silent");
+    console.log(key, "MP3 decode PASS", decoded.stdout.length / 32000, "seconds");
+  } else console.log(key, "PNG decode PASS");
 }
 for (const cf of [
   {city:"Windsor",region:"Ontario",country:"CA",timezone:"America/Toronto",latitude:"42.3149",longitude:"-83.0364"},
