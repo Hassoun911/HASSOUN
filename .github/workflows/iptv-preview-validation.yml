@@ -1,0 +1,28 @@
+name: IPTV preview validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'push-server/**'
+      - '.github/workflows/iptv-preview-validation.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.head_ref == 'iptv-location-next'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: push-server
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Verify actual public asset downloads and simulated Worker request
+        run: node --experimental-strip-types scripts/verify-iptv.ts
