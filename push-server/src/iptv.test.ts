@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { handleIptv, location, assets, downloads } from "./iptv";
+import { handleIptv, location, assets, downloads, assetMetadata } from "./iptv";
 const cf = {city:"Windsor",region:"Ontario",country:"CA",timezone:"America/Toronto",latitude:"42.3149",longitude:"-83.0364"};
 describe("IPTV API", () => {
   it("returns rounded coordinates without IP or shared caching", async () => {
@@ -21,8 +21,16 @@ describe("IPTV API", () => {
   });
   it("provides pinned asset and official store links with prayer sequence", async () => {
     const response = handleIptv(new Request("https://example.com/iptv/config"));
-    expect(await response.json()).toMatchObject({ok:true,version:1,assets,downloads,playback:{fajr:["fajr"],isha:["adhan","dua"]}});
+    expect(await response.json()).toMatchObject({ok:true,version:1,assets,assetMetadata,downloads,playback:{fajr:["fajr"],isha:["adhan","dua"]}});
     for (const value of Object.values(assets)) expect(value).toMatch(/^https:\/\/raw\.githubusercontent\.com\/Hassoun911\/HASSOUN\/[a-f0-9]{40}\//);
+  });
+  it("includes integrity metadata for every asset", () => {
+    expect(Object.keys(assetMetadata).sort()).toEqual(Object.keys(assets).sort());
+    for (const [key, meta] of Object.entries(assetMetadata)) {
+      expect(meta.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(meta.sizeBytes).toBeGreaterThan(0);
+      expect(meta.mimeType).toBe(key === "logo" ? "image/png" : "audio/mpeg");
+    }
   });
   it("rejects unknown routes and writes", () => {
     expect(handleIptv(new Request("https://example.com/iptv/unknown")).status).toBe(404);
