@@ -89,7 +89,7 @@ jobs:
       - name: Test audit-recommended dev dependency versions only
         run: |
           set -euo pipefail
-          npm install --package-lock-only --ignore-scripts --save-dev --save-exact wrangler@4.169.1 vitest@4.1.12
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact wrangler@4.169.1 vitest@4.1.12 @cloudflare/workers-types@5.20261129.1
           npm update --package-lock-only --ignore-scripts vite source-map-js
           git diff --stat -- package.json package-lock.json
           git diff -- package.json
