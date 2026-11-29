@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { assets, assetMetadata, handleIptv } from "../src/iptv.ts";
 const failures: string[] = [];
 for (const key of Object.keys(assets) as (keyof typeof assets)[]) {
@@ -16,6 +19,20 @@ for (const key of Object.keys(assets) as (keyof typeof assets)[]) {
   console.log(key, response.status, bytes.length, mime, meta.sha256);
   // Decode the complete file, not just headers or duration metadata.
   const decoded = spawnSync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-f", key === "logo" ? "png_pipe" : "mp3", "-i", "pipe:0", ...(key === "logo" ? ["-f","null","-"] : ["-map","0:a:0","-ac","1","-ar","16000","-f","s16le","pipe:1"])], {input:bytes, maxBuffer: 32*1024*1024, timeout:30000});
+  if (key === "adhan" && decoded.status !== 0) {
+    const dir = mkdtempSync(join(tmpdir(), "iptv-adhan-"));
+    try {
+      const leadingZeros = bytes.findIndex(byte => byte !== 0);
+      console.log("Regular Azan leading zero bytes:", leadingZeros);
+      // Diagnostic only: keep the official original and its strict result unchanged.
+      for (const [label, input] of [["original", bytes], ["leading-zero-trimmed", bytes.subarray(Math.max(0, leadingZeros))]] as const) {
+        const file = join(dir, label + ".mp3");
+        writeFileSync(file, input);
+        const trial = spawnSync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-f", "mp3", "-i", file, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], {maxBuffer:32*1024*1024, timeout:30000});
+        console.log("Regular Azan diagnostic", label, "exit", trial.status, "PCM bytes", trial.stdout?.length ?? 0, "stderr", trial.stderr?.toString(), "SHA-256", createHash("sha256").update(input).digest("hex"));
+      }
+    } finally { rmSync(dir, {recursive:true, force:true}); }
+  }
   assert.equal(decoded.status, 0, key + " decode: " + (decoded.error?.message ?? decoded.stderr?.toString()));
   if (key !== "logo") {
     assert.ok(decoded.stdout.length > 32000, key + " decoded audio too short");
