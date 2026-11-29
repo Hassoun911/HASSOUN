@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { assets, assetMetadata, handleIptv } from "../src/iptv.ts";
+const failures: string[] = [];
 for (const key of Object.keys(assets) as (keyof typeof assets)[]) {
+  try {
   const response = await fetch(assets[key], { redirect: "error", signal: AbortSignal.timeout(30000) });
   assert.equal(response.status, 200, key);
   const bytes = Buffer.from(await response.arrayBuffer());
@@ -20,6 +22,11 @@ for (const key of Object.keys(assets) as (keyof typeof assets)[]) {
     assert.ok(decoded.stdout.some(byte => byte !== 0), key + " decoded audio is silent");
     console.log(key, "MP3 decode PASS", decoded.stdout.length / 32000, "seconds");
   } else console.log(key, "PNG decode PASS");
+  } catch (error) {
+    const message = key + ": " + String(error);
+    failures.push(message);
+    console.error(message);
+  }
 }
 for (const cf of [
   {city:"Windsor",region:"Ontario",country:"CA",timezone:"America/Toronto",latitude:"42.3149",longitude:"-83.0364"},
@@ -40,3 +47,5 @@ for (const cf of [
 }
 assert.equal(handleIptv(new Request("https://example.invalid/iptv/location")).status, 503);
 console.log("Missing metadata fallback: PASS");
+
+assert.equal(failures.length, 0, failures.join("\n"));
