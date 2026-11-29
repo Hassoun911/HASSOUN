@@ -1,4 +1,5 @@
 import app from "./index";
+import { handleIptv } from "./iptv";
 import { getAlexaContext } from "./alexaData";
 import { autoSyncPrayerSchedule, handleAdminPrayerSchedule } from "./adminPrayerSchedule";
 import { handleLocationUsage } from "./locationUsage";
@@ -40,23 +41,7 @@ const handler: ExportedHandler<Env> = {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // IPTV opt-in coarse location; no IP address returned or persisted here.
-    if (request.method === "GET" && url.pathname === "/iptv/location") {
-      const cf = request.cf;
-      const lat = typeof cf?.latitude === "string" ? Number(cf.latitude) : NaN;
-      const lon = typeof cf?.longitude === "string" ? Number(cf.longitude) : NaN;
-      const timezone = typeof cf?.timezone === "string" ? cf.timezone : "";
-      const city = typeof cf?.city === "string" ? cf.city.trim() : "";
-      const country = typeof cf?.country === "string" ? cf.country : "";
-      const region = typeof cf?.region === "string" ? cf.region : "";
-      const headers = {"Content-Type":"application/json","Cache-Control":"private, no-store"};
-      let validZone = false;
-      try { if (timezone) { new Intl.DateTimeFormat("en", {timeZone:timezone}).format(); validZone=true; } } catch {}
-      if (!city || !country || !validZone || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) {
-        return new Response(JSON.stringify({ok:false, error:"Approximate location unavailable"}),{status:503,headers});
-      }
-      return new Response(JSON.stringify({ok:true,city,region,country,timezone,latitude:Math.round(lat*100)/100,longitude:Math.round(lon*100)/100,source:"network-approximate"}),{headers});
-    }
+    if (url.pathname.startsWith("/iptv/")) return handleIptv(request);
 
     // Public HTTPS artwork endpoint for Alexa APL. APL image components do not
     // reliably render data: URLs, so serve the approved dashboard as image/jpeg.
