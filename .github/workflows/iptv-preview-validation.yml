@@ -39,6 +39,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version
+      - name: Generate and verify Android-compatible audio candidates
+        run: node --experimental-strip-types scripts/repair-iptv-audio.ts
+      - name: Upload separate Android audio candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: iptv-android-media-candidates
+          path: |
+            push-server/iptv-media-candidates/*-android.mp3
+            push-server/iptv-media-candidates/manifest.json
+          if-no-files-found: error
       - name: Verify actual public asset downloads, decoding and simulated Worker request
         run: node --experimental-strip-types scripts/verify-iptv.ts
       - name: Run isolated local Cloudflare Worker
@@ -54,5 +64,11 @@ jobs:
           done
           node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-config.json","utf8")); assert.equal(c.version,1); assert.equal(Object.keys(c.assetMetadata).length,4); console.log("Isolated Worker config PASS")'
           code=$(curl -sS -o /tmp/iptv-location.json -w '%{http_code}' http://127.0.0.1:8789/iptv/location)
-          test "$code" = 503
-          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-location.json","utf8")); assert.equal(c.fallback,"manual"); console.log("Isolated Worker missing metadata PASS")'
+          echo "Local Worker location HTTP $code"
+          cat /tmp/iptv-location.json
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-location.json","utf8")); const status=Number(process.argv[1]); if(status===503){assert.equal(c.ok,false);assert.equal(c.fallback,"manual")}else{assert.equal(status,200);assert.equal(c.ok,true);assert.equal(c.source,"network-approximate");assert.ok(c.city && c.timezone && Number.isFinite(c.latitude) && Number.isFinite(c.longitude));assert.ok(!("ip" in c));new Intl.DateTimeFormat("en",{timeZone:c.timezone}).format();} console.log("Isolated Worker location contract PASS",status)' "$code"
+          curl -sS -D /tmp/iptv-headers -o /dev/null http://127.0.0.1:8789/iptv/location
+          grep -qi '^cache-control: private, no-store' /tmp/iptv-headers
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8789/iptv/config)" = 405
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8789/iptv/unknown)" = 404
+          echo "Isolated Worker cache/method/routing PASS"
