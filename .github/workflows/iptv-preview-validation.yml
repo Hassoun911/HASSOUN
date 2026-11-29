@@ -24,8 +24,21 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Check decoder availability
-        run: ffmpeg -version
+      - name: Collect dependency audit (read-only)
+        run: |
+          for scope in all production; do
+            args=()
+            if [ "$scope" = production ]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit "${args[@]}" --json > "/tmp/iptv-audit-$scope.json" || rc=$?
+            echo "Audit scope=$scope exit=$rc"
+            node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(r.error || !r.metadata) { console.error(r.error ?? "No audit metadata"); process.exit(1); } console.log(JSON.stringify({metadata:r.metadata.vulnerabilities,vulnerabilities:r.vulnerabilities},null,2));' "/tmp/iptv-audit-$scope.json"
+          done
+      - name: Install FFmpeg on CI runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
       - name: Verify actual public asset downloads, decoding and simulated Worker request
         run: node --experimental-strip-types scripts/verify-iptv.ts
       - name: Run isolated local Cloudflare Worker
