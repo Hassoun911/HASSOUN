@@ -24,5 +24,21 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Verify actual public asset downloads and simulated Worker request
+      - name: Check decoder availability
+        run: ffmpeg -version
+      - name: Verify actual public asset downloads, decoding and simulated Worker request
         run: node --experimental-strip-types scripts/verify-iptv.ts
+      - name: Run isolated local Cloudflare Worker
+        run: |
+          set -euo pipefail
+          npx --no-install wrangler dev --local --config wrangler.iptv-test.jsonc --ip 127.0.0.1 --port 8789 > /tmp/iptv-worker.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/iptv-worker.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8789/iptv/config > /tmp/iptv-config.json; then break; fi
+            sleep 1
+          done
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-config.json","utf8")); assert.equal(c.version,1); assert.equal(Object.keys(c.assetMetadata).length,4); console.log("Isolated Worker config PASS")'
+          code=$(curl -sS -o /tmp/iptv-location.json -w '%{http_code}' http://127.0.0.1:8789/iptv/location)
+          test "$code" = 503
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-location.json","utf8")); assert.equal(c.fallback,"manual"); console.log("Isolated Worker missing metadata PASS")'
