@@ -42,6 +42,7 @@ jobs:
       - name: Verify actual public asset downloads, decoding and simulated Worker request
         run: node --experimental-strip-types scripts/verify-iptv.ts
       - name: Run isolated local Cloudflare Worker
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           npx --no-install wrangler dev --local --config wrangler.iptv-test.jsonc --ip 127.0.0.1 --port 8789 > /tmp/iptv-worker.log 2>&1 &
