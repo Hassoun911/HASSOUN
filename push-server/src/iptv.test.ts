@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { handleIptv, location, assets, downloads, assetMetadata } from "./iptv";
+import { handleIptv, location, assets, downloads, assetMetadata, androidAssets, androidAssetMetadata } from "./iptv";
 const cf = {city:"Windsor",region:"Ontario",country:"CA",timezone:"America/Toronto",latitude:"42.3149",longitude:"-83.0364"};
 describe("IPTV API", () => {
   it("returns rounded coordinates without IP or shared caching", async () => {
@@ -31,6 +31,19 @@ describe("IPTV API", () => {
       expect(meta.sizeBytes).toBeGreaterThan(0);
       expect(meta.mimeType).toBe(key === "logo" ? "image/png" : "audio/mpeg");
     }
+  });
+  it("selects Android candidates explicitly without modifying original profile", async () => {
+    const original = await handleIptv(new Request("https://example.com/iptv/config?platform=original")).json();
+    const android = await handleIptv(new Request("https://example.com/iptv/config?platform=android")).json();
+    expect(original).toMatchObject({assets,assetMetadata});
+    expect(android).toMatchObject({version:1,mediaProfile:"android-v1",listeningApprovalRequired:true,assets:androidAssets,assetMetadata:androidAssetMetadata,downloads,playback:{fajr:["fajr"],dhuhr:["adhan","dua"],asr:["adhan","dua"],maghrib:["adhan","dua"],isha:["adhan","dua"]}});
+    expect(androidAssets.fajr).toBe(assets.fajr);
+    expect(androidAssets.logo).toBe(assets.logo);
+    expect(androidAssets.adhan).not.toBe(assets.adhan);
+    expect(androidAssets.dua).not.toBe(assets.dua);
+    expect(androidAssetMetadata.adhan.sha256).not.toBe(assetMetadata.adhan.sha256);
+    expect(androidAssetMetadata.dua.sha256).not.toBe(assetMetadata.dua.sha256);
+    expect(handleIptv(new Request("https://example.com/iptv/config?platform=unknown")).status).toBe(400);
   });
   it("rejects unknown routes and writes", () => {
     expect(handleIptv(new Request("https://example.com/iptv/unknown")).status).toBe(404);
