@@ -30,6 +30,12 @@ export const assetMetadata = {
     "sizeBytes": 663860
   }
 } as const;
+const androidRoot = "https://raw.githubusercontent.com/Hassoun911/HASSOUN/ba454eb89c9fa114133a05ff151690b9b91ccad2/push-server/media/android-v1/";
+export const androidAssets = {...assets, adhan:androidRoot+"adhan-android.mp3", dua:androidRoot+"dua-android.mp3"};
+export const androidAssetMetadata = {...assetMetadata,
+  adhan:{sha256:"6799e1d180d7f9fd59473ba2713b4be632425e95330ad0075dd26e619a468b7e",sizeBytes:3634616,mimeType:"audio/mpeg"},
+  dua:{sha256:"1f608bb9c57df14f5904c9d4f0267124330776fef5943ba0e571b24696d6646d",sizeBytes:277567,mimeType:"audio/mpeg"}
+} as const;
 export const downloads = {
   android: "https://play.google.com/store/apps/details?id=ca.wopt.windsorprayertimes",
   ios: "https://apps.apple.com/ca/app/hassoun/id6804563934"
@@ -54,9 +60,15 @@ export function location(cf: Record<string, unknown> | undefined) {
   return json({ok:true,city,region,country,timezone,latitude,longitude,source:"network-approximate"});
 }
 export function handleIptv(request: Request): Response {
-  const path = new URL(request.url).pathname;
+  const url = new URL(request.url);
+  const path = url.pathname;
   if (request.method !== "GET") return new Response(null,{status:405,headers:{Allow:"GET","Cache-Control":"no-store"}});
   if (path === "/iptv/location") return location(request.cf as Record<string, unknown> | undefined);
-  if (path === "/iptv/config") return json({ok:true,version:1,locationPath:"/iptv/location",assets,assetMetadata,downloads,playback:{fajr:["fajr"],dhuhr:["adhan","dua"],asr:["adhan","dua"],maghrib:["adhan","dua"],isha:["adhan","dua"]}});
+  if (path === "/iptv/config") {
+    const platform = url.searchParams.get("platform");
+    if (platform !== null && platform !== "android" && platform !== "original") return json({ok:false,error:"Unsupported platform"},400);
+    const android = platform === "android";
+    return json({ok:true,version:1,locationPath:"/iptv/location",assets:android?androidAssets:assets,assetMetadata:android?androidAssetMetadata:assetMetadata,...(android?{mediaProfile:"android-v1",listeningApprovalRequired:true}:{}),downloads,playback:{fajr:["fajr"],dhuhr:["adhan","dua"],asr:["adhan","dua"],maghrib:["adhan","dua"],isha:["adhan","dua"]}});
+  }
   return json({ok:false,error:"Not found"},404);
 }
