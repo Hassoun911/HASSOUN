@@ -26,6 +26,7 @@ jobs:
           artifact-ids: '15335742110'
           run-id: '46326076403'
           github-token: ${{ github.token }}
+          merge-multiple: true
           path: /tmp/iptv-approved-media
       - name: Download tested lockfile artifact
         uses: actions/download-artifact@v4
@@ -33,6 +34,7 @@ jobs:
           artifact-ids: '15336515925'
           run-id: '46326160068'
           github-token: ${{ github.token }}
+          merge-multiple: true
           path: /tmp/iptv-approved-deps
       - name: Verify exact bytes and commit only approved paths
         env:
