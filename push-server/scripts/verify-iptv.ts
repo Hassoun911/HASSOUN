@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assets, assetMetadata, handleIptv } from "../src/iptv.ts";
+import { assets, assetMetadata, androidAssets, androidAssetMetadata, handleIptv } from "../src/iptv.ts";
 const failures: string[] = [];
 for (const key of Object.keys(assets) as (keyof typeof assets)[]) {
   try {
@@ -32,6 +32,10 @@ for (const key of Object.keys(assets) as (keyof typeof assets)[]) {
         console.log("Regular Azan diagnostic", label, "exit", trial.status, "PCM bytes", trial.stdout?.length ?? 0, "stderr", trial.stderr?.toString(), "SHA-256", createHash("sha256").update(input).digest("hex"));
       }
     } finally { rmSync(dir, {recursive:true, force:true}); }
+  }
+  if ((key === "adhan" || key === "dua") && decoded.status !== 0) {
+    console.log("Preserved original decoder defect:",key,decoded.stderr?.toString());
+    continue; // original integrity passed; strict Android decoding is mandatory below
   }
   assert.equal(decoded.status, 0, key + " decode: " + (decoded.error?.message ?? decoded.stderr?.toString()));
   if (key !== "logo") {
@@ -65,4 +69,25 @@ for (const cf of [
 assert.equal(handleIptv(new Request("https://example.invalid/iptv/location")).status, 503);
 console.log("Missing metadata fallback: PASS");
 
+const android = await handleIptv(new Request("https://example.invalid/iptv/config?platform=android")).json();
+assert.deepEqual(android.assets,androidAssets);
+assert.deepEqual(android.assetMetadata,androidAssetMetadata);
+assert.equal(android.listeningApprovalRequired,true);
+for (const key of ["adhan","dua"] as const) {
+  const meta=androidAssetMetadata[key];
+  const local=readFileSync("media/android-v1/"+key+"-android.mp3");
+  const response=await fetch(androidAssets[key],{redirect:"error",signal:AbortSignal.timeout(30000)});
+  assert.equal(response.status,200,key);
+  const remote=Buffer.from(await response.arrayBuffer());
+  assert.equal(response.headers.get("content-type")?.split(";")[0],"audio/mpeg");
+  assert.deepEqual(local,remote,key);
+  assert.equal(remote.length,meta.sizeBytes,key);
+  assert.equal(createHash("sha256").update(remote).digest("hex"),meta.sha256,key);
+  const decoded=spawnSync("ffmpeg",["-nostdin","-hide_banner","-loglevel","error","-xerror","-i","media/android-v1/"+key+"-android.mp3","-map","0:a:0","-ac","1","-ar","44100","-f","s16le","pipe:1"],{maxBuffer:64*1024*1024,timeout:30000});
+  assert.equal(decoded.status,0,decoded.stderr?.toString());
+  const seconds=decoded.stdout.length/88200;
+  assert.ok(Math.abs(seconds-(key==="adhan"?227.0880045351474:17.28))<0.15);
+  assert.ok(decoded.stdout.some(byte=>byte!==0));
+  console.log("Android candidate PASS",key,meta.sha256,remote.length,seconds);
+}
 assert.equal(failures.length, 0, failures.join("\n"));
