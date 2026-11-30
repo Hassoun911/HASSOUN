@@ -1,0 +1,64 @@
+name: Import approved IPTV candidates
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize]
+    paths:
+      - '.github/workflows/iptv-import-approved-candidates.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  import:
+    if: github.event.pull_request.number == 35 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'iptv-location-next'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: iptv-location-next
+          fetch-depth: 1
+      - name: Download approved media artifact
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15335742110'
+          run-id: '46326076403'
+          github-token: ${{ github.token }}
+          path: /tmp/iptv-approved-media
+      - name: Download tested lockfile artifact
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15336515925'
+          run-id: '46326160068'
+          github-token: ${{ github.token }}
+          path: /tmp/iptv-approved-deps
+      - name: Verify exact bytes and commit only approved paths
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = iptv-location-next
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          cd /tmp/iptv-approved-media
+          sha256sum -c <<'EOF'
+          6799e1d180d7f9fd59473ba2713b4be632425e95330ad0075dd26e619a468b7e  adhan-android.mp3
+          1f608bb9c57df14f5904c9d4f0267124330776fef5943ba0e571b24696d6646d  dua-android.mp3
+          41e93dd11b6b9879617e81a6274650641c8c0e85442b043df2fab229b4179487  manifest.json
+          EOF
+          cd /tmp/iptv-approved-deps
+          sha256sum -c <<'EOF'
+          c1e7545c700c9a9c3dcd4d9c58cdab6b96cc8298f5dbbbaac3d0f2be00268168  package.json
+          e495b209c54aaf83f901db80275f5ff8321d6d194b9155f29ecc4c35b89828ba  package-lock.json
+          EOF
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p push-server/media/android-v1
+          cp /tmp/iptv-approved-media/{adhan-android.mp3,dua-android.mp3,manifest.json} push-server/media/android-v1/
+          cp /tmp/iptv-approved-deps/{package.json,package-lock.json} push-server/
+          git add -- push-server/media/android-v1/adhan-android.mp3 push-server/media/android-v1/dua-android.mp3 push-server/media/android-v1/manifest.json push-server/package.json push-server/package-lock.json
+          git diff --cached --stat
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Commit verified Android media and tested dependency lockfile'
+          git push origin HEAD:refs/heads/iptv-location-next
+          git rev-parse HEAD
