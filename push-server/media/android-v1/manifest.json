@@ -1,0 +1,30 @@
+{
+  "adhan": {
+    "sourceSha256": "b7f20c4045f633b27f62e7a8928c823f9ea560cdf925d3671bee3c7578542354",
+    "sha256": "6799e1d180d7f9fd59473ba2713b4be632425e95330ad0075dd26e619a468b7e",
+    "sizeBytes": 3634616,
+    "mimeType": "audio/mpeg",
+    "durationSeconds": 227.0880045351474,
+    "recoveredSourceSeconds": 227.0880045351474,
+    "peak": 24951,
+    "rms": 4355.2684530236165,
+    "sourceDecoderErrors": "[mp3float @ 0x583a36532180] Header missing\n[aist#0:0/mp3 @ 0x583a3653aa40] [dec:mp3float @ 0x583a36531b00] Error submitting packet to decoder: Invalid data found when processing input",
+    "sampleRate": 44100,
+    "channels": 1,
+    "bitrate": 128000
+  },
+  "dua": {
+    "sourceSha256": "f80fd2995b435e4377387bd0604a93e3fe821ce37526f3b7e052568e970eb361",
+    "sha256": "1f608bb9c57df14f5904c9d4f0267124330776fef5943ba0e571b24696d6646d",
+    "sizeBytes": 277567,
+    "mimeType": "audio/mpeg",
+    "durationSeconds": 17.28,
+    "recoveredSourceSeconds": 17.28,
+    "peak": 19483,
+    "rms": 3182.0569539851904,
+    "sourceDecoderErrors": "[mp3float @ 0x5ab34f5c8240] Header missing\n[aist#0:0/mp3 @ 0x5ab34f5d23c0] [dec:mp3float @ 0x5ab34f5c7c00] Error submitting packet to decoder: Invalid data found when processing input",
+    "sampleRate": 44100,
+    "channels": 1,
+    "bitrate": 128000
+  }
+}

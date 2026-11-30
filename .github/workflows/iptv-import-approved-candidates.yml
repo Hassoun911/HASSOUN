@@ -1,0 +1,11 @@
+name: Import approved IPTV candidates (completed)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/iptv-location-next'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Import completed in ba454eb89c9fa114133a05ff151690b9b91ccad2. See PR 35. No writes or deployment.'

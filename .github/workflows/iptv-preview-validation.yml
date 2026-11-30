@@ -1,0 +1,70 @@
+name: IPTV preview validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'push-server/**'
+      - '.github/workflows/iptv-preview-validation.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.head_ref == 'iptv-location-next'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: push-server
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build staging Worker without deploying
+        run: npx --no-install wrangler deploy --dry-run --config wrangler.iptv-staging.jsonc --outdir /tmp/hassoun-iptv-staging-build
+      - name: Collect dependency audit (read-only)
+        run: |
+          for scope in all production; do
+            args=()
+            if [ "$scope" = production ]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit "${args[@]}" --json > "/tmp/iptv-audit-$scope.json" || rc=$?
+            echo "Audit scope=$scope exit=$rc"
+            test "$rc" = 0
+            node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(r.error || !r.metadata) { console.error(r.error ?? "No audit metadata"); process.exit(1); } console.log(JSON.stringify({metadata:r.metadata.vulnerabilities,vulnerabilities:r.vulnerabilities},null,2));' "/tmp/iptv-audit-$scope.json"
+          done
+      - name: Install FFmpeg on CI runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+      - name: Verify actual public asset downloads, decoding and simulated Worker request
+        run: node --experimental-strip-types scripts/verify-iptv.ts
+      - name: Run isolated local Cloudflare Worker
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          npx --no-install wrangler dev --local --config wrangler.iptv-test.jsonc --ip 127.0.0.1 --port 8789 > /tmp/iptv-worker.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/iptv-worker.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8789/iptv/config > /tmp/iptv-config.json; then break; fi
+            sleep 1
+          done
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-config.json","utf8")); assert.equal(c.version,1); assert.equal(Object.keys(c.assetMetadata).length,4); console.log("Isolated Worker config PASS")'
+          curl -fsS "http://127.0.0.1:8789/iptv/config?platform=android" > /tmp/iptv-android.json
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-android.json","utf8")); assert.equal(c.mediaProfile,"android-v1"); assert.equal(c.listeningApprovalRequired,true); assert.equal(c.assetMetadata.adhan.sizeBytes,3634616); console.log("Isolated Android config PASS")'
+          code=$(curl -sS -o /tmp/iptv-location.json -w '%{http_code}' http://127.0.0.1:8789/iptv/location)
+          echo "Local Worker location HTTP $code"
+          cat /tmp/iptv-location.json
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-location.json","utf8")); const status=Number(process.argv[1]); if(status===503){assert.equal(c.ok,false);assert.equal(c.fallback,"manual")}else{assert.equal(status,200);assert.equal(c.ok,true);assert.equal(c.source,"network-approximate");assert.ok(c.city && c.timezone && Number.isFinite(c.latitude) && Number.isFinite(c.longitude));assert.ok(!("ip" in c));new Intl.DateTimeFormat("en",{timeZone:c.timezone}).format();} console.log("Isolated Worker location contract PASS",status)' "$code"
+          curl -sS -D /tmp/iptv-headers -o /dev/null http://127.0.0.1:8789/iptv/location
+          grep -qi '^cache-control: private, no-store' /tmp/iptv-headers
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8789/iptv/config)" = 405
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8789/iptv/unknown)" = 404
+          echo "Isolated Worker cache/method/routing PASS"
+          node --experimental-strip-types scripts/benchmark-iptv.ts
