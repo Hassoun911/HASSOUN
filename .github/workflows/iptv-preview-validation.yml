@@ -32,6 +32,7 @@ jobs:
             rc=0
             npm audit "${args[@]}" --json > "/tmp/iptv-audit-$scope.json" || rc=$?
             echo "Audit scope=$scope exit=$rc"
+            test "$rc" = 0
             node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(r.error || !r.metadata) { console.error(r.error ?? "No audit metadata"); process.exit(1); } console.log(JSON.stringify({metadata:r.metadata.vulnerabilities,vulnerabilities:r.vulnerabilities},null,2));' "/tmp/iptv-audit-$scope.json"
           done
       - name: Install FFmpeg on CI runner
@@ -39,16 +40,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version
-      - name: Generate and verify Android-compatible audio candidates
-        run: node --experimental-strip-types scripts/repair-iptv-audio.ts
-      - name: Upload separate Android audio candidates
-        uses: actions/upload-artifact@v4
-        with:
-          name: iptv-android-media-candidates
-          path: |
-            push-server/iptv-media-candidates/*-android.mp3
-            push-server/iptv-media-candidates/manifest.json
-          if-no-files-found: error
       - name: Verify actual public asset downloads, decoding and simulated Worker request
         run: node --experimental-strip-types scripts/verify-iptv.ts
       - name: Run isolated local Cloudflare Worker
@@ -63,6 +54,8 @@ jobs:
             sleep 1
           done
           node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-config.json","utf8")); assert.equal(c.version,1); assert.equal(Object.keys(c.assetMetadata).length,4); console.log("Isolated Worker config PASS")'
+          curl -fsS "http://127.0.0.1:8789/iptv/config?platform=android" > /tmp/iptv-android.json
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("/tmp/iptv-android.json","utf8")); assert.equal(c.mediaProfile,"android-v1"); assert.equal(c.listeningApprovalRequired,true); assert.equal(c.assetMetadata.adhan.sizeBytes,3634616); console.log("Isolated Android config PASS")'
           code=$(curl -sS -o /tmp/iptv-location.json -w '%{http_code}' http://127.0.0.1:8789/iptv/location)
           echo "Local Worker location HTTP $code"
           cat /tmp/iptv-location.json
@@ -72,43 +65,3 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8789/iptv/config)" = 405
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8789/iptv/unknown)" = 404
           echo "Isolated Worker cache/method/routing PASS"
-
-  dependency-candidate:
-    if: github.head_ref == 'iptv-location-next'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: push-server
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Test audit-recommended dev dependency versions only
-        run: |
-          set -euo pipefail
-          npm install --package-lock-only --ignore-scripts --save-dev --save-exact wrangler@4.169.1 vitest@4.1.12 @cloudflare/workers-types@5.20261129.1
-          npm update --package-lock-only --ignore-scripts vite source-map-js
-          git diff --stat -- package.json package-lock.json
-          git diff -- package.json
-          npm ci
-          npm run typecheck
-          npm test
-          for scope in all production; do
-            args=()
-            if [ "$scope" = production ]; then args+=(--omit=dev); fi
-            rc=0
-            npm audit "${args[@]}" --json > "/tmp/iptv-candidate-audit-$scope.json" || rc=$?
-            echo "Candidate audit scope=$scope exit=$rc"
-            node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(r.error || !r.metadata) { console.error(r.error ?? "No audit metadata"); process.exit(1); } console.log(JSON.stringify({metadata:r.metadata.vulnerabilities,vulnerabilities:r.vulnerabilities},null,2));' "/tmp/iptv-candidate-audit-$scope.json"
-          done
-      - name: Retain tested dependency candidate without committing
-        uses: actions/upload-artifact@v4
-        with:
-          name: iptv-dev-dependency-candidate
-          path: |
-            push-server/package.json
-            push-server/package-lock.json
-          if-no-files-found: error
