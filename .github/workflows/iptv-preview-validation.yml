@@ -24,6 +24,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Build staging Worker without deploying
+        run: npx --no-install wrangler deploy --dry-run --config wrangler.iptv-staging.jsonc --outdir /tmp/hassoun-iptv-staging-build
       - name: Collect dependency audit (read-only)
         run: |
           for scope in all production; do
