@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 const base=process.env.PUSH_WORKER_URL;
-if(!base||new URL(base).protocol!=="https:")throw new Error("Set HTTPS PUSH_WORKER_URL");
+if(!base)throw new Error("Set PUSH_WORKER_URL");
+const target=new URL(base);
+if(target.protocol!=="https:" && !(process.env.IPTV_ALLOW_LOCAL_TEST==="1" && target.protocol==="http:" && target.hostname==="127.0.0.1"))throw new Error("HTTPS required outside isolated local tests");
 const post=async(path,data)=>{const r=await fetch(new URL("/iptv/pair/"+path,base),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});return {status:r.status,body:await r.json()}};
 const start=await post("start",{});
 assert.equal(start.status,200);
