@@ -1,4 +1,5 @@
 import app from "./index";
+import { handleIptvLocationPairing } from "./iptvLocationPairing";
 import { getAlexaContext } from "./alexaData";
 import { autoSyncPrayerSchedule, handleAdminPrayerSchedule } from "./adminPrayerSchedule";
 import { handleLocationUsage } from "./locationUsage";
@@ -39,6 +40,7 @@ async function alexaDashboardArtwork(): Promise<Response> {
 const handler: ExportedHandler<Env> = {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/iptv/pair/")) return handleIptvLocationPairing(request, env);
 
     // Public HTTPS artwork endpoint for Alexa APL. APL image components do not
     // reliably render data: URLs, so serve the approved dashboard as image/jpeg.
