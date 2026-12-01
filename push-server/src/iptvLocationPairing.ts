@@ -16,14 +16,20 @@ send.onclick=async()=>{send.disabled=true;try{const r=await fetch('/iptv/pair/su
 </script></body></html>`,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'","Permissions-Policy":"geolocation=(self)"}});
   }
   if(req.method!=="POST")return json({error:"method"},405);
+  const origin=req.headers.get("Origin");if(origin&&origin!==url.origin)return json({error:"origin"},403);
+  const contentLength=Number(req.headers.get("Content-Length")||0);if(contentLength>2048)return json({error:"too large"},413);
   if(path==="/iptv/pair/start"){
     const code=token(), receiver=token();
     await env.DB.prepare("DELETE FROM iptv_location_pairing WHERE expires_at <= ?").bind(now).run();
-    await env.DB.prepare("INSERT INTO iptv_location_pairing(token_hash,receiver_hash,expires_at) VALUES(?,?,?)").bind(await hash(code),await hash(receiver),now+ttl).run();
+    const inserted=await env.DB.prepare("INSERT INTO iptv_location_pairing(token_hash,receiver_hash,expires_at) SELECT ?,?,? WHERE (SELECT COUNT(*) FROM iptv_location_pairing WHERE expires_at>?) < 2000").bind(await hash(code),await hash(receiver),now+ttl,now).run();
+    if(inserted.meta.changes!==1)return json({error:"pairing capacity reached"},429);
     return json({token:code,receiver,expiresAt:now+ttl,phoneUrl:url.origin+"/iptv/pair/phone#"+code});
   }
   if(!["/iptv/pair/submit","/iptv/pair/poll","/iptv/pair/cancel"].includes(path))return json({error:"not found"},404);
-  const raw=await req.text();if(raw.length>2048)return json({error:"too large"},413);
+  if(!req.headers.get("Content-Type")?.toLowerCase().startsWith("application/json"))return json({error:"content type"},415);
+  const reader=req.body?.getReader();if(!reader)return json({error:"invalid body"},400);
+  let size=0;const decoder=new TextDecoder();let raw="";
+  try{for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>2048){await reader.cancel();return json({error:"too large"},413)}raw+=decoder.decode(chunk.value,{stream:true})}raw+=decoder.decode()}finally{reader.releaseLock()}
   let body:any;try{body=JSON.parse(raw)}catch{return json({error:"invalid body"},400)}
   if(!body||!valid(body.token))return json({error:"invalid token"},400);
   const key=await hash(body.token);
