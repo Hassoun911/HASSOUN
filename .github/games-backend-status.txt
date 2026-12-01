@@ -1,6 +1,6 @@
 games_backend=ready
 worker=https://wopt-prayer-push.wopt-windsor.workers.dev
 verified_game=wordrace
-verified_room_code=XBAQ55
-verified_at=2026-11-13T03:17:05Z
-source_commit=5eabf66ece30eeb9e55923a781fec8241e36ecd7
+verified_room_code=PMWV33
+verified_at=2026-12-01T17:57:19Z
+source_commit=e7b1b5ae302a5c085942a6a1d17e44bd7c43d29a
