@@ -36,3 +36,16 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Validate actual D1 pairing migration and HTTP exchange
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute wopt-prayer-push --local --file=migrations/0099_iptv_location_pairing.sql
+          npx wrangler dev --local --port 8787 > /tmp/iptv-worker.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/iptv-worker.log' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/iptv/pair/phone >/dev/null; then break; fi
+            sleep 2
+          done
+          PUSH_WORKER_URL=http://127.0.0.1:8787 IPTV_ALLOW_LOCAL_TEST=1 node scripts/smoke-iptv-location-pairing.mjs
