@@ -44,6 +44,9 @@ const sections = [
   },
 ] as const;
 
+const adminIconPaths: Record<string,string> = {"Dashboard":"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z","Users":"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M22 21v-2a4 4 0 0 0-3-4 M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M17 3a4 4 0 0 1 0 8","School":"M2 10l10-5 10 5-10 5z M6 12v6q6 4 12 0v-6 M22 10v7","Content":"M12 5v16 M3 4h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v15h-5a4 4 0 0 0-4 2 4 4 0 0 0-4-2H3z","Support":"M21 11a9 9 0 0 1-9 9H3l2-5a9 9 0 1 1 16-4z","Email":"M3 5h18v14H3z M3 6l9 7 9-7","Push":"M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9 M10 21h4","App Control":"M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6","Games":"M7 7h10c3 0 5 7 5 10s-3 3-5 0l-2-2H9l-2 2c-2 3-5 3-5 0S4 7 7 7z M6 11h4 M8 9v4 M16 11h.01 M19 13h.01","Prayer Schedule":"M3 21h18 M5 21V10l2-3 2 3v11 M15 21V10l2-3 2 3v11 M9 12q3-8 6 0 M11 21v-4h2v4","Reports":"M3 3v18h18 M7 16v-4 M12 16V7 M17 16v-7","Admins":"M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4","Audit":"M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4","System Health":"M3 12h4l3-7 4 14 3-7h4","Open Hassoun":"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M2 12h20 M12 2c-6 5-6 15 0 20 6-5 6-15 0-20"};
+function AdminIcon({label}:{label:string}) { return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={adminIconPaths[label] || adminIconPaths.Dashboard}/></svg>; }
+
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/admin/";
   const isDashboard = pathname === "/admin" || pathname === "/admin/";
@@ -159,8 +162,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         .admin-side-link{position:relative;display:flex;align-items:center;height:46px;margin:4px 8px;padding:0 12px;border-radius:12px;text-decoration:none;color:#dfece8;gap:12px;transition:background .15s ease,color .15s ease}
         .admin-side-link:hover{background:rgba(255,255,255,.1);color:white}
         .admin-side-link.active{background:#f8f3e8;color:#12493c;font-weight:850;box-shadow:0 5px 14px rgba(0,0,0,.1)}
-        .admin-side-icon{width:28px;flex:0 0 28px;text-align:center;font-size:18px;line-height:1}
-        .admin-side-text{font-size:13px;white-space:nowrap;opacity:0;transition:opacity .12s ease}
+        .admin-side-icon{width:28px;flex:0 0 28px;display:grid;place-items:center;color:#b9d7ce;font-size:18px;line-height:1}
+        .admin-side-link.active .admin-side-icon{color:#12493c}.admin-side-text{font-size:13px;white-space:nowrap;opacity:0;transition:opacity .12s ease}
         .admin-shell[data-expanded="1"] .admin-side-text{opacity:1}
         .admin-shell[data-expanded="0"] .admin-side-link::after{content:attr(data-label);position:fixed;left:74px;background:#173f35;color:white;padding:7px 9px;border-radius:8px;font-size:12px;font-weight:750;opacity:0;pointer-events:none;transform:translateX(-4px);transition:.12s;white-space:nowrap;z-index:1300}
         .admin-shell[data-expanded="0"] .admin-side-link:hover::after{opacity:1;transform:none}
@@ -211,11 +214,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           {sections.map((section) => (
             <div key={section.label}>
               <div className="admin-section-label">{section.label}</div>
-              {section.items.map(([href, icon, label]) => {
+              {section.items.map(([href, , label]) => {
                 const isActive = active(href);
                 return (
                   <a key={href} href={href} onClick={closeOnMobile} className={`admin-side-link${isActive ? " active" : ""}`} data-label={label} title={!expanded ? label : undefined} aria-current={isActive ? "page" : undefined}>
-                    <span className="admin-side-icon">{icon}</span>
+                    <span className="admin-side-icon"><AdminIcon label={label}/></span>
                     <span className="admin-side-text">{label}</span>
                   </a>
                 );
@@ -225,7 +228,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </nav>
         <div className="admin-side-bottom">
           <a href="/" target="_blank" rel="noreferrer" data-label="Open Hassoun">
-            <span className="admin-side-icon">🌐</span>
+            <span className="admin-side-icon"><AdminIcon label="Open Hassoun"/></span>
             <span className="admin-side-text">Open Hassoun</span>
           </a>
         </div>
