@@ -32,8 +32,8 @@ export default function PasswordResetLink() {
       link.style.padding = '2px 8px 6px';
       link.style.marginTop = '-2px';
 
-      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"], button');
-      if (submit) form.insertBefore(link, submit);
+      const submit = Array.from(form.children).find((child) => child instanceof HTMLButtonElement && child.type === "submit");
+      if (submit && submit.parentNode === form) form.insertBefore(link, submit);
       else form.appendChild(link);
     };
 
