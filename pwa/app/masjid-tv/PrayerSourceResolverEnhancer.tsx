@@ -6,7 +6,7 @@ import { CANADA_PROVINCES, geocodeCanadaLocation, searchMosques } from "./mosque
 const STORAGE="hassoun:web-masjid-tv:v2";
 const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
 const LIST_KEY="hassoun:paired-displays:v2";
-const WIA="https://raw.githubusercontent.com/Hassoun911/WOPT/main/windsor_islamic_association_2026_prayer_times.json";
+const WIA="https://raw.githubusercontent.com/Hassoun911/HASSOUN/main/windsor_islamic_association_2026_prayer_times.json";
 const PRAYERS=["fajr","dhuhr","asr","maghrib","isha"] as const;
 type Device={id:string;code:string;name:string;token:string;pairedAt:string};
 type Remote={name:string;settings:Record<string,any>;revision?:number};
@@ -23,7 +23,8 @@ async function resolveToday(settings:Record<string,any>){
   const today=dateKey();if(settings.prayerSourceMode==="manual"||complete(settings.prayerSchedule?.[today]))return settings;
   let adhan:Record<string,string>|null=null,source="",working={...settings};
   const city=String(working.prayerCity||working.mosqueLocation||"").toLowerCase(),mosque=String(working.selectedMosqueName||working.mosqueName||"").toLowerCase();
-  const windsor=city.includes("windsor")||mosque.includes("al hijra")||mosque.includes("windsor islamic");
+  const unconfigured=!working.prayerCity&&!working.prayerLatitude&&!working.selectedMosqueName&&(!working.mosqueLocation||working.mosqueLocation==="Mosque location not set");if(unconfigured)working={...working,prayerCity:"Windsor",prayerProvince:"Ontario",mosqueLocation:"Windsor, Ontario (default)"};
+  const windsor=working.prayerSourceMode!=="calculated"&&(unconfigured||city.includes("windsor")||mosque.includes("al hijra")||mosque.includes("windsor islamic"));
   try{
     if(windsor){const r=await fetch(WIA,{cache:"no-store"});if(r.ok){const j=await r.json();adhan=j.prayer_times?.[today]||null;if(adhan)source="Official Windsor Islamic Association timetable"}}
     let lat=String(working.prayerLatitude||""),lon=String(working.prayerLongitude||"");
@@ -35,13 +36,13 @@ async function resolveToday(settings:Record<string,any>){
     if(!adhan&&working.prayerCity){const method=Number(working.calculationMethod||2),cityQuery=[working.prayerCity,working.prayerProvince].filter(Boolean).join(", ");const r=await fetch(`https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(cityQuery)}&country=${encodeURIComponent(working.prayerCountry||"Canada")}&method=${method}`,{cache:"no-store"});if(r.ok){const j=await r.json();adhan=normalizeAladhan(j?.data?.timings||{});source="Calculated by city / province (AlAdhan)"}}
   }catch{}
   if(!adhan||!PRAYERS.every(p=>String(adhan?.[p]||"").trim()))return working;
-  const prayerSchedule={...(working.prayerSchedule||{})};prayerSchedule[today]={...(prayerSchedule[today]||{}),adhan:{...adhan,...(prayerSchedule[today]?.adhan||{})}};
+  const prayerSchedule={...(working.prayerSchedule||{})};prayerSchedule[today]={...(prayerSchedule[today]||{}),adhan:{...adhan,...Object.fromEntries(Object.entries(prayerSchedule[today]?.adhan||{}).filter(([,v])=>String(v||"").trim()))}};
   const loc=[working.prayerCity,working.prayerProvince,working.prayerPostalCode].filter(Boolean).join(", ");return {...working,prayerSchedule,prayerSourceResolved:source,mosqueLocation:working.mosqueLocation||loc};
 }
 
 export default function PrayerSourceResolverEnhancer(){
   useEffect(()=>{
-    let stopped=false;const tv=async()=>{if(stopped||location.pathname.includes('/masjid-tv/devices'))return;const s=readLocal(),n=await resolveToday(s);if(JSON.stringify(n)!==JSON.stringify(s))writeLocal(n)};void tv();const tvTimer=window.setInterval(()=>void tv(),60000);
+    let stopped=false;const tv=async()=>{if(stopped||location.pathname.includes('/masjid-tv/devices'))return;const s=readLocal(),n=await resolveToday(s);if(JSON.stringify(n)!==JSON.stringify(s))writeLocal({...readLocal(),...n})};void tv();const tvTimer=window.setInterval(()=>void tv(),60000);
     const admin=async()=>{
       if(stopped||!location.pathname.includes('/masjid-tv/devices'))return;const device=activeDevice();if(!device)return;const h=Array.from(document.querySelectorAll('h2')).find(x=>(x.textContent||'').includes('Live display editor'));const section=h?.closest('section');if(!section||section.querySelector('[data-prayer-source-resolver="1"]'))return;
       let remote:Remote;try{remote=await loadRemote(device)}catch{return}
