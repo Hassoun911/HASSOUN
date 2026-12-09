@@ -195,6 +195,16 @@ async function renderEmail(env: Env, row: OutboxRow) {
   return appendEnhancements(builtIn, extra, activeProfile, content, row.locale, rawData);
 }
 
+export async function previewEmail(env: Env, key: string, category: string, locale: Locale, prayer: string) {
+  const kind = key === "prayer_alert" ? "prayer" : key.startsWith("campaign_") ? (category === "system" ? "announcement" : category) : key;
+  const times: Record<string,string> = {fajr:"06:17",dhuhr:"12:24",asr:"14:42",maghrib:"17:03",isha:"18:24"};
+  const data = {prayer, prayerTime:times[prayer] || times.asr, prayerTimes:times, kind:"athan", locationLabel:"Windsor, Ontario, Canada (sample)", timezone:"America/Toronto", manageUrl:"https://hassoun.app/", verificationUrl:"https://hassoun.app/", resetUrl:"https://hassoun.app/"};
+  const rendered = await renderEmail(env,{id:0,delivery_id:null,subscriber_id:null,recipient_email:"preview@example.invalid",locale,kind,template_key:key,template_data_json:JSON.stringify(data),idempotency_key:null,attempts:0});
+  let html=rendered.html;
+  for(const a of rendered.attachments || []) html=html.split("cid:"+a.content_id).join("data:"+a.content_type+";base64,"+a.content);
+  return {subject:rendered.subject,html};
+}
+
 async function sendResend(env: Env, row: OutboxRow, email: RenderedEmail) {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) throw new Error("Email provider is not configured");
   const response = await fetch("https://api.resend.com/emails", {
