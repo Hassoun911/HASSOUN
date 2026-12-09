@@ -388,3 +388,22 @@
     pointer-events: none !important;
   }
 }
+
+/* Home dashboard: keep long localized labels and controls inside their cards. */
+@media (min-width: 821px) {
+  .app-shell:has(> .dashboard) { height:auto !important; min-height:100dvh !important; overflow:visible !important; }
+  body:has(.app-shell > .dashboard), html:has(.app-shell > .dashboard) { height:auto !important; overflow-x:hidden !important; overflow-y:auto !important; }
+  .dashboard .date-column { min-width:0 !important; height:auto !important; container-type:inline-size; display:flex !important; flex-direction:column !important; align-items:stretch !important; }
+  .dashboard .date-column h1 { font-size:clamp(22px, 12cqi, 36px) !important; line-height:1.12 !important; max-width:100% !important; white-space:normal !important; overflow-wrap:anywhere !important; letter-spacing:-.035em !important; }
+  .dashboard .date-column .eyebrow, .dashboard .gregorian-date, .dashboard .hijri-date { max-width:100% !important; overflow-wrap:anywhere !important; }
+  .dashboard .date-nav { position:static !important; transform:none !important; display:flex !important; justify-content:flex-end !important; flex-wrap:wrap !important; gap:5px !important; width:100% !important; margin-top:auto !important; padding-top:8px !important; }
+  .dashboard .date-nav button { flex:0 0 auto !important; min-width:30px !important; }
+  .dashboard .next-prayer-card { height:auto !important; min-width:0 !important; }
+  .daily-light-grid .daily-card { height:auto !important; min-width:0 !important; overflow-wrap:anywhere !important; }
+}
+@media (min-width:821px) and (max-width:1100px) {
+  .dashboard .next-prayer-card .next-card-head { display:flex !important; flex-wrap:wrap !important; gap:8px !important; padding-right:0 !important; }
+  .dashboard .next-prayer-card .next-card-head > div:first-child { flex:1 1 220px !important; width:auto !important; }
+  .dashboard .next-prayer-card .next-card-head h2 { white-space:normal !important; overflow-wrap:anywhere !important; }
+  .dashboard .next-prayer-card .next-card-head .live-clock { position:static !important; flex:0 0 auto !important; }
+}
