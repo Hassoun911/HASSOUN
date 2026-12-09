@@ -41,7 +41,7 @@ type Settings = {
 
 const STORAGE = "hassoun:web-masjid-tv:v2";
 const LEGACY_STORAGE = "hassoun:web-masjid-tv:v1";
-const DATA_URL = "https://raw.githubusercontent.com/Hassoun911/WOPT/main/windsor_islamic_association_2026_prayer_times.json";
+const DATA_URL = "https://raw.githubusercontent.com/Hassoun911/HASSOUN/main/windsor_islamic_association_2026_prayer_times.json";
 const prayers: PrayerKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 const layouts: { id: Layout; name: string; note: string }[] = [
   { id: "grand", name: "Grand", note: "Formal timetable + community board" },
