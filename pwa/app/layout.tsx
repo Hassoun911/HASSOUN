@@ -51,8 +51,8 @@ import CompactEmailAdhanSignup from "./CompactEmailAdhanSignup";
 
 const geistSans=Geist({variable:"--font-geist-sans",subsets:["latin"]});
 const geistMono=Geist_Mono({variable:"--font-geist-mono",subsets:["latin"]});
-const basePath=process.env.NEXT_PUBLIC_BASE_PATH||"";const asset=(path:string)=>`${basePath}${path}`;const ICON_VERSION="20260825-exact-5";
-export const metadata:Metadata={title:"Hassoun",description:"Prayer times, Qur’an reading and audio, Qur’an School, memorization, Qibla, Islamic events and learning tools.",manifest:asset(`/manifest.webmanifest?v=${ICON_VERSION}`),appleWebApp:{capable:true,statusBarStyle:"black-translucent",title:"Hassoun"},other:{"codex-preview":"development"},icons:{icon:[{url:asset(`/hassoun-brand.svg?v=${ICON_VERSION}`),type:"image/svg+xml",sizes:"any"}],shortcut:asset(`/hassoun-brand.svg?v=${ICON_VERSION}`),apple:[{url:asset(`/hassoun-brand.svg?v=${ICON_VERSION}`),type:"image/svg+xml",sizes:"any"}]}};
+const basePath=process.env.NEXT_PUBLIC_BASE_PATH||"";const asset=(path:string)=>`${basePath}${path}`;const ICON_VERSION="20261209-brand";
+export const metadata:Metadata={title:"Hassoun",description:"Prayer times, Qur’an reading and audio, Qur’an School, memorization, Qibla, Islamic events and learning tools.",manifest:asset(`/manifest.webmanifest?v=${ICON_VERSION}`),appleWebApp:{capable:true,statusBarStyle:"black-translucent",title:"Hassoun"},other:{"codex-preview":"development"},icons:{icon:[{url:asset(`/assets/favicon.png?v=${ICON_VERSION}`),type:"image/png",sizes:"32x32"}],shortcut:asset(`/assets/favicon.png?v=${ICON_VERSION}`),apple:[{url:asset(`/assets/apple-touch-icon.png?v=${ICON_VERSION}`),type:"image/png",sizes:"180x180"}]}};
 export const viewport:Viewport={width:"device-width",initialScale:1,viewportFit:"cover",themeColor:"#0b5b47"};
 
 // TV and tablet displays must only open through their explicit routes.
