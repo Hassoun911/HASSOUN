@@ -25,3 +25,92 @@
 .layout-picker{grid-template-columns:repeat(4,minmax(0,1fr))!important}.layout-picker>button{padding:9px!important;transition:transform .14s ease,box-shadow .14s ease}.layout-picker>button:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.08)}.layout-mini{height:72px!important;position:relative;overflow:hidden;border:1px solid rgba(0,0,0,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}.layout-mini:after{content:"";position:absolute;left:7px;right:7px;top:7px;height:9px;border-radius:4px;background:rgba(255,255,255,.9)}.mini-grand{grid-template-columns:.8fr 1.2fr!important;grid-template-rows:20px 1fr!important}.mini-grand i:first-child,.mini-board i:first-child,.mini-announcements i:first-child,.mini-cinematic i:first-child,.mini-community i:first-child,.mini-jumuah i:first-child,.mini-adaptive i:first-child,.mini-minimal i:first-child{margin-top:16px}.mini-community,.mini-jumuah{background:linear-gradient(#07523f 0 31%,#f4ecdc 31%)!important}.mini-cinematic{background:linear-gradient(120deg,#111,#3a2c1c,#091119)!important}.mini-announcements{grid-template-columns:.8fr 1.2fr!important}.mini-minimal{grid-template-columns:1fr!important;grid-template-rows:1fr .55fr!important}.mini-minimal i:nth-child(2){display:none}
 @media (min-aspect-ratio:1.45/1) and (max-height:820px){.template{padding-top:1vh!important}.tv-clock{font-size:clamp(58px,6.6vw,104px)!important}.template header{min-height:8.5vh!important}.tv-brand strong{font-size:clamp(22px,1.9vw,38px)!important}.next-name b{font-size:clamp(38px,4vw,68px)!important}.next-time>b{font-size:clamp(34px,3.7vw,62px)!important}.tv-announcements article{padding:.52vh 0!important}.tv-prayer-card{padding:.75vh .55vw!important}}
 @media(max-aspect-ratio:1/1){.tv-logo-fallback{display:none!important}.template-grand,.template-community,.template-announcements,.template-cinematic,.template-board,.template-jumuah,.template-adaptive,.template-minimal{display:flex!important}.template-grand .grand-body,.template-grand .grand-community,.template-community .community-main,.template-announcements .ann-layout,.template-cinematic .cinematic-main,.template-board .board-body,.template-jumuah .jumuah-main,.template-adaptive .adaptive-grid{grid-template-columns:1fr!important}.tv-prayer-strip{grid-template-columns:1fr!important}.template-minimal .tv-next{grid-template-columns:1fr!important}.layout-picker{grid-template-columns:1fr 1fr!important}}
+
+
+/* Screen-fit contract: all native templates share the same usable viewport.
+   Scoped to live shell, never the studio controls. Height-aware units prevent
+   wide/short windows from inflating type beyond the allocated rows. */
+.webtv-shell{--fit: min(1vw,1.7778vh);--fit-gap:calc(var(--fit)*.7);--fit-footer:6vh;box-sizing:border-box}
+.webtv-shell>.template,.webtv-shell>.template *{box-sizing:border-box}
+.webtv-shell>.template.template{position:relative!important;width:100%!important;height:100%!important;min-height:0!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;gap:var(--fit-gap)!important;padding:var(--fit-gap) calc(var(--fit)*1.5) calc(var(--fit-footer) + var(--fit-gap))!important;overflow:hidden!important}
+.webtv-shell>.template>header{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr)!important;gap:var(--fit-gap)!important;height:auto!important;min-height:0!important;flex:0 0 auto!important;padding:calc(var(--fit)*.35) 0!important;align-items:center!important}
+.webtv-shell .template header>* ,.webtv-shell .tv-brand>div,.webtv-shell .next-name,.webtv-shell .next-time{min-width:0!important}
+.webtv-shell .template .tv-brand strong{font-size:calc(var(--fit)*2.2)!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.1!important}
+.webtv-shell .template .tv-brand small{font-size:calc(var(--fit)*.85)!important;overflow-wrap:anywhere}
+.webtv-shell .template .tv-brand img{width:calc(var(--fit)*4.5)!important;height:calc(var(--fit)*4.5)!important;flex-shrink:0}
+.webtv-shell .template .tv-clock{font-size:calc(var(--fit)*5.25)!important;white-space:nowrap!important;line-height:1.04!important;max-width:100%;letter-spacing:-.055em!important}
+.webtv-shell .template .tv-dates{font-size:calc(var(--fit)*.85)!important;flex-wrap:wrap;gap:.3em .7em;margin-top:.2em!important}
+.webtv-shell .template .header-verse,.webtv-shell .template .community-date,.webtv-shell .template .cinematic-date,.webtv-shell .template .board-date,.webtv-shell .template .adaptive-date{font-size:calc(var(--fit)*1.25)!important;line-height:1.2!important;overflow-wrap:anywhere;max-width:100%!important}
+.webtv-shell .template .tv-next,.webtv-shell .template .tv-announcements,.webtv-shell .template .tv-jumuah,.webtv-shell .template .tv-donation,.webtv-shell .template .tv-prayer-table{min-width:0!important;min-height:0!important;height:auto!important;padding:calc(var(--fit)*.85)!important;overflow:hidden!important}
+.webtv-shell .template .tv-next{display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;text-align:center!important;gap:calc(var(--fit)*.3)!important}
+.webtv-shell .template .tv-next .eyebrow{font-size:calc(var(--fit)*1.05)!important;margin:0!important;padding:0!important;line-height:1.15!important}
+.webtv-shell .template .next-name{display:flex!important;align-items:center;justify-content:center;gap:calc(var(--fit)*.6)!important;flex-wrap:wrap}
+.webtv-shell .template .next-name b{font-size:calc(var(--fit)*3.5)!important;line-height:1.08!important;margin:0!important}
+.webtv-shell .template .next-name strong{font-size:calc(var(--fit)*2.1)!important;line-height:1.1!important;margin:0!important}
+.webtv-shell .template .next-time{display:block!important;text-align:center!important;margin:0!important;padding:0!important;border:0!important}
+.webtv-shell .template .next-time>span,.webtv-shell .template .next-time>em,.webtv-shell .template .next-time>small{font-size:calc(var(--fit)*.95)!important;line-height:1.2!important;margin:.2em 0!important}
+.webtv-shell .template .next-time>b{font-size:calc(var(--fit)*3.4)!important;line-height:1.05!important;margin:.12em 0!important;white-space:nowrap!important}
+.webtv-shell .template .tv-prayer-strip{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:var(--fit-gap)!important;height:auto!important;min-height:0!important;padding:0!important;flex:0 0 auto!important}
+.webtv-shell .template .tv-prayer-card{min-width:0!important;height:auto!important;padding:calc(var(--fit)*.65)!important;overflow:hidden!important}
+.webtv-shell .template .prayer-head{min-height:0!important;padding:0!important;flex-wrap:wrap;white-space:normal!important;font-size:calc(var(--fit)*1.1)!important;line-height:1.2!important}
+.webtv-shell .template .prayer-times{height:auto!important;padding:0!important;margin-top:.4em!important;grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important;gap:.25em!important}
+.webtv-shell .template .prayer-times small{font-size:calc(var(--fit)*.75)!important}
+.webtv-shell .template .prayer-times b{font-size:calc(var(--fit)*1.45)!important;white-space:nowrap!important;line-height:1.15!important}
+.webtv-shell .template .tv-prayer-table{display:flex!important;flex-direction:column!important;justify-content:space-evenly!important}
+.webtv-shell .template .table-head,.webtv-shell .template .table-row{grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr) minmax(0,.9fr)!important;padding:calc(var(--fit)*.4)!important;gap:.3em!important}
+.webtv-shell .template .table-row>strong{font-size:calc(var(--fit)*1.35)!important;flex-wrap:wrap;line-height:1.15!important}
+.webtv-shell .template .table-row>b{font-size:calc(var(--fit)*1.4)!important;white-space:nowrap!important}
+.webtv-shell .template .tv-announcements{display:flex!important;flex-direction:column!important}
+.webtv-shell .template .tv-announcements h2,.webtv-shell .template .tv-jumuah h2,.webtv-shell .template .tv-donation h3{font-size:calc(var(--fit)*1.55)!important;line-height:1.15!important;margin:0 0 .35em!important}
+.webtv-shell .template .announcement-list{min-height:0!important;overflow:auto!important;gap:calc(var(--fit)*.35)!important;scrollbar-width:thin}
+.webtv-shell .template .tv-announcements article{min-width:0;padding:calc(var(--fit)*.5)!important;margin:0!important;gap:.5em!important}
+.webtv-shell .template .tv-announcements article>div{min-width:0;overflow-wrap:anywhere}
+.webtv-shell .template .tv-announcements article strong{font-size:calc(var(--fit)*1.15)!important;line-height:1.15!important}
+.webtv-shell .template .tv-announcements article p{font-size:calc(var(--fit)*.9)!important;line-height:1.2!important;margin:.2em 0 0!important}
+.webtv-shell .template .announcement-icon{width:calc(var(--fit)*2.3)!important;height:calc(var(--fit)*2.3)!important}
+.webtv-shell .template .tv-jumuah{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:.25em!important}
+.webtv-shell .template .jumuah-times{width:100%!important;min-height:0;overflow:auto}
+.webtv-shell .template .jumuah-times>div{padding:calc(var(--fit)*.3) 0!important;font-size:calc(var(--fit)*1.15)!important}
+.webtv-shell .template .jumuah-times b{font-size:calc(var(--fit)*1.3)!important}
+.webtv-shell .template .jumuah-mark{font-size:calc(var(--fit)*2.5)!important;line-height:1!important;margin:0!important}
+.webtv-shell .template .tv-donation{display:flex!important;flex-direction:column;justify-content:center;align-items:center;overflow-wrap:anywhere}
+.webtv-shell .template .donation-mark{width:calc(var(--fit)*4)!important;height:calc(var(--fit)*4)!important;font-size:calc(var(--fit)*2)!important;margin:.3em auto!important}
+.webtv-shell .template .tv-verse{height:auto!important;min-height:0!important;flex:0 0 auto!important;padding:calc(var(--fit)*.4)!important;margin:0!important;font-size:calc(var(--fit)*.85)!important;line-height:1.2!important}
+.webtv-shell .template .tv-verse span{min-width:0;overflow-wrap:anywhere}
+.webtv-shell .template>.tv-footer{display:none!important}
+.webtv-shell .template .community-footer{flex:0 0 auto!important;min-height:0!important;margin:0!important;padding:0!important;grid-template-columns:minmax(0,1fr) auto!important;font-size:calc(var(--fit)*.8)!important}
+.webtv-shell .template .community-footer .tv-copyright{display:none}
+.webtv-shell .template .cinematic-status{flex:0 0 auto!important;font-size:calc(var(--fit)*.8)!important}
+.webtv-shell .template .grand-body,.webtv-shell .template .community-main,.webtv-shell .template .jumuah-main,.webtv-shell .template .ann-layout,.webtv-shell .template .cinematic-main,.webtv-shell .template .board-body,.webtv-shell .template .adaptive-grid{flex:1 1 0!important;min-height:0!important;height:auto!important;min-width:0!important;gap:var(--fit-gap)!important;padding:0!important}
+.webtv-shell .template .grand-community,.webtv-shell .template .ann-left,.webtv-shell .template .ann-right,.webtv-shell .template .cinematic-side,.webtv-shell .template .board-side{min-height:0!important;min-width:0!important;gap:var(--fit-gap)!important}
+.webtv-shell .template .grand-body{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)!important}
+.webtv-shell .template .grand-community{grid-template-columns:minmax(0,1.5fr) minmax(0,.7fr)!important}
+.webtv-shell .template .community-main,.webtv-shell .template .jumuah-main{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.webtv-shell .template .ann-layout,.webtv-shell .template .cinematic-main,.webtv-shell .template .board-body{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.webtv-shell .template .ann-left,.webtv-shell .template .ann-right,.webtv-shell .template .cinematic-side,.webtv-shell .template .board-side{display:flex!important;flex-direction:column!important}
+.webtv-shell .template .ann-left>.tv-next,.webtv-shell .template .ann-right>.tv-announcements,.webtv-shell .template .cinematic-side>.tv-announcements,.webtv-shell .template .board-side>.tv-announcements{flex:1 1 0!important}
+.webtv-shell .template .ann-left .tv-prayer-strip{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.webtv-shell .template .adaptive-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:minmax(0,1fr) auto auto!important;grid-auto-rows:auto!important}
+.webtv-shell .template .adaptive-grid>.tv-next{grid-column:1;grid-row:1}
+.webtv-shell .template .adaptive-grid>.tv-announcements{grid-column:2;grid-row:1}
+.webtv-shell .template .adaptive-grid>.adaptive-prayers{grid-column:1/-1!important;grid-row:2;min-width:0;align-self:stretch}
+.webtv-shell .template .adaptive-grid>.tv-jumuah{grid-column:1/-1;grid-row:3;align-self:stretch!important}
+.webtv-shell .template .adaptive-grid>.tv-jumuah .jumuah-mark{display:none}
+.webtv-shell .template .adaptive-grid>.tv-jumuah .jumuah-times{display:flex;gap:1em}
+.webtv-shell .template .adaptive-grid>.tv-jumuah .jumuah-times>div{flex:1;min-width:0}
+.webtv-shell .template-grand>.tv-next{flex-direction:row!important;justify-content:space-around!important;flex:0 0 auto!important}
+.webtv-shell .template-minimal>.tv-next{flex:1 1 0!important}
+.webtv-shell .template-minimal .tv-clock{font-size:calc(var(--fit)*6.1)!important}
+@media(max-aspect-ratio:4/3){
+ .webtv-shell{--fit:min(1.25vw,1.4vh);overflow:auto!important}
+ .webtv-shell>.template.template{height:auto!important;min-height:100%!important;overflow:visible!important}
+ .webtv-shell>.template>header{grid-template-columns:minmax(0,1fr)!important;text-align:center}
+ .webtv-shell .template .tv-brand{justify-content:center}
+ .webtv-shell .template .tv-clock{font-size:calc(var(--fit)*8)!important}
+ .webtv-shell .template .grand-body,.webtv-shell .template .grand-community,.webtv-shell .template .community-main,.webtv-shell .template .jumuah-main,.webtv-shell .template .ann-layout,.webtv-shell .template .cinematic-main,.webtv-shell .template .board-body,.webtv-shell .template .adaptive-grid{display:flex!important;flex-direction:column!important;flex:0 0 auto!important}
+ .webtv-shell .template .tv-prayer-strip,.webtv-shell .template .ann-left .tv-prayer-strip{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .webtv-shell .template .tv-next{flex:0 0 auto!important;padding:calc(var(--fit)*2)!important}
+ .webtv-shell .template .tv-announcements{flex:0 0 auto!important}
+ .webtv-shell .template .adaptive-grid>.tv-jumuah .jumuah-times{display:block}
+ .webtv-shell .template .community-footer{display:flex!important;flex-wrap:wrap}
+}
