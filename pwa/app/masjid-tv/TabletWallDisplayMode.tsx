@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
 const STORAGE="hassoun:web-masjid-tv:v2";
 const DEVICE_KEY="hassoun:web-tablet-display-device:v2";
-const DATA_URL="https://raw.githubusercontent.com/Hassoun911/WOPT/main/windsor_islamic_association_2026_prayer_times.json";
+const DATA_URL="https://raw.githubusercontent.com/Hassoun911/HASSOUN/main/windsor_islamic_association_2026_prayer_times.json";
 const PRAYERS=["fajr","dhuhr","asr","maghrib","isha"] as const;
 type Prayer=typeof PRAYERS[number];
 type Day=Record<Prayer,string>;
