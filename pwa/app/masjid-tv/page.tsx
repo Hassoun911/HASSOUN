@@ -79,6 +79,7 @@ const pretty = (value: string) => { if (!value || !value.includes(":")) return v
 export default function MasjidTvWebPage() {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [adminOpen, setAdminOpen] = useState(false);
+  useEffect(()=>{const open=()=>setAdminOpen(true);window.addEventListener("hassoun:tv-open-settings",open);return ()=>window.removeEventListener("hassoun:tv-open-settings",open);},[]);
   const [now, setNow] = useState(new Date());
   const [today, setToday] = useState<PrayerDay>({ fajr: "05:00", dhuhr: "13:30", asr: "17:00", maghrib: "20:00", isha: "21:30" });
 
@@ -162,7 +163,7 @@ export default function MasjidTvWebPage() {
       <h3>Announcements</h3>{settings.announcements.map(a => <div className="webtv-edit-row" key={a.id}><input value={a.title} onChange={e => update("announcements", settings.announcements.map(x => x.id === a.id ? { ...x, title: e.target.value } : x))} /><input value={a.body} onChange={e => update("announcements", settings.announcements.map(x => x.id === a.id ? { ...x, body: e.target.value } : x))} /><button onClick={() => update("announcements", settings.announcements.filter(x => x.id !== a.id))}>Delete</button></div>)}<button className="webtv-add" onClick={() => update("announcements", [...settings.announcements, { id: String(Date.now()), title: "New announcement", body: "" }])}>+ Add announcement</button>
       <h3>Jumu’ah</h3>{settings.jumuah.map(j => <div className="webtv-edit-row" key={j.id}><input value={j.label} onChange={e => update("jumuah", settings.jumuah.map(x => x.id === j.id ? { ...x, label: e.target.value } : x))} /><input value={j.time} onChange={e => update("jumuah", settings.jumuah.map(x => x.id === j.id ? { ...x, time: e.target.value } : x))} /><button onClick={() => update("jumuah", settings.jumuah.filter(x => x.id !== j.id))}>Delete</button></div>)}<button className="webtv-add" onClick={() => update("jumuah", [...settings.jumuah, { id: String(Date.now()), label: `Jumu’ah ${settings.jumuah.length + 1}`, time: "" }])}>+ Add Jumu’ah</button>
       <label>Qur’an / reminder text<textarea value={settings.verseText} onChange={e => update("verseText", e.target.value)} /></label>
-      <div className="webtv-admin-actions"><button onClick={() => document.documentElement.requestFullscreen?.()}>Enter Full Screen</button><button onClick={() => setAdminOpen(false)}>Save & Close</button></div>
+      <div style={{display:"flex",gap:10,flexWrap:"wrap",margin:"14px 0"}}><button type="button" style={{flex:1,background:"#f4d17b",color:"#173e35",padding:"14px",borderRadius:10,fontWeight:800,border:"1px solid #ffe4a3"}} onClick={()=>{sessionStorage.setItem("hassoun-web-force-website-session","1");location.href="/?mode=web"}}>🌐 Website Mode</button><button type="button" style={{flex:1,background:"#2563b8",color:"#fff",padding:"14px",borderRadius:10,fontWeight:800,border:"1px solid #80b1f4"}} onClick={()=>{sessionStorage.removeItem("hassoun-web-force-website-session");location.href="/masjid-tv/?mode=tablet&activate=1"}}>Tablet Wall Display</button></div><div className="webtv-admin-actions"><button onClick={() => document.documentElement.requestFullscreen?.()}>Enter Full Screen</button><button onClick={() => setAdminOpen(false)}>Save & Close</button></div>
     </div></div> : null}
   </main>;
 }
