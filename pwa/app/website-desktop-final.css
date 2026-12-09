@@ -457,3 +457,38 @@
  .app-shell>.daily-light-section .daily-card a{margin-top:4px!important;padding-top:4px!important}
  .app-shell>.notice-card{min-height:0!important;padding:5px 9px!important}
 }
+
+
+/* Refine the compact home dashboard: use available space without clipping text. */
+@media(min-width:821px){
+ .app-shell:has(>.dashboard){--home-gap:clamp(8px,1.35vh,15px)}
+ .app-shell>.dashboard>.date-column{align-items:flex-start!important;justify-content:center!important;gap:clamp(5px,1vh,10px)!important}
+ .app-shell>.dashboard .date-column .sync-pill{display:inline-flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;width:auto!important;max-width:100%!important;height:auto!important;min-height:24px!important;white-space:normal!important;font-size:11px!important;line-height:1.25!important;padding:5px 9px!important;border-radius:999px!important}
+ .app-shell>.dashboard .sync-pill span{flex:0 0 8px!important}
+ .app-shell>.dashboard .date-column .eyebrow{align-self:flex-start!important;text-align:start!important;letter-spacing:.09em!important;font-size:11px!important}
+ .app-shell>.dashboard .date-column h1{font-size:clamp(25px,4.7vh,40px)!important}
+ .app-shell>.dashboard .date-nav button{min-height:36px!important;height:36px!important}
+ .app-shell>.dashboard>.next-prayer-card{gap:clamp(6px,1vh,12px)!important}
+ .app-shell>.dashboard .next-card-head{height:auto!important}
+ .app-shell>.prayer-section .prayer-card,.app-shell>.prayer-section .prayer-card.active{min-height:clamp(108px,16vh,150px)!important;padding:12px 10px!important;transform:none!important;display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:4px!important}
+ .app-shell>.prayer-section .prayer-card.active::before{content:none!important;display:none!important}
+ .app-shell>.prayer-section .prayer-name{margin:0!important}
+ .app-shell>.prayer-section .prayer-name span{font-size:clamp(12px,1.6vh,15px)!important}
+ .app-shell>.prayer-section .prayer-card time{font-size:clamp(17px,2.8vh,24px)!important}
+ .app-shell>.prayer-section .next-label{top:6px!important;inset-inline-end:6px!important;inset-inline-start:auto!important;font-size:9px!important}
+ .app-shell>.prayer-section .prayer-card.active .prayer-art-holder{display:none!important}
+ .app-shell>.daily-light-section .daily-card{display:flex!important;flex-direction:column!important;gap:5px!important;min-height:clamp(125px,18vh,170px)!important;padding:12px 14px!important}
+ .app-shell>.daily-light-section .daily-card-top{padding-inline-end:34px!important;font-size:11px!important;min-height:25px!important}
+ .app-shell>.daily-light-section .daily-art-holder{top:9px!important;inset-inline-end:12px!important;inset-inline-start:auto!important;width:26px!important;height:26px!important}
+ .app-shell>.daily-light-section .daily-arabic{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-size:clamp(15px,2.2vh,19px)!important;line-height:1.6!important;margin:0!important}
+ .app-shell>.daily-light-section .daily-meaning{display:block!important;overflow:visible!important;-webkit-line-clamp:unset!important;font-size:clamp(11px,1.65vh,14px)!important;line-height:1.4!important;margin:0!important}
+ .app-shell>.daily-light-section .daily-card a{margin-top:auto!important;padding-top:6px!important;font-size:11px!important}
+ .app-shell>.daily-light-section .daily-heading>p{font-size:11px!important}
+ .app-shell>.notice-card{padding:8px 12px!important}
+}
+@media(min-width:821px) and (max-height:700px){
+ .app-shell:has(>.dashboard){--home-gap:6px}
+ .app-shell>.dashboard>.date-column,.app-shell>.dashboard>.next-prayer-card{gap:4px!important;padding:9px 12px!important}
+ .app-shell>.prayer-section .prayer-card,.app-shell>.prayer-section .prayer-card.active{min-height:94px!important;padding:7px!important}
+ .app-shell>.daily-light-section .daily-card{min-height:100px!important;padding:8px 10px!important;gap:3px!important}
+}
