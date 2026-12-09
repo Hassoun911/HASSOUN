@@ -40,7 +40,7 @@ type OverpassElement = {
   tags?: Record<string, string>;
 };
 
-const WINDSOR_DATA_URL = "https://raw.githubusercontent.com/Hassoun911/WOPT/main/windsor_islamic_association_2026_prayer_times.json";
+const WINDSOR_DATA_URL = "https://raw.githubusercontent.com/Hassoun911/HASSOUN/main/windsor_islamic_association_2026_prayer_times.json";
 const LOCATION_KEY = "hassoun-web-prayer-location-v2";
 const LOCATION_TIMES_KEY = "hassoun-web-location-prayer-times-v2";
 const LEGACY_TIMES_KEY = "wpt-prayer-times";
@@ -212,6 +212,7 @@ async function reversePlace(location: CachedLocation) {
     url.searchParams.set("lat", String(location.latitude));
     url.searchParams.set("lon", String(location.longitude));
     url.searchParams.set("zoom", "10");
+    url.searchParams.set("accept-language", "en");
     const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
     if (!response.ok) return "Your location";
     const payload = await response.json() as { address?: Record<string, string> };
@@ -227,7 +228,8 @@ async function reversePlace(location: CachedLocation) {
 async function buildLocalCache(forceLocation = false): Promise<LocalPrayerCache> {
   const location = await browserLocation(forceLocation);
   const isWindsor = distanceKm(location.latitude, location.longitude, WINDSOR.latitude, WINDSOR.longitude) <= WINDSOR_RADIUS_KM;
-  const [placeLabel, mosque] = await Promise.all([reversePlace(location), nearestMosque(location)]);
+  const [detectedPlace, mosque] = await Promise.all([reversePlace(location), nearestMosque(location)]);
+  const placeLabel = /^(?:ويندسور|وندسور|ويندزور|وندزور|ويندسر|وِندسور)\s*[,،]/i.test(detectedPlace) ? "Windsor, Ontario" : detectedPlace;
   const prayerTimes = isWindsor ? await windsorTimes() : await calculatedTimes(location);
   const sourceLabel = isWindsor
     ? "Windsor Islamic Association • official Adhan time"
@@ -305,7 +307,11 @@ function applyToHome(cache: LocalPrayerCache, offline: boolean) {
     sync.append(dot, document.createTextNode(status));
   }
 
-  setText(".dashboard .date-column .eyebrow", cache.placeLabel || "Your location");
+  const arabic=document.documentElement.lang.toLowerCase().startsWith("ar");
+  const rawPlace=cache.placeLabel||"Your location";
+  const windsorLabel=/windsor/i.test(rawPlace)||(/[؀-ۿ]/.test(rawPlace)&&distanceKm(cache.location.latitude,cache.location.longitude,WINDSOR.latitude,WINDSOR.longitude)<8);
+  const localizedPlace=windsorLabel?(arabic?"وندسور، أونتاريو":"Windsor, Ontario"):rawPlace;
+  setText(".dashboard .date-column .eyebrow", localizedPlace);
 
   const source = document.querySelector<HTMLElement>(".source-note");
   if (source) {
