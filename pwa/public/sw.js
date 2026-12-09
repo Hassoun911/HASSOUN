@@ -1,4 +1,4 @@
-const CACHE_NAME = "hassoun-v3-20260825-local-prayer-offline-1";
+const CACHE_NAME = "hassoun-v4-20261209-brand";
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const scoped = (path) => `${SCOPE_PATH}${path}` || "/";
 const APP_SHELL = [
@@ -11,7 +11,7 @@ const APP_SHELL = [
   scoped("/more/"),
   scoped("/contact/"),
   scoped("/manifest.webmanifest?v=20260825-exact-2"),
-  scoped("/hassoun-brand.svg?v=20260825-exact-2"),
+  scoped("/assets/icon-192.png?v=20261209-brand"),
   scoped("/notification-badge.png"),
 ];
 
