@@ -19,11 +19,27 @@ function readLocal(){try{return JSON.parse(localStorage.getItem(STORAGE)||"{}") 
 function writeLocal(settings:Record<string,any>){localStorage.setItem(STORAGE,JSON.stringify(settings));window.dispatchEvent(new StorageEvent("storage",{key:STORAGE,newValue:JSON.stringify(settings)}))}
 function complete(row:any){return PRAYERS.every(p=>String(row?.adhan?.[p]||"").trim())}
 function normalizeAladhan(t:any){return {fajr:t.Fajr||"",dhuhr:t.Dhuhr||"",asr:t.Asr||"",maghrib:t.Maghrib||"",isha:t.Isha||""}}
+function inheritWebsiteLocation(settings:Record<string,any>){
+  if(settings.prayerSourceMode==="manual"||settings.locationOrigin==="tv"||settings.selectedMosqueName||settings.prayerLatitude!=null|| (settings.prayerCity&&settings.mosqueLocation!=="Windsor, Ontario (default)"))return settings;
+  try{
+    const cache=JSON.parse(localStorage.getItem("hassoun-web-location-prayer-times-v2")||"null");
+    const loc=JSON.parse(localStorage.getItem("hassoun-web-prayer-location-v2")||"null")||cache?.location;
+    if(!loc||!Number.isFinite(loc.latitude)||!Number.isFinite(loc.longitude)||Math.abs(loc.latitude)>90||Math.abs(loc.longitude)>180)return settings;
+    const matching=cache?.location?.latitude===loc.latitude&&cache?.location?.longitude===loc.longitude;
+    const label=matching?String(cache.placeLabel||"Device location"):"Device location";
+    const [city,province]=label==="Device location"||label==="Your location"?["",""]:label.split(",").map((x:string)=>x.trim());
+    const schedule={...settings.prayerSchedule};
+    for(const key of Object.keys(schedule))schedule[key]={...schedule[key],adhan:{}};
+    if(matching)for(const [key,adhan] of Object.entries(cache.prayerTimes||{}))schedule[key]={...schedule[key],adhan};
+    return {...settings,locationOrigin:"website",prayerLatitude:loc.latitude,prayerLongitude:loc.longitude,prayerCity:city||"",prayerProvince:province||"",prayerPostalCode:"",prayerTimezone:loc.timezone,mosqueLocation:label,prayerSchedule:schedule,prayerSourceResolved:matching?cache.sourceLabel:"",calculationMethod:matching&&String(cache.sourceLabel).includes("Local Adhan calculation")?3:settings.calculationMethod};
+  }catch{return settings}
+}
 async function resolveToday(settings:Record<string,any>){
+  settings=inheritWebsiteLocation(settings);
   const today=dateKey();if(settings.prayerSourceMode==="manual"||complete(settings.prayerSchedule?.[today]))return settings;
   let adhan:Record<string,string>|null=null,source="",working={...settings};
   const city=String(working.prayerCity||working.mosqueLocation||"").toLowerCase(),mosque=String(working.selectedMosqueName||working.mosqueName||"").toLowerCase();
-  const unconfigured=!working.prayerCity&&!working.prayerLatitude&&!working.selectedMosqueName&&(!working.mosqueLocation||working.mosqueLocation==="Mosque location not set");if(unconfigured)working={...working,prayerCity:"Windsor",prayerProvince:"Ontario",mosqueLocation:"Windsor, Ontario (default)"};
+  const unconfigured=!working.prayerCity&&working.prayerLatitude==null&&!working.selectedMosqueName&&(!working.mosqueLocation||working.mosqueLocation==="Mosque location not set");if(unconfigured)working={...working,prayerCity:"Windsor",prayerProvince:"Ontario",mosqueLocation:"Windsor, Ontario (default)"};
   const windsor=working.prayerSourceMode!=="calculated"&&(unconfigured||city.includes("windsor")||mosque.includes("al hijra")||mosque.includes("windsor islamic"));
   try{
     if(windsor){const r=await fetch(WIA,{cache:"no-store"});if(r.ok){const j=await r.json();adhan=j.prayer_times?.[today]||null;if(adhan)source="Official Windsor Islamic Association timetable"}}
