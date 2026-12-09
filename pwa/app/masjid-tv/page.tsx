@@ -79,6 +79,33 @@ const pretty = (value: string) => { if (!value || !value.includes(":")) return v
 export default function MasjidTvWebPage() {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [adminOpen, setAdminOpen] = useState(false);
+  useEffect(()=>{
+    if(!adminOpen)return;
+    const previous=document.activeElement as HTMLElement|null;
+    const root=document.querySelector<HTMLElement>(".webtv-admin");
+    if(!root)return;
+    const selector='button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])';
+    const controls=()=>Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(el=>!el.matches(":disabled")&&el.tabIndex>=0&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden");
+    const focus=(el:HTMLElement)=>{el.focus({preventScroll:true});el.scrollIntoView({block:"nearest",inline:"nearest"});};
+    const timer=window.setTimeout(()=>{const first=controls()[0];if(first)focus(first)},150);
+    const key=(e:KeyboardEvent)=>{
+      if(e.defaultPrevented)return;
+      if(["Escape","BrowserBack","GoBack"].includes(e.key)||e.keyCode===461||e.keyCode===10009){e.preventDefault();setAdminOpen(false);return;}
+      const items=controls();if(!items.length)return;
+      const active=document.activeElement as HTMLElement;
+      if(e.key==="Tab"){e.preventDefault();const i=items.indexOf(active);focus(items[(i+(e.shiftKey?-1:1)+items.length)%items.length]);return;}
+      if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;
+      if(active?.matches('select,textarea,input:not([type="checkbox"]):not([type="radio"]):not([type="button"])'))return;
+      if(!items.includes(active)){e.preventDefault();focus(items[0]);return;}
+      const a=active.getBoundingClientRect(),x=a.left+a.width/2,y=a.top+a.height/2;
+      const horizontal=e.key==="ArrowLeft"||e.key==="ArrowRight",sign=e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:1;
+      const candidates=items.filter(el=>el!==active).map(el=>{const b=el.getBoundingClientRect(),dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;const forward=(horizontal?dx:dy)*sign,cross=Math.abs(horizontal?dy:dx);return {el,forward,score:forward+cross*3};}).filter(v=>v.forward>5).sort((a,b)=>a.score-b.score);
+      e.preventDefault();if(candidates[0])focus(candidates[0].el);
+    };
+    document.addEventListener("keydown",key);
+    return()=>{clearTimeout(timer);document.removeEventListener("keydown",key);previous?.focus({preventScroll:true});};
+  },[adminOpen]);
+
   useEffect(()=>{const open=()=>setAdminOpen(true);window.addEventListener("hassoun:tv-open-settings",open);return ()=>window.removeEventListener("hassoun:tv-open-settings",open);},[]);
   const [now, setNow] = useState(new Date());
   const [today, setToday] = useState<PrayerDay>({ fajr: "05:00", dhuhr: "13:30", asr: "17:00", maghrib: "20:00", isha: "21:30" });
@@ -153,7 +180,7 @@ export default function MasjidTvWebPage() {
     <div className="webtv-overlay" />
     {renderLayout()}
 
-    {adminOpen ? <div className="webtv-admin-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setAdminOpen(false); }}><div className="webtv-admin"><div className="webtv-admin-head"><div><h2>Masjid Display Studio</h2><p>Choose a complete layout, then customize what it shows.</p></div><button onClick={() => setAdminOpen(false)}>×</button></div>
+    {adminOpen ? <div className="webtv-admin-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setAdminOpen(false); }}><div className="webtv-admin" role="dialog" aria-modal="true" aria-label="Masjid Display Studio"><style>{`.webtv-admin button,.webtv-admin a[href],.webtv-admin select,.webtv-admin input:not([type=checkbox]):not([type=radio]){min-height:44px;scroll-margin:14px}.webtv-admin :is(button,a[href],input,select,textarea,[tabindex]):focus{outline:3px solid #e5b84f!important;outline-offset:3px!important;box-shadow:0 0 0 6px rgba(229,184,79,.25)!important}.webtv-admin input:is([type=checkbox],[type=radio]){width:24px;height:24px;accent-color:#c39a45}.webtv-admin-head button{min-width:48px}`}</style><div className="webtv-admin-head"><div><h2>Masjid Display Studio</h2><p>Choose a complete layout, then customize what it shows.</p></div><button onClick={() => setAdminOpen(false)}>×</button></div>
       <label>Layouts</label><div className="layout-picker">{layouts.map(x => <button key={x.id} className={settings.layout === x.id ? "selected" : ""} onClick={() => update("layout", x.id)}><span className={`layout-mini mini-${x.id}`}><i /><i /><i /></span><strong>{x.name}</strong><small>{x.note}</small></button>)}</div>
       <div className="webtv-grid2"><label>Masjid name<input value={settings.mosqueName} onChange={e => update("mosqueName", e.target.value)} /></label><label>Location<input value={settings.mosqueLocation} onChange={e => update("mosqueLocation", e.target.value)} /></label><label>Logo image URL<input value={settings.logoUrl} onChange={e => update("logoUrl", e.target.value)} /></label><label>Website / donation link<input value={settings.websiteUrl} onChange={e => update("websiteUrl", e.target.value)} /></label></div>
       <label>Background</label><div className="webtv-choices">{(["theme","image","video"] as const).map(x => <button key={x} className={settings.backgroundMode === x ? "selected" : ""} onClick={() => update("backgroundMode", x)}>{x}</button>)}</div><label>Background image/video URL<input value={settings.backgroundUrl} onChange={e => update("backgroundUrl", e.target.value)} /></label>
