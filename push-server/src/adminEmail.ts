@@ -1,3 +1,4 @@
+import { previewEmail } from "./emailDelivery";
 import { requireAdmin } from "./adminAuth";
 import { subscriberManageUrl } from "./subscribers";
 import type { Env, Locale } from "./types";
@@ -218,6 +219,14 @@ export async function createAdminEmailCampaign(request: Request, env: Env) {
   if (!auth.admin) return auth.response!;
   const body = await bodyJson(request);
 
+  if (body.action === "preview_template") {
+    const key = clean(body.templateKey,120);
+    if (!key) return json({error:"Template key required"},400);
+    const template = await env.DB.prepare("SELECT category FROM email_template_profiles WHERE template_key = ? UNION ALL SELECT category FROM email_templates WHERE template_key = ? LIMIT 1").bind(key,key).first<{category:string}>();
+    if (!template) return json({error:"Template not found"},404);
+    const prayer = ["fajr","dhuhr","asr","maghrib","isha"].includes(String(body.prayer)) ? String(body.prayer) : "asr";
+    return json(await previewEmail(env,key,template.category,body.locale === "ar" ? "ar" : "en",prayer));
+  }
   if (body.action === "update_template_profile") return updateTemplateProfile(env, auth.admin.id, body);
   if (body.action === "update_content_item") return updateContentItem(env, body);
 
