@@ -573,7 +573,21 @@ export default function Home() {
       <header className="topbar">
         <a className="brand" href="#today" aria-label={t.title}>
           <span className="brand-mark" aria-hidden="true">و</span>
-          <span><strong>{t.title}</strong><small>{t.subtitle}</small></span>
+          <span className="hassoun-brand-slider" style={{display:"grid",width:"clamp(150px, 24vw, 320px)",minWidth:0,overflow:"hidden",alignItems:"center"}}>
+            <span className="hassoun-brand-slide hassoun-brand-name"><strong>{t.title}</strong><small>{t.subtitle}</small></span>
+            <span className="hassoun-brand-slide hassoun-brand-ayah" dir="rtl"><strong lang="ar">إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا</strong><small>سورة النساء · ١٠٣</small></span>
+          </span>
+          <style>{`
+            .hassoun-brand-slider .hassoun-brand-slide{grid-area:1/1;min-width:0;display:block;white-space:normal;line-height:1.25}
+            .hassoun-brand-slider .hassoun-brand-name{animation:hassounBrandName 12s infinite}
+            .hassoun-brand-slider .hassoun-brand-ayah{animation:hassounBrandAyah 12s infinite;text-align:center}
+            .hassoun-brand-slider .hassoun-brand-ayah strong{font-size:clamp(12px,1.2vw,19px);line-height:1.5;white-space:normal;display:block}
+            .hassoun-brand-slider .hassoun-brand-ayah small{font-size:10px}
+            @keyframes hassounBrandName{0%,43%,100%{opacity:1;transform:translateY(0)} 50%,93%{opacity:0;transform:translateY(-8px)}}
+            @keyframes hassounBrandAyah{0%,43%,100%{opacity:0;transform:translateY(8px)} 50%,93%{opacity:1;transform:translateY(0)}}
+            @media(prefers-reduced-motion:reduce){.hassoun-brand-slider .hassoun-brand-name{animation:none}.hassoun-brand-slider .hassoun-brand-ayah{display:none}}
+            @media(max-width:600px){.hassoun-brand-slider{max-width: min(36vw,180px)}}
+          `}</style>
         </a>
         <div className="header-actions">
           <button className="install-button" type="button" onClick={installApp}>{t.install}</button>
