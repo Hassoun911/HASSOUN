@@ -23,7 +23,7 @@ function readTicker():TickerSettings {
 
 function isTvDisplayPath(){
   const p=window.location.pathname.replace(/\/+$/,"").toLowerCase();
-  return p==="/masjid-tv";
+  return p==="/masjid-tv" && new URLSearchParams(window.location.search).get("mode")!=="tablet";
 }
 
 export default function TvTickerFooter() {
@@ -55,14 +55,14 @@ export default function TvTickerFooter() {
       .hassoun-tv-ticker-text.ticker-pulse{animation-name:hassounMasjidTickerMove,hassounTickerPulse!important;animation-timing-function:linear,ease-in-out!important;animation-iteration-count:infinite,infinite!important;animation-duration:var(--ticker-speed),1.25s!important}
       .hassoun-tv-ticker-text.ticker-flash{animation-name:hassounMasjidTickerMove,hassounTickerFlash!important;animation-timing-function:linear,linear!important;animation-iteration-count:infinite,infinite!important;animation-duration:var(--ticker-speed),1.1s!important}
       .hassoun-tv-powered{height:100%;flex:0 0 auto;min-width:15%;padding:0 1.4vw;display:flex;align-items:center;justify-content:center;gap:.55vw;background:#052f29;border-left:1px solid rgba(165,138,76,.45);font-size:clamp(10px,.72vw,15px);color:#c8d5cf;white-space:nowrap}
-      .hassoun-tv-powered img{height:68%;max-height:38px;width:auto;object-fit:contain;border-radius:5px}
+      .hassoun-tv-setup{display:grid;place-items:center;flex-shrink:0;width:clamp(32px,2.5vw,48px);height:clamp(30px,2.5vw,44px);border:1px solid #eac778;border-radius:8px;background:#104c40;color:#f4d17b;font-size:clamp(20px,1.7vw,30px);cursor:pointer;line-height:1}.hassoun-tv-setup:focus-visible{outline:3px solid #f4d17b;outline-offset:2px}.hassoun-tv-setup:hover{background:#246758}.hassoun-tv-powered img{height:68%;max-height:38px;width:auto;object-fit:contain;border-radius:5px}
       .pixel-replica-one>div>div[style*="bottom:0"][style*="height:6%"]{visibility:hidden!important}
       .template .tv-footer,.reference-replica-one .replica-one-footer{visibility:hidden!important}
       @media(prefers-reduced-motion:reduce){.hassoun-tv-ticker-text{animation:none!important;transform:none!important;position:relative!important;justify-content:center}}
     `}</style>
     <div className="hassoun-tv-ticker-footer" aria-label="Masjid announcement ticker">
       <div className="hassoun-tv-ticker-track">{ticker.text ? <span className={`hassoun-tv-ticker-text${effectClass}`} style={{color:ticker.color,animation:`hassounMasjidTickerMove ${ticker.speed}s linear infinite`,["--ticker-speed" as string]:`${ticker.speed}s`}}>{ticker.text}</span> : null}</div>
-      <div className="hassoun-tv-powered"><span>Powered by</span><img src="/hassoun-logo.png" alt="Hassoun" /></div>
+      <div className="hassoun-tv-powered"><span>Powered by</span><img src="/assets/hassoun-logo.png?v=20261209-brand" alt="Hassoun" /><button type="button" className="hassoun-tv-setup" aria-label="Open TV display settings" title="TV display settings" onClick={()=>window.dispatchEvent(new Event("hassoun:tv-open-settings"))}>⚙</button></div>
     </div>
   </>;
 }
