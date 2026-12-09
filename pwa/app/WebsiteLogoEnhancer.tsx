@@ -19,8 +19,11 @@ function currentPlaceLabel() {
   try {
     const raw = window.localStorage.getItem(LOCATION_CACHE_KEY);
     if (!raw) return "";
-    const parsed = JSON.parse(raw) as { placeLabel?: string };
-    return typeof parsed.placeLabel === "string" ? parsed.placeLabel.trim() : "";
+    const parsed = JSON.parse(raw) as { placeLabel?: string; sourceLabel?: string };
+    const label=typeof parsed.placeLabel==="string"?parsed.placeLabel.trim():"";
+    const arabic=document.documentElement.lang.toLowerCase().startsWith("ar");
+    if(/windsor/i.test(label)||(/[\u0600-\u06ff]/.test(label)&&/Ontario/i.test(label)&&/Windsor Islamic Association/i.test(parsed.sourceLabel||"")))return arabic?"وندسور، أونتاريو":"Windsor, Ontario";
+    return label;
   } catch {
     return "";
   }
@@ -41,6 +44,8 @@ function applyVisibleLocation() {
   }
 
   const label = currentPlaceLabel();
+  const eyebrow=document.querySelector<HTMLElement>(".dashboard .date-column .eyebrow");
+  if(eyebrow&&label&&eyebrow.textContent!==label)eyebrow.textContent=label;
   row.textContent = label ? `📍 ${label}` : "📍 Current location";
 }
 
