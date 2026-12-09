@@ -109,24 +109,35 @@ export default function MasjidTvWebPage() {
 
   useEffect(()=>{const open=()=>setAdminOpen(true);window.addEventListener("hassoun:tv-open-settings",open);return ()=>window.removeEventListener("hassoun:tv-open-settings",open);},[]);
   const [now, setNow] = useState(new Date());
-  const [today, setToday] = useState<PrayerDay>({ fajr: "05:00", dhuhr: "13:30", asr: "17:00", maghrib: "20:00", isha: "21:30" });
+  const [today, setToday] = useState<PrayerDay>({ fajr: "", dhuhr: "", asr: "", maghrib: "", isha: "" });
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE) || localStorage.getItem(LEGACY_STORAGE);
-      if (raw) {
-        const saved = JSON.parse(raw) as Partial<Settings>;
-        setSettings({ ...DEFAULTS, ...saved, iqama: { ...DEFAULTS.iqama, ...(saved.iqama || {}) }, announcements: saved.announcements || DEFAULTS.announcements, jumuah: saved.jumuah || DEFAULTS.jumuah });
-      }
-    } catch {}
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    void fetch(DATA_URL).then(r => r.json()).then((data: { prayer_times?: Record<string, PrayerDay> }) => { const row = data.prayer_times?.[keyFor(new Date())]; if (row) setToday(row); }).catch(() => undefined);
-    return () => window.clearInterval(id);
+    const sync=()=>{
+      try {
+        const raw=localStorage.getItem(STORAGE)||localStorage.getItem(LEGACY_STORAGE);
+        if(!raw)return;
+        const saved=JSON.parse(raw);
+        setSettings({...DEFAULTS,...saved,iqama:{...DEFAULTS.iqama,...saved.iqama},announcements:saved.announcements||DEFAULTS.announcements,jumuah:saved.jumuah||DEFAULTS.jumuah});
+        const row=saved.prayerSchedule?.[keyFor(new Date())]?.adhan;
+        setToday(row||{fajr:"",dhuhr:"",asr:"",maghrib:"",isha:""});
+      }catch{}
+    };
+    sync();
+    const id=window.setInterval(()=>setNow(new Date()),1000);
+    const refresh=window.setInterval(sync,5000);
+    window.addEventListener("storage",sync);
+    return()=>{window.clearInterval(id);window.clearInterval(refresh);window.removeEventListener("storage",sync)};
   }, []);
 
-  useEffect(() => { try { localStorage.setItem(STORAGE, JSON.stringify(settings)); } catch {} }, [settings]);
-
-  const update = <K extends keyof Settings>(key: K, value: Settings[K]) => setSettings(s => ({ ...s, [key]: value }));
+  const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
+    try{
+      const saved=JSON.parse(localStorage.getItem(STORAGE)||"{}");
+      const next={...DEFAULTS,...saved,[key]:value};
+      localStorage.setItem(STORAGE,JSON.stringify(next));
+      setSettings(next);
+      window.dispatchEvent(new StorageEvent("storage",{key:STORAGE,newValue:JSON.stringify(next)}));
+    }catch{setSettings(s=>({...s,[key]:value}));}
+  };
   const current = useMemo(() => {
     const minute = now.getHours() * 60 + now.getMinutes();
     for (const prayer of prayers) if (toMinutes(today[prayer]) > minute) return prayer;
