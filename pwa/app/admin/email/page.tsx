@@ -70,6 +70,10 @@ async function imageToEmailLogo(file: File) {
 }
 
 export default function AdminEmailPage() {
+  const [preview,setPreview]=useState<{key:string;name:string;html:string;subject:string;error:string}|null>(null);
+  const [previewWidth,setPreviewWidth]=useState("desktop");
+  const [previewLocale,setPreviewLocale]=useState("en");
+  const [previewPrayer,setPreviewPrayer]=useState("asr");
   const [token, setToken] = useState<string | null>(null);
   const [admin, setAdmin] = useState<Admin | null>(null);
   const [login, setLogin] = useState(""); const [password, setPassword] = useState("");
@@ -93,6 +97,14 @@ export default function AdminEmailPage() {
     setToken(saved);
     void api<{ admin: Admin }>("/admin/me", {}, saved).then(async (res) => { setAdmin(res.admin); await load(saved); }).catch(() => { window.localStorage.removeItem(TOKEN_KEY); setToken(null); setAdmin(null); });
   }, [load]);
+
+  async function openPreview(key:string,name:string,lang=previewLocale,prayer=previewPrayer){
+    if(!token)return;
+    setPreview({key,name,html:"",subject:"",error:""});
+    try{const result=await api<{html:string;subject:string}>("/admin/email/campaigns",{method:"POST",body:JSON.stringify({action:"preview_template",templateKey:key,locale:lang,prayer})},token);
+      setPreview(current=>current?.key===key?{key,name,...result,error:""}:current);
+    }catch(e){setPreview(current=>current?.key===key?{...current,error:e instanceof Error?e.message:"Preview failed"}:current);}
+  }
 
   async function signIn(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
@@ -165,6 +177,8 @@ export default function AdminEmailPage() {
     <nav style={s.tabs}><button style={tab==="templates"?s.tabActive:s.tab} onClick={()=>setTab("templates")}>Templates</button><button style={tab==="content"?s.tabActive:s.tab} onClick={()=>setTab("content")}>Daily Content</button><button style={tab==="campaigns"?s.tabActive:s.tab} onClick={()=>setTab("campaigns")}>Campaigns</button></nav>
     {error?<div style={s.error}>{error}</div>:null}{notice?<div style={s.success}>{notice}</div>:null}
 
+    {preview?<div role="dialog" aria-modal="true" aria-label="Email preview" onClick={()=>setPreview(null)} style={{position:"fixed",inset:0,zIndex:5000,background:"rgba(0,30,24,.65)",display:"grid",placeItems:"center",padding:12}}><section onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:16,width:"min(960px,100%)",height:"min(90dvh,100%)",display:"flex",flexDirection:"column",overflow:"hidden"}}><header style={{padding:16,borderBottom:"1px solid #ddd",display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}><strong style={{flex:1}}>{preview.name} — Email preview</strong><button style={s.secondaryButton} onClick={()=>setPreviewWidth("desktop")}>Desktop</button><button style={s.secondaryButton} onClick={()=>setPreviewWidth("mobile")}>Mobile</button><select aria-label="Language" value={previewLocale} onChange={e=>{setPreviewLocale(e.target.value);void openPreview(preview.key,preview.name,e.target.value,previewPrayer)}}><option value="en">English</option><option value="ar">Arabic</option></select>{preview.key==="prayer_alert"?<select aria-label="Prayer" value={previewPrayer} onChange={e=>{setPreviewPrayer(e.target.value);void openPreview(preview.key,preview.name,previewLocale,e.target.value)}}>{["fajr","dhuhr","asr","maghrib","isha"].map(p=><option key={p}>{p}</option>)}</select>:null}<button style={s.secondaryButton} onClick={()=>setPreview(null)}>Close</button></header><div style={{padding:12,fontSize:13}}>Subject: {preview.subject||"—"}<br/>Saved settings · Sample recipient and prayer times · No email sent</div>{preview.error?<p style={s.error}>{preview.error}</p>:preview.html?<div style={{flex:1,minHeight:0,background:"#eee",display:"flex",justifyContent:"center"}}><iframe title="Rendered email" sandbox="" referrerPolicy="no-referrer" srcDoc={preview.html} style={{width:previewWidth==="mobile"?"min(390px,100%)":"100%",height:"100%",border:0,background:"white"}}/></div>:<p style={{padding:20}}>Loading preview…</p>}</section></div>:null}
+
     {tab === "templates" ? <section style={s.wrap}>
       <div style={s.info}><strong>Template controls</strong><span>Qur’an Tahfiz School and the unsubscribe/manage link are automatically added to subscriber emails. Sponsor logo, name, message and link are controlled here.</span></div>
       <div style={s.cards}>{data.profiles.map(profile => {
@@ -173,6 +187,7 @@ export default function AdminEmailPage() {
         const showSaved = profile.sponsor_logo_present === 1 && !cleared;
         return <article key={profile.template_key} style={s.card}>
           <div style={s.titleRow}><div><div style={s.smallCaps}>{profile.category}</div><h2 style={s.h2}>{profile.name}</h2><code style={s.code}>{profile.template_key}</code></div><Toggle on={profile.enabled===1} label="Template" onClick={()=>void toggleProfile(profile,"enabled")}/></div>
+          <button type="button" style={{...s.secondaryButton,marginTop:12}} onClick={()=>void openPreview(profile.template_key,profile.name)}>Preview email</button>
           <div style={s.featureList}>{FEATURES.map(([key,label,desc]) => <div key={String(key)} style={s.feature}><div><strong>{label}</strong><div style={s.small}>{desc}</div></div><Toggle on={Number(profile[key])===1} label={label} onClick={()=>void toggleProfile(profile,key)}/></div>)}</div>
           <div style={s.sponsorBox}>
             <strong>Sponsor details</strong>
@@ -187,7 +202,7 @@ export default function AdminEmailPage() {
           </div>
         </article>;
       })}</div>
-      {data.customTemplates.length ? <div style={s.card}><h2 style={s.h2}>Saved campaign templates</h2>{data.customTemplates.map(t=><div key={t.template_key} style={s.row}><div><strong>{t.name}</strong><div style={s.small}>{t.category} · {t.subject_en}</div></div><span style={s.badge}>{t.enabled?"ON":"OFF"}</span></div>)}</div>:null}
+      {data.customTemplates.length ? <div style={s.card}><h2 style={s.h2}>Saved campaign templates</h2>{data.customTemplates.map(t=><div key={t.template_key} style={s.row}><div><strong>{t.name}</strong><div style={s.small}>{t.category} · {t.subject_en}</div></div><button type="button" style={s.secondaryButton} onClick={()=>void openPreview(t.template_key,t.name)}>Preview email</button><span style={s.badge}>{t.enabled?"ON":"OFF"}</span></div>)}</div>:null}
     </section> : null}
 
     {tab === "content" ? <section style={s.wrap}><div style={s.info}><strong>Smart daily content library</strong><span>These blocks rotate into emails when the matching template switch is ON.</span></div><div style={s.cards}>{data.content.map(item=><article key={item.id} style={s.card}><div style={s.titleRow}><div><div style={s.smallCaps}>{item.content_type}</div><h2 style={s.h2}>{item.title_en}</h2></div><Toggle on={item.enabled===1} label="Content" onClick={()=>void postAction({action:"update_content_item",id:item.id,enabled:item.enabled!==1})}/></div><p style={s.body}>{item.body_en}</p>{item.source_ref?<div style={s.source}>{item.source_ref}</div>:null}{item.title_ar?<><hr style={s.hr}/><h3 dir="rtl" style={{margin:"8px 0"}}>{item.title_ar}</h3><p dir="rtl" style={s.body}>{item.body_ar}</p></>:null}</article>)}</div></section>:null}
