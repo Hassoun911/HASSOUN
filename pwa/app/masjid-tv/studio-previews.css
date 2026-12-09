@@ -1,1 +1,30 @@
 .layout-picker{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.layout-picker>button{padding:9px;border-radius:16px;transition:.18s ease;overflow:hidden}.layout-picker>button:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(20,55,45,.10)}.layout-picker>button.selected{box-shadow:0 0 0 1px #0b5b47,0 10px 24px rgba(11,91,71,.12)}.layout-mini{position:relative;display:block!important;height:auto!important;aspect-ratio:16/9;margin-bottom:9px;padding:0!important;border-radius:10px;overflow:hidden;background:#073f34!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}.layout-mini svg{display:block;width:100%;height:100%}.layout-mini i{display:none!important}.layout-picker strong{font-size:14px;margin-top:1px}.layout-picker small{font-size:10px;line-height:1.25;min-height:24px}@media(max-width:980px){.layout-picker{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.layout-picker{grid-template-columns:1fr}.layout-mini{aspect-ratio:16/8.5}}
+
+/* Settings studio is a separate responsive UI, not a scaled TV template. */
+.webtv-shell .webtv-admin-backdrop{position:fixed!important;inset:0!important;z-index:2147483647!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:clamp(8px,2vh,20px)!important;overflow:hidden!important;background:rgba(0,0,0,.68)!important}
+.webtv-shell .webtv-admin{box-sizing:border-box!important;width:min(1120px,100%)!important;max-width:100%!important;max-height:100%!important;min-height:0!important;height:auto!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;transform:none!important;zoom:1!important;font-size:15px!important;line-height:1.4!important;padding:clamp(12px,2vw,24px)!important;border-radius:18px!important;color:#17362e!important;scroll-padding-top:76px}
+.webtv-shell .webtv-admin *{box-sizing:border-box}
+.webtv-shell .webtv-admin-head{position:sticky!important;top:0!important;z-index:10!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin:0 0 12px!important;padding:8px 0!important;background:#f8f5ec!important;overflow:visible!important;max-height:none!important}
+.webtv-shell .webtv-admin-head>div{min-width:0!important;overflow:visible!important;max-height:none!important;height:auto!important}
+.webtv-shell .webtv-admin-head h2{font-size:clamp(20px,2vw,28px)!important;line-height:1.15!important;margin:0!important}
+.webtv-shell .webtv-admin-head p{font-size:13px!important;line-height:1.4!important;margin:4px 0 0!important}
+.webtv-shell .webtv-admin-head button{width:44px!important;height:44px!important;flex:0 0 44px!important;min-width:44px!important;font-size:24px!important}
+.webtv-shell .webtv-admin .hdp-exit-banner{position:static!important;min-height:44px!important;height:auto!important;font-size:15px!important;padding:10px 14px!important;margin:0 0 12px!important;justify-content:flex-start!important;gap:10px!important}
+.webtv-shell .webtv-admin .hdp-exit-banner>span:first-child{font-size:20px!important}
+.webtv-shell .webtv-admin .hassoun-display-pairing{margin:0 0 16px!important;padding:14px!important;grid-template-columns:minmax(0,1fr) minmax(112px,160px)!important;gap:14px!important;border-radius:14px!important;overflow:visible!important;max-height:none!important}
+.webtv-shell .webtv-admin .hdp-copy{min-width:0!important;overflow-wrap:anywhere}
+.webtv-shell .webtv-admin .hassoun-display-pairing h3{font-size:19px!important;line-height:1.2!important;margin:4px 0 6px!important}
+.webtv-shell .webtv-admin .hassoun-display-pairing p{font-size:13px!important;line-height:1.4!important;margin:0 0 8px!important}
+.webtv-shell .webtv-admin .hdp-code{font-size:30px!important;letter-spacing:5px!important}
+.webtv-shell .webtv-admin .hdp-qr{width:100%!important;max-width:150px!important;height:auto!important;aspect-ratio:1;object-fit:contain}
+.webtv-shell .webtv-admin .hdp-manage{font-size:13px!important;min-height:44px!important;padding:8px 12px!important}
+.webtv-shell .webtv-admin .layout-picker{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important}
+.webtv-shell .webtv-admin .layout-picker>button{min-width:0!important;white-space:normal!important}
+.webtv-shell .webtv-admin .layout-mini{height:auto!important;aspect-ratio:16/9}
+.webtv-shell .webtv-admin label{font-size:13px!important}
+.webtv-shell .webtv-admin input:not([type=checkbox]):not([type=radio]),.webtv-shell .webtv-admin select,.webtv-shell .webtv-admin textarea{font-size:16px!important;max-width:100%!important;min-width:0!important}
+.webtv-shell .webtv-admin .webtv-grid2,.webtv-shell .webtv-admin .webtv-grid4,.webtv-shell .webtv-admin .webtv-grid5,.webtv-shell .webtv-admin .webtv-toggles{min-width:0!important;gap:8px!important}
+.webtv-shell .webtv-admin .webtv-grid2>* ,.webtv-shell .webtv-admin .webtv-grid4>* ,.webtv-shell .webtv-admin .webtv-grid5>*{min-width:0!important}
+html.masjid-tv-route-active:has(.webtv-admin-backdrop) .hassoun-tv-ticker-footer{visibility:hidden!important;pointer-events:none!important}
+@media(max-width:800px){.webtv-shell .webtv-admin .layout-picker,.webtv-shell .webtv-admin .webtv-grid4,.webtv-shell .webtv-admin .webtv-grid5,.webtv-shell .webtv-admin .webtv-toggles{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:480px){.webtv-shell .webtv-admin .hassoun-display-pairing{grid-template-columns:1fr!important}.webtv-shell .webtv-admin .hdp-qr-wrap{justify-self:center}.webtv-shell .webtv-admin .webtv-grid2,.webtv-shell .webtv-admin .webtv-edit-row{grid-template-columns:1fr!important}.webtv-shell .webtv-admin .webtv-admin-actions{flex-wrap:wrap}}
