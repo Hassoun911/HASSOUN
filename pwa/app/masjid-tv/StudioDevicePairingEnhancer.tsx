@@ -69,10 +69,7 @@ export default function StudioDevicePairingEnhancer() {
     pollTimer=window.setTimeout(loop,3000);
 
     const findStudio=()=>{
-      const heading=Array.from(document.querySelectorAll<HTMLElement>("h1,h2,h3,strong")).find(el=>(el.textContent||"").trim()==="Masjid Display Studio");
-      if(!heading)return null;let node:HTMLElement|null=heading;
-      for(let i=0;i<8&&node;i++,node=node.parentElement){const r=node.getBoundingClientRect();if(r.height>window.innerHeight*.55&&r.width>window.innerWidth*.45)return node;}
-      return heading.parentElement;
+      return document.querySelector<HTMLElement>(".webtv-admin[role='dialog']");
     };
 
     const makePairCard=(studio:HTMLElement)=>{
@@ -83,13 +80,15 @@ export default function StudioDevicePairingEnhancer() {
       card.innerHTML=`<div class="hdp-copy"><span class="hdp-kicker">DEVICE PAIRING</span><h3>Connect this display to Hassoun</h3><p>From any computer, phone, tablet, or Hassoun app, scan this QR or open Hassoun Display Pairing and enter the 6-digit code. Paired controllers can change this display remotely.</p><label class="hdp-name-label">Display name<input class="hdp-name" value="${device.name.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;")}" maxlength="40" aria-label="Display name" /></label><div class="hdp-code-label">PAIRING CODE</div><div class="hdp-code">${device.code}</div><div class="hdp-device">Device ID: ${device.id.slice(0,8).toUpperCase()}…${device.id.slice(-4).toUpperCase()}</div><div class="hdp-actions"><a class="hdp-manage" href="/masjid-tv/devices/">Manage connected displays</a></div></div><div class="hdp-qr-wrap"><img class="hdp-qr" src="${qrUrl}" alt="QR code to connect this display to Hassoun" /><span>Scan to connect</span></div>`;
       card.querySelector<HTMLInputElement>(".hdp-name")?.addEventListener("change",async e=>{const input=e.currentTarget;const value=(input.value||"Masjid Display").trim().slice(0,40)||"Masjid Display";input.value=value;device.name=value;try{localStorage.setItem(DEVICE_NAME_KEY,value)}catch{}await register(device)});
       
-      const heading=Array.from(studio.querySelectorAll<HTMLElement>("h1,h2,h3")).find(el=>(el.textContent||"").trim()==="Masjid Display Studio");const intro=heading?.nextElementSibling;if(intro?.parentElement)intro.insertAdjacentElement("afterend",card);else if(heading?.parentElement)heading.insertAdjacentElement("afterend",card);else studio.prepend(card);
-      const exit=document.createElement("a");exit.className="hdp-website hdp-exit-banner";exit.href="/?mode=web";exit.innerHTML=`<span aria-hidden="true">←</span><span>Return to Website Mode</span><span aria-hidden="true">›</span>`;exit.addEventListener("click",()=>{try{sessionStorage.setItem(WEB_SESSION_KEY,"1")}catch{}});studio.prepend(exit);
+      const head=studio.querySelector(".webtv-admin-head");
+      if(head)head.insertAdjacentElement("afterend",card);else studio.prepend(card);
+      const exit=document.createElement("a");exit.className="hdp-website hdp-exit-banner";exit.href="/?mode=web";exit.innerHTML=`<span aria-hidden="true">←</span><span>Return to Website Mode</span>`;exit.addEventListener("click",()=>{try{sessionStorage.setItem(WEB_SESSION_KEY,"1")}catch{}});
+      if(head)head.insertAdjacentElement("afterend",exit);else studio.prepend(exit);
     };
 
     const makeScrollable=(studio:HTMLElement)=>{
       if(studio.dataset.hassounRemoteScroll==="1")return;studio.dataset.hassounRemoteScroll="1";studio.tabIndex=studio.tabIndex<0?0:studio.tabIndex;
-      Object.assign(studio.style,{overflowY:"auto",overscrollBehavior:"contain",WebkitOverflowScrolling:"touch",maxHeight:"94vh",scrollBehavior:"smooth"});
+      Object.assign(studio.style,{overflowY:"auto",overscrollBehavior:"contain",WebkitOverflowScrolling:"touch",scrollBehavior:"auto"});
       studio.addEventListener("keydown",event=>{const target=event.target as HTMLElement|null;if(target&&/INPUT|TEXTAREA|SELECT/.test(target.tagName))return;const step=Math.max(180,Math.round(studio.clientHeight*.42));let delta=0;if(event.key==="ArrowDown")delta=110;else if(event.key==="ArrowUp")delta=-110;else if(event.key==="PageDown")delta=step;else if(event.key==="PageUp")delta=-step;else if(event.key==="Home"){studio.scrollTop=0;event.preventDefault();return}else if(event.key==="End"){studio.scrollTop=studio.scrollHeight;event.preventDefault();return}else return;studio.scrollTop+=delta;event.preventDefault()});
       try{studio.focus({preventScroll:true})}catch{studio.focus()}
     };
