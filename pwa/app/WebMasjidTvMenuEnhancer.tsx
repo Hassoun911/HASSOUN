@@ -12,6 +12,7 @@ export default function WebMasjidTvMenuEnhancer() {
   const pathname = usePathname();
   useEffect(() => {
     const localPath = BASE_PATH && pathname.startsWith(BASE_PATH) ? pathname.slice(BASE_PATH.length) || "/" : pathname;
+    if (/^\/admin(?:\/|$)/.test(localPath)) return;
     const tvHref = appPath("/masjid-tv/?mode=tv&activate=1");
     const tabletHref = appPath("/masjid-tv/?mode=tablet");
     const params = new URLSearchParams(window.location.search);
@@ -58,6 +59,7 @@ export default function WebMasjidTvMenuEnhancer() {
     const enhance = () => {
       const candidates = Array.from(document.querySelectorAll(".sheet-panel, aside, [role=dialog], [class*=drawer], [class*=sidebar], [class*=menu-panel], [class*=slide-menu]"));
       candidates.forEach(el => {
+        if (el.closest("[role=dialog]") && !el.matches(".sheet-panel")) return;
         const value=(el.textContent||"").toLowerCase();
         if(value.includes("setting")||value.includes("qur")||value.includes("install")||value.includes("alert")||value.includes("menu")) addLinks(el);
       });
