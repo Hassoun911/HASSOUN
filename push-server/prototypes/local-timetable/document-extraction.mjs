@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { parseLocalTimetable } from "./local-timetable.mjs";
+import { parseLocalTimetable, timetableHeaderField } from "./local-timetable.mjs";
 
 const BYTE_MAX=8*1024*1024, PAGE_MAX=8, LIMIT_MS=45_000, BUFFER=8*1024*1024;
 const BIN="/usr/bin/";
@@ -80,6 +80,7 @@ function imageTable(image,language,deadline) {
       }
       const text=groups.map(g=>g.words.map(t=>t.value).join(" ").replace(VISUAL_BIDI,""));
       if(groups.length>=2 && text.some(s=>HEADER_CELL.test(s))) {
+        if(text.some(s=>!timetableHeaderField(s)&& !/^(?:sunrise|الشروق|شروق)$/i.test(s))) return {text:"",notes:["OCR table has an unrecognized column; verify the headings or supply a text table."]};
         header=text; widths=groups.slice(1).map((g,i)=>(g.left+groups[i].right)/2); columns=groups.length;
       }
       continue;
@@ -136,7 +137,8 @@ export function extractLocalTimetable(input,{language="ara+eng",clock24=false}={
       const ocr=imageTable(image,language,deadline);
       text=ocr.text;
       result=text?parsePage(text,"csv",clock24):null;
-      if(result?.rows.length) {source="ocr"; isOcr=true;warnings.push(...ocr.notes);}
+      warnings.push(...ocr.notes);
+      if(result?.rows.length) {source="ocr"; isOcr=true;}
     }
     if(!result?.rows.length) {warnings.push("Page "+page+": no supported table could be read");continue;}
     sourceLength+=text.length;
