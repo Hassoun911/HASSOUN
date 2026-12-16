@@ -1,0 +1,47 @@
+name: Hassoun guarded source handoff
+on:
+  push:
+    branches: [ovh-d1-final-export]
+    paths:
+      - '.github/workflows/ovh-source-handoff.yml'
+      - 'push-server/ops/ovh/source-handoff.phase.json'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hassoun-source-handoff-phase
+  cancel-in-progress: false
+jobs:
+  phase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    defaults:
+      run:
+        working-directory: push-server
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify source guard offline
+        run: |
+          node --test ops/ovh/source-handoff.test.mjs
+          node --check ops/ovh/source-handoff-driver.mjs
+      - name: Require a new explicit phase marker
+        id: phase
+        run: |
+          if git diff --name-only --diff-filter=AM HEAD^ HEAD -- ops/ovh/source-handoff.phase.json | grep -q .; then
+            echo requested=yes >> "$GITHUB_OUTPUT"
+          else
+            echo requested=no >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run the authorized phase
+        if: steps.phase.outputs.requested == 'yes' && github.run_attempt == 1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node ops/ovh/source-handoff-driver.mjs
