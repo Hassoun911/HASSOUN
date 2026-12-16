@@ -1,0 +1,88 @@
+name: Hassoun final encrypted D1 handoff
+on:
+  push:
+    branches: [ovh-d1-final-export]
+    paths:
+      - '.github/workflows/ovh-d1-final-export.yml'
+      - 'push-server/ops/ovh/final-export.ready.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hassoun-final-d1-handoff
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: push-server
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Prove the locked CLI supports the final export flags
+        run: |
+          help="$(node_modules/.bin/wrangler d1 export --help)"
+          for flag in remote output skip-confirmation; do
+            grep -Fq -- "--$flag" <<< "$help"
+          done
+          node --check ops/ovh/export-after-drain.mjs
+          node --check ops/ovh/d1-final-receiver.mjs
+          printf '%s\n' FINAL_EXPORT_TOOLCHAIN_OK
+      - name: Prove the exporter refuses without drain authorization
+        run: |
+          set +e
+          result="$(node ops/ovh/export-after-drain.mjs 2>&1)"
+          rc=$?
+          set -e
+          test "$rc" -ne 0
+          grep -Fq 'Positive provider and invocation drain check required' <<< "$result"
+          printf '%s\n' FINAL_EXPORT_FAIL_CLOSED_OK
+
+  transfer:
+    if: github.run_attempt == 1 && contains(github.event.head_commit.modified, 'push-server/ops/ovh/final-export.ready.json')
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: push-server
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Require fresh source-drain attestation
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const a = JSON.parse(readFileSync('ops/ovh/final-export.ready.json', 'utf8'));
+          const diff = Date.now() - Date.parse(a.verifiedAt);
+          if (a.source !== 'wopt-prayer-push' || a.invocationDrainVerified !== true ||
+              a.providerDrainVerified !== true || a.staleClaims !== 'preserve-no-replay' ||
+              !Number.isFinite(diff) || diff < 0 || diff > 10 * 60 * 1000) {
+            throw Error('A current, positive invocation and provider drain attestation is required');
+          }
+          NODE
+      - name: Export only if source is frozen and the exact receiver is ready
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HASSOUN_PROVIDER_DRAIN_VERIFIED: 'yes'
+          HASSOUN_STALE_CLAIMS_POLICY: preserve-no-replay
+        run: node ops/ovh/export-after-drain.mjs
