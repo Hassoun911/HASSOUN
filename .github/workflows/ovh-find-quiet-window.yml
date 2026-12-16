@@ -1,0 +1,92 @@
+name: Check today’s quiet window for Hassoun
+on:
+  push:
+    branches: [ovh-d1-final-export]
+    paths: ['.github/workflows/ovh-find-quiet-window.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Count potential interruptions in each window without printing records
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const date='2026-12-16';
+          const windows=[['19:48','20:33'],['20:38','21:23']];
+          const iso=s=>new Date(date+'T'+s+':00Z').getTime();
+          const minute=60000, keys=['fajr','dhuhr','asr','maghrib','isha'];
+          const base='https://api.cloudflare.com/client/v4/accounts/f883431754898c8aaf1d551a33e7641d/d1/database/332361c8-4df0-4f65-8863-552ce8d50fab/query';
+          async function select(sql,params=[]){
+            const r=await fetch(base,{method:'POST',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'content-type':'application/json'},body:JSON.stringify({sql,params}),redirect:'error',signal:AbortSignal.timeout(12000)});
+            const v=await r.json();if(!r.ok||!v.success||!v.result?.[0]?.success)throw Error('D1 read failed');
+            return v.result[0].results;
+          }
+          function parts(t,zone){
+            return Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(t).filter(x=>x.type!=='literal').map(x=>[x.type,x.value]));
+          }
+          function dateKey(t,zone){const p=parts(t,zone);return p.year+'-'+p.month+'-'+p.day;}
+          function instant(day,time,zone){
+            if(!/^\d\d:\d\d$/.test(time??''))throw Error('Unverified prayer schedule coverage');
+            const d=Date.parse(day+'T'+time+':00Z');
+            let t=d;
+            for(let i=0;i<3;i++){
+              const p=parts(t,zone);
+              t+=d-Date.parse(p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+'Z');
+            }
+            if(!Number.isFinite(t))throw Error('Unverified prayer time');
+            return t;
+          }
+          const repo='https://raw.githubusercontent.com/Hassoun911/';
+          async function schedule(url){
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Windsor schedule unavailable');
+            return (await r.json()).prayer_times;
+          }
+          const [main,email]=await Promise.all([
+            schedule(repo+'HASSOUN/main/windsor_islamic_association_2026_prayer_times.json'),
+            schedule(repo+'WOPT/main/windsor_islamic_association_2026_prayer_times.json'),
+          ]);
+          const rows=await select(`WITH x AS (
+             SELECT s.id,s.latitude AS lat,s.longitude AS lon,s.timezone AS z,
+              coalesce(s.calculation_method,3) AS method,s.madhab,
+              CASE WHEN (lower(trim(s.city))='windsor' AND coalesce(lower(trim(s.region)),'') IN ('','on','ontario'))
+               OR (abs(s.latitude-42.3149)<0.15 AND abs(s.longitude+83.0364)<0.15) THEN 1 ELSE 0 END AS known_windsor,
+              p.prayer,p.email_twenty AS a,p.email_ten AS b,p.email_athan AS c
+             FROM email_subscribers s
+             JOIN subscriber_email_preferences g ON g.subscriber_id=s.id AND g.prayer_alerts=1
+             JOIN subscriber_prayer_preferences p ON p.subscriber_id=s.id
+             WHERE s.status='active' ORDER BY s.id LIMIT 2500
+           )
+           SELECT lat,lon,z,method,madhab,known_windsor,prayer,a,b,c FROM x WHERE a=1 OR b=1 OR c=1`);
+          const cache=new Map();
+          const selectCache='SELECT fajr,dhuhr,asr,maghrib,isha FROM location_prayer_cache WHERE location_key=? AND prayer_date=? LIMIT 1';
+          for(const [start,end] of windows){
+            const lo=iso(start),hi=iso(end);
+            let push=0,prayerEmail=0,unknown=0;
+            const within=t=>t>=lo-2*minute&&t<=hi+2*minute;
+            for(const k of keys)for(const m of [-20,-10,0])if(within(instant(date,main[date]?.[k],'America/Toronto')+m*minute))push++;
+            for(const row of rows){
+              try{
+               const local=dateKey(lo,row.z),endLocal=dateKey(hi,row.z);
+               const days=new Set([local,endLocal,dateKey(hi+24*60*minute,row.z)]);
+               for(const day of days){
+                 let times;
+                 if(row.known_windsor)times=email[day];
+                 else{
+                   const key=[row.lat.toFixed(4),row.lon.toFixed(4),row.z,row.method,row.madhab].join('|');
+                   if(!cache.has(key+'|'+day))cache.set(key+'|'+day,(await select(selectCache,[key,day]))[0]);
+                   times=cache.get(key+'|'+day);
+                 }
+                 const t=instant(day,times?.[row.prayer],row.z);
+                 for(const [f,offset] of [['a',-20],['b',-10],['c',0]])if(row[f]===1&&within(t+offset*minute))prayerEmail++;
+               }
+              }catch{unknown++;}
+            }
+            const [campaign]=await select(`SELECT (SELECT count(*) FROM push_campaigns WHERE status='scheduled' AND datetime(scheduled_at)<=datetime(?))+(SELECT count(*) FROM email_campaigns WHERE status='scheduled' AND datetime(scheduled_at)<=datetime(?)) AS n`,[new Date(hi).toISOString(),new Date(hi).toISOString()]);
+            const ok=push===0&&prayerEmail===0&&unknown===0&&campaign.n===0;
+            console.log('WINDOW',start,end,JSON.stringify({push,prayerEmail,unknown,campaigns:campaign.n,ok}));
+          }
+          NODE
