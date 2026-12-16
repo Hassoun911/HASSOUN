@@ -14,6 +14,11 @@ permissions:
 
 jobs:
   deploy:
+    # Prevent legacy deployments from reactivating the Cloudflare scheduler after cutover.
+    if: ${{ github.ref == 'refs/heads/main' && vars.HASSOUN_ENABLE_LEGACY_WORKER_DEPLOY == 'true' }}
+    concurrency:
+      group: hassoun-legacy-worker-production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
