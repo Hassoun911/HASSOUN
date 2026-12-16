@@ -1,0 +1,34 @@
+name: Hassoun live delivery ledger preflight
+on:
+  push:
+    branches: [ovh-d1-transfer-rehearsal]
+    paths: ['.github/workflows/ovh-d1-ledger-preflight.yml']
+permissions: {}
+jobs:
+  count:
+    if: github.repository == 'Hassoun911/HASSOUN'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Count in-flight reminders without touching any records
+        env:
+          CFT: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw): return None
+          target='https://api.cloudflare.com/client/v4/accounts/f883431754898c8aaf1d551a33e7641d/d1/database/332361c8-4df0-4f65-8863-552ce8d50fab/query'
+          sql="""SELECT
+              (SELECT COUNT(*) FROM deliveries WHERE status='pending') AS pending_push_claims,
+              (SELECT COUNT(*) FROM email_outbox WHERE status='sending') AS active_email_claims,
+              (SELECT COUNT(*) FROM push_campaigns WHERE status='sending') AS active_push_campaigns,
+              (SELECT COUNT(*) FROM email_campaigns WHERE status='sending') AS active_email_campaigns,
+              (SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%') AS table_count"""
+          q=urllib.request.Request(target,data=json.dumps({'sql':sql}).encode(),headers={'Authorization':'Bearer '+os.environ['CFT'],'Content-Type':'application/json','User-Agent':'hassoun-d1-read-check'})
+          with urllib.request.build_opener(NoRedirect()).open(q,timeout=20) as r: data=json.loads(r.read(100000))
+          assert data['success'] and data['result'][0]['success']
+          row=data['result'][0]['results'][0]
+          assert all(isinstance(x,int) for x in row.values())
+          print('D1_COUNTS_ONLY',json.dumps(row,sort_keys=True))
+          PY
