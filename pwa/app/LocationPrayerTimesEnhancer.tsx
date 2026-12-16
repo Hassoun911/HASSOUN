@@ -1,5 +1,7 @@
 "use client";
 
+import { nextScheduleDay, upcomingPrayer } from "./homePrayerDisplay";
+
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
@@ -253,11 +255,6 @@ function clockParts(date: Date, timezone: string) {
   return { hour: value("hour"), minute: value("minute"), second: value("second") };
 }
 
-function minutesOf(value: string) {
-  const [hour, minute] = value.split(":").map(Number);
-  return hour * 60 + minute;
-}
-
 function formatTime(value: string) {
   const [hour, minute] = value.split(":").map(Number);
   const h = hour % 12 || 12;
@@ -277,14 +274,7 @@ function currentPrayerState(cache: LocalPrayerCache, now = new Date()) {
   if (!times) return null;
   const current = clockParts(now, timezone);
   const currentSeconds = current.hour * 3600 + current.minute * 60 + current.second;
-  for (const key of PRAYERS) {
-    const target = minutesOf(times[key]) * 60;
-    if (target > currentSeconds) return { today, times, key, seconds: target - currentSeconds };
-  }
-  const tomorrowDate = new Date(now.getTime() + 86_400_000);
-  const tomorrow = cache.prayerTimes[dateKeyForTimezone(tomorrowDate, timezone)];
-  const fajr = tomorrow?.fajr ?? times.fajr;
-  return { today, times, key: "fajr" as PrayerKey, seconds: 86400 - currentSeconds + minutesOf(fajr) * 60 };
+  return { today, times, ...upcomingPrayer(times, cache.prayerTimes[nextScheduleDay(today)], currentSeconds) };
 }
 
 function setText(selector: string, text: string) {
@@ -329,14 +319,18 @@ function applyToHome(cache: LocalPrayerCache, offline: boolean) {
       time.textContent = formatTime(state.times[key]);
       time.setAttribute("datetime", state.times[key]);
     }
-    card.classList.toggle("active", key === state.key);
+    card.classList.toggle("active", state.dayOffset === 0 && key === state.key);
+    const nextLabel = card.querySelector<HTMLElement>(".next-label");
+    if (nextLabel) nextLabel.hidden = state.dayOffset !== 0 || key !== state.key;
   });
 
   setText(".next-prayer-card .next-card-head h2", `${PRAYER_LABELS[state.key].en}  ${PRAYER_LABELS[state.key].ar}`);
   const countdownStrong = document.querySelector<HTMLElement>(".next-prayer-card .countdown");
-  if (countdownStrong) countdownStrong.textContent = humanCountdown(state.seconds);
+  if (countdownStrong) countdownStrong.textContent = state.seconds === null ? "—" : humanCountdown(state.seconds);
   const begins = document.querySelectorAll<HTMLElement>(".next-prayer-card .countdown-row strong");
-  if (begins[0]) begins[0].textContent = formatTime(state.times[state.key]);
+  if (begins[0]) begins[0].textContent = state.time ? formatTime(state.time) : "—";
+  const beginsLabel = arabic ? "وقت الأذان" : "Begins at";
+  setText(".next-prayer-begins", beginsLabel + (state.dayOffset ? (arabic ? " · غدًا" : " · Tomorrow") : ""));
 
   const liveClock = document.querySelector<HTMLElement>(".next-prayer-card .live-clock strong");
   if (liveClock) {
