@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatHijriDate, nextScheduleDay, upcomingPrayer } from "./homePrayerDisplay";
 
 type PrayerKey = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
 type PrayerDay = Record<PrayerKey, string>;
@@ -456,17 +457,11 @@ export default function Home() {
 
   const nextPrayer = (() => {
     if (selectedDate !== todayKey) {
-      return { key: "fajr" as PrayerKey, seconds: 0, dayOffset: 0 };
+      return { key: "fajr" as const, time: selectedTimes.fajr, seconds: null, dayOffset: 0 };
     }
     const current = currentWindsorTime(now);
-    const currentSeconds = current.hour * 3600 + current.minute * 60 + current.second;
-    for (const key of prayerOrder) {
-      const targetSeconds = minutesOf(selectedTimes[key]) * 60;
-      if (targetSeconds > currentSeconds) return { key, seconds: targetSeconds - currentSeconds, dayOffset: 0 };
-    }
-    const tomorrow = prayerTimes[addDays(selectedDate, 1)];
-    const fajrSeconds = minutesOf(tomorrow?.fajr ?? selectedTimes.fajr) * 60;
-    return { key: "fajr" as PrayerKey, seconds: 86400 - currentSeconds + fajrSeconds, dayOffset: 1 };
+    const elapsed = current.hour * 3600 + current.minute * 60 + current.second;
+    return upcomingPrayer(selectedTimes, prayerTimes[nextScheduleDay(selectedDate)], elapsed);
   })();
 
   const clock = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", {
@@ -477,7 +472,7 @@ export default function Home() {
   }).format(now);
   const weekday = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { weekday: "long" }).format(displayDate);
   const gregorian = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { year: "numeric", month: "long", day: "numeric" }).format(displayDate);
-  const hijri = new Intl.DateTimeFormat(locale === "ar" ? "ar-u-ca-islamic" : "en-u-ca-islamic", { year: "numeric", month: "long", day: "numeric" }).format(displayDate);
+  const hijri = formatHijriDate(selectedDate, locale);
   const monthPrefix = selectedDate.slice(0, 7);
   const monthRows = Object.entries(prayerTimes).filter(([date]) => date.startsWith(monthPrefix));
   const daily = dailyContent[dailyIndex(selectedDate)];
@@ -626,9 +621,9 @@ export default function Home() {
             <div className="live-clock"><span>{t.local}</span><strong>{clock}</strong></div>
           </div>
           <div className="countdown-row">
-            <div><span>{t.begins}</span><strong>{formatPrayerTime(selectedTimes[nextPrayer.key], locale)}</strong></div>
+            <div><span className="next-prayer-begins">{t.begins}{nextPrayer.dayOffset ? (locale === "ar" ? " · غدًا" : " · Tomorrow") : ""}</span><strong>{nextPrayer.time ? formatPrayerTime(nextPrayer.time, locale) : "—"}</strong></div>
             <div className="countdown-divider" />
-            <div><span>{t.remaining}</span><strong className="countdown">{selectedDate === todayKey ? humanCountdown(nextPrayer.seconds, locale) : "—"}</strong></div>
+            <div><span>{t.remaining}</span><strong className="countdown">{nextPrayer.seconds === null ? "—" : humanCountdown(nextPrayer.seconds, locale)}</strong></div>
           </div>
           <p className="source-note"><span /> {selectedSourceLabel} · {locale === "ar" ? "وقت الأذان" : "Adhan time"}</p>
         </article>
@@ -641,11 +636,11 @@ export default function Home() {
         </div>
         <div className="prayer-grid">
           {prayerOrder.map((key, index) => (
-            <article className={`prayer-card ${selectedDate === todayKey && key === nextPrayer.key ? "active" : ""}`} key={key}>
+            <article className={`prayer-card ${selectedDate === todayKey && nextPrayer.dayOffset === 0 && key === nextPrayer.key ? "active" : ""}`} key={key}>
               <div className="prayer-number">0{index + 1}</div>
               <div className="prayer-name"><h3>{locale === "ar" ? prayerNames[key].ar : prayerNames[key].en}</h3><span>{locale === "ar" ? prayerNames[key].en : prayerNames[key].ar}</span></div>
               <time dateTime={selectedTimes[key]}>{formatPrayerTime(selectedTimes[key], locale)}</time>
-              {selectedDate === todayKey && key === nextPrayer.key && <span className="next-label">{t.next}</span>}
+              {selectedDate === todayKey && nextPrayer.dayOffset === 0 && key === nextPrayer.key && <span className="next-label">{t.next}</span>}
             </article>
           ))}
         </div>
