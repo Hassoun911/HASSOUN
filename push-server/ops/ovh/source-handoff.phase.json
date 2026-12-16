@@ -1,9 +1,13 @@
 {
   "schema": 1,
   "target": "hassoun",
-  "mode": "pause-cron",
+  "mode": "freeze-source",
   "ownerWindowConfirmed": true,
   "ticket": "a212a92ea78b431fa3d5138f25991802",
   "watchdogRun": 49888633571,
-  "watchdogSha": "ee9bf08560b10597afaee877ff4c265d6974d7b7"
+  "watchdogSha": "ee9bf08560b10597afaee877ff4c265d6974d7b7",
+  "cronPauseRun": 49888897383,
+  "cronPauseSha": "fcc2f19f00a862ff8dc96ce70e9b2b82c1214e66",
+  "latestExportRun": 49895291276,
+  "latestExportSha": "bc33b1dc6b5269d967fa156831dadc8fdbf635ae"
 }
