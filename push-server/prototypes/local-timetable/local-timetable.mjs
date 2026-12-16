@@ -14,7 +14,7 @@ const clean = value => String(value ?? "").normalize("NFKC")
   .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u0640\u064b-\u065f\u0670]/g, "")
   .trim();
 const label = value => clean(value).toLowerCase().replace(/[_-]/g, " ").replace(/\s+/g," ");
-function field(value) {
+export function timetableHeaderField(value) {
   const s = label(value);
   if (["date","التاريخ","تاريخ"].includes(s)) return "date";
   for (const p of PRAYERS) {
@@ -88,14 +88,14 @@ export function parseLocalTimetable(input, {format="auto",clock24=false}={}) {
     if (!Array.isArray(data)) throw new Error("Expected a JSON array of objects");
     records=data.map(r => {
       if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error("Expected a JSON array of objects");
-      const keys=Object.keys(r), headers=keys.map(field);
+      const keys=Object.keys(r), headers=keys.map(timetableHeaderField);
       return ordered(headers, keys.map(k=>r[k]));
     });
   } else if (["csv","tsv","text"].includes(format)) {
     const table = format === "text"
       ? source.split(/\r?\n/).filter(line=>clean(line)).map(line=>line.includes("|") ? line.split("|") : line.trim().split(/ {2,}/))
       : delimited(source, format === "tsv" ? "\t" : ",");
-    const cols=(table.shift()||[]).map(field);
+    const cols=(table.shift()||[]).map(timetableHeaderField);
     ordered(cols,[]);
     for (let i=0; i<table.length; i++) {
       if (table[i].length !== cols.length) { warnings.push("Skipped misaligned data row "+(i+1)); continue; }
