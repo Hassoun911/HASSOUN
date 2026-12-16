@@ -80,8 +80,9 @@ jobs:
             must(previous.status===200&&previous.headers.get('x-hassoun-ovh-mode')==='writable','Protected origin not verified via read-only gateway');
           }
           const current=m.mode==='readonly'?ro:rw;
-          const d=await cloud('deployments',{strategy:'percentage',versions:[{version_id:current,percentage:100}],annotations:{'workers/message':'Hassoun OVH '+m.mode+' handoff'}});
-          must(d.versions?.length===1&&d.versions[0].version_id===current&&d.versions[0].percentage===100,'Gateway transition not confirmed');
+          await cloud('deployments',{strategy:'percentage',versions:[{version_id:current,percentage:100}],annotations:{'workers/message':'Hassoun OVH '+m.mode+' handoff'}});
+          const d=(await cloud('deployments')).deployments?.[0];
+          must(d?.versions?.length===1&&d.versions[0].version_id===current&&d.versions[0].percentage===100,'Gateway transition not confirmed');
           for(let i=0;i<9;i++){
             const [a,b]=await Promise.all([req(legacy+'/health'),req(legacy+'/app/runtime')]);
             if(a.status===200&&b.status===200&&(m.mode==='readonly'||a.headers.get('x-hassoun-ovh-mode')==='writable')){
