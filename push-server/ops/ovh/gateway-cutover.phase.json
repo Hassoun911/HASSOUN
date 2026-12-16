@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "hassoun",
+  "mode": "readonly",
+  "ticket": "a212a92ea78b431fa3d5138f25991802",
+  "ownerWindowConfirmed": true,
+  "verifiedReceipt": "9d4f77e0b68e564e89e930eb23ac7f4dcec44f6cfea276757abe753f04c42f9f",
+  "watchdogRun": 49888633571,
+  "watchdogSha": "ee9bf08560b10597afaee877ff4c265d6974d7b7"
+}
