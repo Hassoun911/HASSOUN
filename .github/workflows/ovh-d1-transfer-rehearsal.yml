@@ -1,0 +1,46 @@
+name: Rehearse Hassoun database file transfer with synthetic data
+on:
+  push:
+    branches: [ovh-d1-transfer-rehearsal]
+    paths: ['.github/workflows/ovh-d1-transfer-rehearsal.yml']
+permissions:
+  id-token: write
+jobs:
+  rehearse:
+    if: github.repository == 'Hassoun911/HASSOUN'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Send encrypted synthetic database to pinned OVH receiver
+        run: |
+          node --input-type=module <<'JS'
+          import { createCipheriv,createPublicKey,diffieHellman,generateKeyPairSync,hkdfSync,randomBytes,createHash } from 'node:crypto';
+          const endpoint='https://api-origin.hassoun.app/_hassoun_d1_transfer_rehearsal';
+          const pub=createPublicKey({key:Buffer.from('302a300506032b656e0321005894c76cfa1802038518fad8b79a0e3c83770d45624f24ff4985957796af2618','hex'),format:'der',type:'spki'});
+          const ep=generateKeyPairSync('x25519');
+          const raw=Buffer.from("CREATE TABLE transfer_probe(id INTEGER PRIMARY KEY, demo TEXT);\nINSERT INTO transfer_probe VALUES(1,'SYNTHETIC');\n-- "+'x'.repeat(6*1024*1024)+"\n");
+          const head=Buffer.concat([Buffer.from('HD1A'),ep.publicKey.export({format:'der',type:'spki'}),randomBytes(12)]);
+          const shared=diffieHellman({privateKey:ep.privateKey,publicKey:pub});
+          const key=Buffer.from(hkdfSync('sha256',shared,Buffer.alloc(0),Buffer.from('hassoun-d1-transfer-v1'),32));
+          const c=createCipheriv('aes-256-gcm',key,head.subarray(48));c.setAAD(head);
+          const encrypted=Buffer.concat([c.update(raw),c.final()]);
+          const body=Buffer.concat([head,c.getAuthTag(),encrypted]);
+          raw.fill(0);shared.fill(0);key.fill(0);
+          let ready=false;
+          for(let i=0;i<56;i++){
+            try{const r=await fetch(endpoint,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(4500)});if(r.status===204){ready=true;break;}}catch{}
+            await new Promise(r=>setTimeout(r,5000));
+          }
+          if(!ready)throw Error('OVH receiver was not ready');
+          const denial=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/octet-stream'},body:Buffer.alloc(77),redirect:'error',signal:AbortSignal.timeout(8000)});
+          if(denial.status!==403)throw Error('Unsigned transfer was not blocked');
+          const issuer=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          if(issuer.protocol!=='https:'||!issuer.hostname.endsWith('.actions.githubusercontent.com'))throw Error('Invalid job identity URL');
+          issuer.searchParams.set('audience',endpoint);
+          const token=await fetch(issuer,{headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error',signal:AbortSignal.timeout(10000)});
+          if(!token.ok)throw Error('No scoped GitHub identity');
+          const {value}=await token.json();
+          const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+value,'content-type':'application/octet-stream'},body,redirect:'error',signal:AbortSignal.timeout(30000)});
+          if(r.status!==201)throw Error('Receiver declined the synthetic transfer HTTP '+r.status);
+          console.log('TRANSFER_REHEARSAL_VERIFIED',body.length,createHash('sha256').update(body).digest('hex'));
+          JS
