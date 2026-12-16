@@ -55,8 +55,12 @@ for i in 1 2 3 4 5; do
  sleep 1
 done
 test "$ok" -eq 1
-test "$(curl -sS --max-time 6 -X POST -o /dev/null -w '%{http_code}' https://api.hassoun.app/app/runtime)" = 404
-test "$(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' https://api.hassoun.app/admin/me)" = 404
+grep -Fq 'Method(`GET`) || Method(`OPTIONS`)' "$tmp/new.yml"
+grep -Fq 'Path(`/health`) || Path(`/config`) || Path(`/app/runtime`)' "$tmp/new.yml"
+# The unfitted host's default proxy returns 503 for routes it does not own.
+negative() { case "$1" in 404|405|503) return 0;; *) return 1;; esac; }
+negative "$(curl -sS --max-time 6 -X POST -o /dev/null -w '%{http_code}' https://api.hassoun.app/app/runtime)"
+negative "$(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' https://api.hassoun.app/admin/me)"
 curl -fsS --max-time 6 https://api.hassoun.app/health | grep -Fq '"ok":true'
 success=1
 echo 'PASS preview CORS exact web and CRM; requests from other origins and all writes blocked'
