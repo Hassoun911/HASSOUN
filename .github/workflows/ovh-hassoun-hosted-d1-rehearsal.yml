@@ -1,0 +1,57 @@
+name: Hassoun hosted D1 rollback rehearsal
+on:
+  push:
+    branches: [ovh-hassoun-hosted-d1-rehearsal]
+    paths: ['.github/workflows/ovh-hassoun-hosted-d1-rehearsal.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hassoun-hosted-d1-rehearsal
+  cancel-in-progress: false
+jobs:
+  synthetic-roundtrip:
+    if: github.repository == 'Hassoun911/HASSOUN' && github.ref == 'refs/heads/ovh-hassoun-hosted-d1-rehearsal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: push-server
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: push-server/package-lock.json
+      - name: Build and create synthetic migration data
+        run: |
+          umask 077
+          npm ci --ignore-scripts --no-audit --no-fund
+          mkdir "$RUNNER_TEMP/hassoun-d1-fixture"
+          f="$RUNNER_TEMP/hassoun-d1-fixture"
+          sh ops/ovh/build.sh "$f"
+          cp ops/ovh/hosted-fixture.mjs "$f/"
+          node "$f/hosted-fixture.mjs" seed "$f/before.db"
+          python3 ops/ovh/hosted-fixture-export.py "$f/before.db" "$f/import.sql"
+          python3 ops/ovh/restore-verify.py drain "$f/before.db"
+      - name: Round trip only the disposable hosted D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f883431754898c8aaf1d551a33e7641d
+        run: bash ops/ovh/hosted-fixture-run.sh roundtrip
+      - name: Verify data and mock reminder replay without credentials
+        run: |
+          umask 077
+          f="$RUNNER_TEMP/hassoun-d1-fixture"
+          python3 ops/ovh/restore-verify.py restore "$f/returned.sql" "$f/returned.db"
+          python3 ops/ovh/restore-verify.py compare "$f/before.db" "$f/returned.db"
+          python3 ops/ovh/restore-verify.py drain "$f/returned.db"
+          node "$f/hosted-fixture.mjs" replay "$f/returned.db"
+      - name: Remove only this run's disposable D1 database
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f883431754898c8aaf1d551a33e7641d
+        run: bash ops/ovh/hosted-fixture-run.sh cleanup
