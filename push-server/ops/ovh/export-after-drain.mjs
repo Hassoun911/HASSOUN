@@ -45,6 +45,9 @@ async function assertLedgerClear(){
 if(!caller||process.env.HASSOUN_PROVIDER_DRAIN_VERIFIED!=='yes')throw Error('Positive provider and invocation drain check required before exporting');
 if(process.env.HASSOUN_STALE_CLAIMS_POLICY!=='preserve-no-replay')throw Error('Refusing to proceed without explicit no-replay preservation');
 await assertFreeze();
+// Allow pre-freeze edge requests and their waitUntil work to settle before exporting.
+await new Promise(resolve=>setTimeout(resolve,40_000));
+await assertFreeze();
 await assertLedgerClear();
 if((await fetchSafe(endpoint,{method:'HEAD'})).status!==204)throw Error('Pinned final receiver is not ready; did not export');
 const oidc=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
