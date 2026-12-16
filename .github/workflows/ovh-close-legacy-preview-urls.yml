@@ -1,0 +1,70 @@
+name: Close legacy preview routes for Hassoun cutover
+on:
+  push:
+    branches: [ovh-stage-freeze-version]
+    paths: ['.github/workflows/ovh-close-legacy-preview-urls.yml']
+permissions: {}
+concurrency:
+  group: hassoun-precutover-version
+  cancel-in-progress: false
+jobs:
+  close:
+    if: github.repository == 'Hassoun911/HASSOUN'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Disable preview URLs only; leave the live hostname and cron unchanged
+        env:
+          CFT: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.error, urllib.request
+          cf='https://api.cloudflare.com/client/v4/accounts/f883431754898c8aaf1d551a33e7641d/workers/scripts/wopt-prayer-push'
+          canonical='https://wopt-prayer-push.wopt-windsor.workers.dev'
+          probe='https://0c422962-wopt-prayer-push.wopt-windsor.workers.dev/health'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw): return None
+          http=urllib.request.build_opener(NoRedirect())
+          token=os.environ.pop('CFT')
+          def call(path,payload=None):
+              data=json.dumps(payload).encode() if payload else None
+              req=urllib.request.Request(cf+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','User-Agent':'hassoun-cutover'})
+              with http.open(req,timeout=15) as response:
+                  return json.loads(response.read(200000))['result']
+          def assert_live():
+              version=call('/deployments')['deployments'][0]['versions']
+              assert len(version)==1 and version[0]['percentage']==100 and version[0]['version_id']=='cdf60824-88ab-4484-8aa6-8ad5c574eb4d'
+              s=call('/schedules')
+              assert [c['cron'] for c in (s['schedules'] if isinstance(s,dict) else s)]==['* * * * *']
+              with http.open(canonical+'/health',timeout=12) as r:
+                  assert r.status==200 and json.loads(r.read(4000)).get('ok') is True
+          assert_live()
+          state=call('/subdomain')
+          assert state['enabled'] is True and isinstance(state['previews_enabled'],bool)
+          changed=state['previews_enabled']
+          if changed:
+              call('/subdomain',{'enabled':True,'previews_enabled':False})
+          try:
+              result=call('/subdomain')
+              assert result['enabled'] is True and result['previews_enabled'] is False
+              assert_live()
+          except Exception:
+              if changed:
+                  call('/subdomain',{'enabled':True,'previews_enabled':True})
+                  print('ORIGINAL_PREVIEW_CONFIGURATION_RESTORED')
+              raise
+          print('CANONICAL_ROUTE_AND_CRON_UNCHANGED')
+          print('PREVIEW_ROUTES_OFF')
+          code=None
+          for attempt in range(8):
+              try:
+                  with http.open(probe,timeout=8) as r: code=r.status
+              except urllib.error.HTTPError as e:
+                  code=e.code
+              if code in (403,404):
+                  break
+              time.sleep(4)
+          print('STAGED_PREVIEW_HTTP',code)
+          if code not in (403,404):
+              raise SystemExit('Preview settings saved; public propagation not yet verified')
+          PY
