@@ -54,9 +54,13 @@ jobs:
           for w in (workflows or {}).get('workflows',[]):
               if any(k in (w['name']+' '+w['path']).lower() for k in ('prayer','reminder','worker','schedule','hassoun')):
                   print('RELATED_WORKFLOW',w['state'],w['path'])
-          for state in ('queued','in_progress','waiting','pending','requested'):
-              runs=api(gh,'/workflows/deploy-push-worker.yml/runs?status='+state+'&per_page=10','GHT')
-              print('LEGACY_DEPLOY_RUNS',state,(runs or {}).get('total_count','unknown'))
+          for filename in ["apply-v057-fast.yml","deploy-owner-email-fixes-20260821.yml","deploy-push-worker.yml","finalize-mobile-email-layout-20260821.yml","finalize-owner-smart-crm-v2.yml","run-legacy-import-through-worker-once.yml","run-legacy-import-v2-through-worker-once.yml","verify-owner-email-backend-pr.yml"]:
+              detail=api(gh,'/workflows/'+filename,'GHT')
+              counts={}
+              for status in ('queued','in_progress','waiting','pending','requested'):
+                  runs=api(gh,'/workflows/'+filename+'/runs?status='+status+'&per_page=1','GHT')
+                  counts[status]=(runs or {}).get('total_count','unknown')
+              print('REDEPLOY_PATH',filename,(detail or {}).get('state','unknown'),json.dumps(counts,sort_keys=True))
           try: client.open('https://api-origin.hassoun.app/health',timeout=10).close(); code=200
           except urllib.error.HTTPError as e: code=e.code
           except urllib.error.URLError: code='unreachable'
