@@ -1,0 +1,6 @@
+# Hassoun OVH backend candidate
+Run `sh ops/ovh/build.sh /absolute/output` from the push-server directory in a disposable checkout with its npm dependencies installed. The build applies the repository’s deployment generators and runs offline startup and AI adapter tests. It never deploys or sends a notification.
+
+Run the preview from a clean private container with `node server.mjs serve /state /config/config.json`. The state directory must have a restored app.db including migrations; the config file must be mode 0600 and contain the canonical PUBLIC_API_URL and approved runtime values. Preview binds to loopback by default; leave HASSOUN_LIVE unset. No scheduler is installed or started. The adapter calls only the existing Workers AI timetable model; a scoped token must be configured and verified before live deployment.
+
+The optional tick runner uses a lock in the same persistent state directory. Only install it after the old source has stopped and drained and the final snapshot is in place. Activation requires both HASSOUN_LIVE=1 and a scheduler.enabled marker. Removing the marker prevents future ticks; it does not cancel a tick already underway. Stop/drain before reimporting state or starting another scheduler. No credentials are stored here.
