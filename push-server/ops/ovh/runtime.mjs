@@ -1,8 +1,11 @@
 import {createServer} from 'node:http';
+import {timingSafeEqual} from 'node:crypto';
 import {openLocalDatabase} from './sqlite-d1.mjs';
 import {aiBinding} from './ai.mjs';
 import {readFileSync,statSync} from 'node:fs';
 
+const authHeader='x-hassoun-origin-auth';
+const validKey=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const hop=new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade']);
 const preview=new Set(['/health','/config','/app/runtime','/admin/me','/admin/dashboard']);
 const accepted=new Set(['ALLOWED_WEB_ORIGIN','PUBLIC_APP_URL','PUBLIC_API_URL','SCHEDULE_URL',
@@ -14,7 +17,7 @@ function filtered(headers, inbound=false) {
   const result=new Headers();
   const blocked=new Set([...hop,...String(headers.connection??headers.get?.('connection')??'').toLowerCase().split(',').map(x=>x.trim())]);
   for (const [k,v] of (headers instanceof Headers ? headers : Object.entries(headers))) {
-    if (blocked.has(k.toLowerCase()) || (inbound && ['host','forwarded','x-forwarded-host','x-forwarded-proto'].includes(k.toLowerCase()))) continue;
+    if (blocked.has(k.toLowerCase()) || (inbound && ['host','forwarded','x-forwarded-host','x-forwarded-proto',authHeader].includes(k.toLowerCase()))) continue;
     if (v!=null) result.append(k,Array.isArray(v)?v.join(', '):v);
   }
   return result;
@@ -32,7 +35,9 @@ function failure(res,status) {
   res.end(JSON.stringify({ok:false}));
 }
 
-export function createRuntime({app,env,publicApi,readOnly=true,maxBytes=16*1024*1024}) {
+export function createRuntime({app,env,publicApi,readOnly=true,originKey,maxBytes=16*1024*1024}) {
+  if(originKey!==undefined&&!validKey(originKey))throw Error('Invalid OVH origin key');
+  const expected=originKey?Buffer.from(originKey,'hex'):null;
   const origin=new URL(publicApi).origin;
   const inflight=new Set();
   let draining=false;
@@ -40,12 +45,14 @@ export function createRuntime({app,env,publicApi,readOnly=true,maxBytes=16*1024*
     const work=[];
     const handler=(async()=>{
       if(draining) return failure(res,503);
+      const key=req.headers[authHeader];
+      if(expected&&(!validKey(key)||!timingSafeEqual(Buffer.from(key,'hex'),expected)))return failure(res,404);
       try {
         if(!req.url?.startsWith('/')||req.url.startsWith('//')||req.url.includes('\\'))return failure(res,400);
         const url=new URL(req.url,origin);
         if(url.origin!==origin)return failure(res,400);
         // Some GET routes mutate state; the preview allows only exact, unauthenticated smoke paths.
-        if(readOnly&&(!['GET','OPTIONS'].includes(req.method)||!preview.has(url.pathname)||req.headers.authorization)) return failure(res,405);
+        if(readOnly&&(!['GET','OPTIONS'].includes(req.method)||!preview.has(url.pathname)||req.headers.authorization||req.headers.cookie)) return failure(res,405);
         let size=0;
         const chunks=[];
         if(!['GET','HEAD'].includes(req.method)){

@@ -54,3 +54,19 @@ test('tick waits for the Worker’s background jobs and reports failures',async(
   assert.equal(settled,true);
   await assert.rejects(runTick({scheduled(c,e,ctx){ctx.waitUntil(Promise.reject(Error('fixture')));}},{},10),/scheduled job failed/);
 });
+test('OVH validates the edge credential before accessing the app and strips it',async()=>{
+  const secret='b'.repeat(64);
+  let handled=0;
+  const svc=createRuntime({app:{fetch(req){handled++;assert.equal(req.headers.has('x-hassoun-origin-auth'),false);return Response.json({ok:true});}},env:{},publicApi:'https://fixture.example.invalid',originKey:secret});
+  svc.server.listen(0,'127.0.0.1');
+  await once(svc.server,'listening');
+  const target='http://127.0.0.1:'+svc.server.address().port;
+  try{
+    assert.equal((await fetch(target+'/health')).status,404);
+    assert.equal((await fetch(target+'/health',{headers:{'x-hassoun-origin-auth':'c'.repeat(64)}})).status,404);
+    assert.equal((await fetch(target+'/health',{headers:{'x-hassoun-origin-auth':secret,cookie:'sid=fixture'}})).status,405);
+    assert.equal(handled,0);
+    assert.equal((await fetch(target+'/health',{headers:{'x-hassoun-origin-auth':secret}})).status,200);
+    assert.equal(handled,1);
+  }finally{await svc.drain();}
+});

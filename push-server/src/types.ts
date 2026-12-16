@@ -39,6 +39,8 @@ export interface SubscriptionRow {
 
 export interface Env {
   DB: D1Database;
+  HASSOUN_CUTOVER_MODE?: string;
+  HASSOUN_ORIGIN_KEY?: string;
   SCHEDULE_URL: string;
   ALLOWED_WEB_ORIGIN: string;
   PUBLIC_APP_URL?: string;

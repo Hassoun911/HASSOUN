@@ -5,6 +5,7 @@ import { autoSyncPrayerSchedule, handleAdminPrayerSchedule } from "./adminPrayer
 import { handleLocationUsage } from "./locationUsage";
 import { applyLinkedAlexaLocation, handleVoiceAccounts } from "./voiceAccounts";
 import type { Env } from "./types";
+import { handlesScheduled, throughCutover } from "./cutover";
 
 function voiceCors(request: Request, env: Env, response: Response) {
   const origin = request.headers.get("origin");
@@ -37,7 +38,7 @@ async function alexaDashboardArtwork(): Promise<Response> {
   });
 }
 
-const handler: ExportedHandler<Env> = {
+const legacy: ExportedHandler<Env> = {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/iptv/pair/")) return handleIptvLocationPairing(request, env);
@@ -94,4 +95,12 @@ const handler: ExportedHandler<Env> = {
   }
 };
 
+const handler: ExportedHandler<Env> = {
+  fetch(request, env, ctx) {
+    return throughCutover(request,env,()=>legacy.fetch!(request,env,ctx));
+  },
+  async scheduled(controller, env, ctx) {
+    if(handlesScheduled(env))await legacy.scheduled!(controller,env,ctx);
+  }
+};
 export default handler;
