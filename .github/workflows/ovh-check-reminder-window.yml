@@ -1,0 +1,45 @@
+name: Check Hassoun reminder handoff risk
+on:
+  push:
+    branches: [ovh-d1-final-export]
+    paths: ['.github/workflows/ovh-check-reminder-window.yml']
+permissions:
+  contents: read
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Review timing coverage and pending work without subscriber data
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const sql=`WITH selected AS (
+           SELECT s.id,s.latitude,s.longitude,s.city,s.region,s.timezone,p.prayer,p.email_twenty,p.email_ten,p.email_athan
+           FROM email_subscribers s JOIN subscriber_email_preferences g ON g.subscriber_id=s.id AND g.prayer_alerts=1
+           JOIN subscriber_prayer_preferences p ON p.subscriber_id=s.id
+           WHERE s.status='active' ORDER BY s.id LIMIT 2500
+          ), active AS (
+           SELECT * FROM selected WHERE email_twenty=1 OR email_ten=1 OR email_athan=1
+          )
+          SELECT
+           (SELECT count(DISTINCT id) FROM active) AS prayer_email_subscribers,
+           (SELECT count(DISTINCT id) FROM active WHERE NOT coalesce(
+             timezone='America/Toronto' AND (
+             (abs(latitude-42.3149)<0.15 AND abs(longitude+83.0364)<0.15) OR
+             (lower(trim(city))='windsor' AND coalesce(lower(trim(region)),'') IN ('','on','ontario'))
+             ),0)) AS not_confirmed_windsor,
+           (SELECT count(*) FROM deliveries WHERE status='pending' AND datetime(created_at)>=datetime('now','-30 minutes')) AS recent_push_claims,
+           (SELECT count(*) FROM email_outbox WHERE status='sending' AND datetime(updated_at)>=datetime('now','-30 minutes')) AS recent_email_claims,
+           (SELECT count(*) FROM email_outbox WHERE status='pending') AS pending_email_outbox,
+           (SELECT count(*) FROM push_campaigns WHERE status='sending') AS active_push_campaigns,
+           (SELECT count(*) FROM email_campaigns WHERE status='sending') AS active_email_campaigns`;
+          const r=await fetch('https://api.cloudflare.com/client/v4/accounts/f883431754898c8aaf1d551a33e7641d/d1/database/332361c8-4df0-4f65-8863-552ce8d50fab/query',{
+            method:'POST',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'content-type':'application/json'},body:JSON.stringify({sql}),redirect:'error',signal:AbortSignal.timeout(15000)
+          });
+          if(!r.ok)throw Error('Read-only D1 aggregate HTTP '+r.status);
+          const v=await r.json(), a=v.result?.[0]?.results?.[0];
+          if(!v.success||!a||Object.keys(a).length!==7||!Object.values(a).every(n=>Number.isInteger(n)&&n>=0))throw Error('Aggregate result not confirmed');
+          console.log('HASSOUN_WINDOW_AGGREGATE',JSON.stringify(a));
+          NODE
