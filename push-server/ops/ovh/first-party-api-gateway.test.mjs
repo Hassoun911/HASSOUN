@@ -35,6 +35,27 @@ test('keeps the public web preflight contract',()=>run(async(go,calls)=>{
  assert.equal(v.status,204);assert.equal(v.headers['access-control-allow-origin'],'https://hassoun.app');
  assert.equal(calls[0].headers['access-control-request-method'],'POST');
 }));
+test('allows exact CRM and first-party browser origins on both preflight and response',()=>run(async(go,calls)=>{
+ for(const origin of ['https://admin.hassoun.app','https://api.hassoun.app']){
+  for(const method of ['OPTIONS','GET']){
+   const v=await go(method,'/app/runtime',{origin});
+   assert.equal(v.headers['access-control-allow-origin'],origin);
+   assert.equal(v.headers.vary,'Origin');
+  }
+ }
+ assert.equal(calls.length,4);
+}));
+test('blocks foreign and opaque origins before forwarding; no-origin clients get no CORS grant',()=>run(async(go,calls)=>{
+ for(const origin of ['null','https://hassoun.app.invalid','http://admin.hassoun.app','https://www.hassoun.app']){
+  const v=await go('POST','/oauth/alexa/token',{origin},'bad');
+  assert.equal(v.status,403);
+  assert.equal(v.headers['access-control-allow-origin'],undefined);
+ }
+ const v=await go('POST','/oauth/alexa/token',{},'client');
+ assert.equal(v.status,201);
+ assert.equal(v.headers['access-control-allow-origin'],undefined);
+ assert.equal(calls.length,1);
+}));
 test('rejects wrong public host, migration-only routes, and oversized uploads without calling upstream',()=>run(async(go,calls)=>{
  assert.equal((await go('GET','/health',{host:'example.org'})).status,404);
  assert.equal((await go('HEAD','/_hassoun_d1_transfer_final')).status,404);
