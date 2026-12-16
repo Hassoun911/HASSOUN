@@ -24,7 +24,7 @@ case "${1:-}" in
     valid "$id"; test "$(lookup)" = "$id"
     jq -n --arg n "$name" --arg id "$id" '{name:$n,compatibility_date:"2026-01-01",d1_databases:[{binding:"DB",database_name:$n,database_id:$id}]}' > "$f/d1.json"
     ./node_modules/.bin/wrangler d1 execute "$name" --remote --yes --config "$f/d1.json" --file "$f/import.sql"
-    ./node_modules/.bin/wrangler d1 export "$name" --remote --yes --config "$f/d1.json" --output "$f/returned.sql"
+    ./node_modules/.bin/wrangler d1 export "$name" --remote --skip-confirmation --config "$f/d1.json" --output "$f/returned.sql" > "$f/wrangler-export.log" 2>&1 || { echo "Hosted D1 export failed" >&2; exit 1; }
     chmod 600 "$f/returned.sql"
     test -s "$f/returned.sql"
     echo 'PASS imported and re-exported synthetic data on hosted D1'
