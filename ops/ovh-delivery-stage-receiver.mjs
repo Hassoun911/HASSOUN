@@ -26,13 +26,15 @@ export async function validateJwt(header, keyOf = githubKey) {
   if(parts.length !== 3) throw new Error("auth");
   const [a,b,s] = parts;
   const h=decode(a), p=decode(b), now=Date.now()/1000;
-  if(h.alg!=="RS256" || typeof h.kid!=="string" || p.iss!==issuer || p.aud!==audience ||
-    p.repository!==repository || p.repository_id!==repoId || p.ref!==ref || p.workflow_ref!==workflow ||
-    (process.env.EXPECTED_SHA && p.sha!==process.env.EXPECTED_SHA) ||
-    p.sub!=="repo:"+repository+":ref:"+ref || p.event_name!=="push" || typeof p.jti!=="string" ||
-    !Number.isFinite(p.exp) || !Number.isFinite(p.nbf) || !Number.isFinite(p.iat) ||
-    p.exp<=now || p.nbf>now+10 || p.iat<now-320 ||
-    !verify("RSA-SHA256",Buffer.from(a+"."+b),await keyOf(h.kid),Buffer.from(s,"base64url"))) throw new Error("auth");
+  const expected={iss:issuer,aud:audience,repository,repository_id:repoId,ref,workflow_ref:workflow,sub:"repo:"+repository+":ref:"+ref,event_name:"push"};
+  if(process.env.EXPECTED_SHA)expected.sha=process.env.EXPECTED_SHA;
+  if(h.alg!=="RS256"||typeof h.kid!=="string")throw new Error("oidc_header");
+  for(const [k,v] of Object.entries(expected))if(p[k]!==v)throw new Error("oidc_claim_"+k);
+  if(typeof p.jti!=="string")throw new Error("oidc_jti");
+  if(!Number.isFinite(p.exp)||!Number.isFinite(p.nbf)||!Number.isFinite(p.iat))throw new Error("oidc_time_claim");
+  if(p.exp<=now||p.nbf>now+10||p.iat<now-320)throw new Error("oidc_time_window");
+  let key;try{key=await keyOf(h.kid);}catch{throw new Error("oidc_keys_unavailable");}
+  if(!verify("RSA-SHA256",Buffer.from(a+"."+b),key,Buffer.from(s,"base64url")))throw new Error("oidc_bad_signature");
   return true;
 }
 function validShape(blob, validateVapid) {
@@ -55,7 +57,7 @@ export function createReceiver({save,keyOf,validateVapid = true,onAccepted = ()=
     if(req.url!==path||req.method!=="POST"){res.writeHead(404).end();return;}
     if(accepted||inFlight){res.writeHead(409).end();return;}
     inFlight=true;
-    try {await validateJwt(req.headers.authorization,keyOf);} catch(e){inFlight=false;res.writeHead(403).end();return;}
+    try {await validateJwt(req.headers.authorization,keyOf);} catch(e){console.warn("STAGE_REJECT",/^oidc_[a-z_]+$/.test(e.message)?e.message:"invalid_or_missing_authorization");inFlight=false;res.writeHead(403).end();return;}
     try{
       if(req.headers["content-type"]!=="application/json"||Number(req.headers["content-length"])>32768) throw new Error("invalid request");
       const data=[];let size=0;
