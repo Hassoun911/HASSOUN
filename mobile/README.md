@@ -28,3 +28,24 @@ The iOS notification clip must be under 30 seconds; tapping it can open the app 
 4. Create native builds with EAS using the profiles in `eas.json`.
 
 Push credentials and signing secrets must never be committed to this repository.
+
+## API origin for migration testing
+
+The Android and iOS clients use the same origin from Expo's
+`extra.pushApiUrl`. Set `EXPO_PUBLIC_PUSH_API_URL` to the verified first-party
+HTTPS **origin** (scheme + hostname, no API path) in the environment for an
+internal Expo build. For example, run
+`EXPO_PUBLIC_PUSH_API_URL=https://api.example.com npx expo config --type public`
+from this directory and verify the resolved value under `extra.pushApiUrl`
+before building. The value is public; do not put a secret in it.
+
+With the variable unset or invalid, the legacy Worker is used. An origin change
+requires rebuilding both Android and iOS with the intended environment; it is not
+a live switch for already-installed builds. Before a rollout, use internal builds
+to test runtime config, push registration and delivery, email/signup, support,
+games, location and display pairing. Keep the legacy proxy online for earlier
+builds and already-issued links. To roll back new builds, clear the variable and
+rebuild, or restore service at the first-party origin for devices already updated.
+
+Run `node --test tests/api-origin.test.cjs` from this directory to check origin
+selection without network access.

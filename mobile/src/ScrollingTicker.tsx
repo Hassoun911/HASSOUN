@@ -1,8 +1,8 @@
-import Constants from "expo-constants";
+import { hassounApiUrl } from "./apiOrigin";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 
-const API_BASE = String(Constants.expoConfig?.extra?.pushApiUrl || "https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/, "");
+const API_BASE = hassounApiUrl();
 
 type TickerSetting = { enabled?: boolean; message?: string; speed?: "slow" | "normal" | "fast" };
 

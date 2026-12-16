@@ -1,5 +1,5 @@
+import { hassounApiUrl } from "./apiOrigin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
 import { getInstallationId } from "./installation";
 
 const DEVICE_KEY = "hassoun:wall-remote:device:v1";
@@ -29,10 +29,7 @@ export type WallControllerLink = {
   lastSeenAt?: string | null;
 };
 
-function apiBase() {
-  const value = Constants.expoConfig?.extra?.pushApiUrl as string | undefined;
-  return (value || "https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/, "");
-}
+const apiBase = hassounApiUrl;
 
 async function request(path: string, init: RequestInit = {}) {
   const response = await fetch(`${apiBase()}${path}`, init);

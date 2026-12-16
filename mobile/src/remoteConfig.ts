@@ -1,4 +1,4 @@
-import Constants from "expo-constants";
+import { hassounApiUrl } from "./apiOrigin";
 import { Platform } from "react-native";
 
 export type FeaturedRuntimeContent = {
@@ -55,12 +55,7 @@ export const DEFAULT_RUNTIME_CONFIG: HassounRuntimeConfig = {
   featuredContent: []
 };
 
-export function hassounApiUrl() {
-  const configured = Constants.expoConfig?.extra?.pushApiUrl;
-  return typeof configured === "string" && configured.startsWith("https://")
-    ? configured.replace(/\/$/, "")
-    : "https://wopt-prayer-push.wopt-windsor.workers.dev";
-}
+export { hassounApiUrl } from "./apiOrigin";
 
 function asBool(value: unknown, fallback: boolean) {
   return typeof value === "boolean" ? value : fallback;

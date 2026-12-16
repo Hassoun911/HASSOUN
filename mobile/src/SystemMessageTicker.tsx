@@ -1,7 +1,8 @@
+import { hassounApiUrl } from "./apiOrigin";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, AppState, Easing, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiUrl();
 
 type TickerSetting = {
   enabled?: boolean;

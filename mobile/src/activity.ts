@@ -1,7 +1,8 @@
+import { hassounApiUrl } from "./apiOrigin";
 import { Platform } from "react-native";
 import { getInstallationId } from "./installation";
 
-const API_URL = "https://wopt-prayer-push.wopt-windsor.workers.dev/activity";
+const API_URL = `${hassounApiUrl()}/activity`;
 
 export type HassounActivity = "app_open" | "home" | "quran" | "games" | "alerts" | "events" | "sheikh" | "more" | "email_alerts";
 

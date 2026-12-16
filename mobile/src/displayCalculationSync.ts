@@ -1,7 +1,8 @@
+import { hassounApiUrl } from "./apiOrigin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { PrayerCalculationPreferences } from "./prayerCalculationSettings";
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiUrl();
 const DISPLAY_STORAGE_KEY = "hassoun:paired-displays:v2";
 
 type PairedDisplay = { id: string; token: string; name?: string };

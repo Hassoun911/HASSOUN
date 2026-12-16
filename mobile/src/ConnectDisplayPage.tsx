@@ -1,10 +1,11 @@
+import { hassounApiUrl } from "./apiOrigin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CameraView } from "expo-camera";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import BrandMark from "./BrandMark";
 
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API=hassounApiUrl();
 const STORAGE_KEY="hassoun:paired-displays:v2";
 const EDITOR_STATE_KEY="hassoun:display-editor-state:v1"; // HASSOUN_DISPLAY_EDITOR_RESUME_V1
 type Display={id:string;code:string;name:string;token:string;pairedAt:string;location?:string};

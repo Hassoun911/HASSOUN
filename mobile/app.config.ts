@@ -1,3 +1,4 @@
+import { resolveApiOrigin } from "./src/apiOriginConfig";
 import type { ExpoConfig } from "expo/config";
 
 const config: ExpoConfig = {
@@ -52,7 +53,7 @@ const config: ExpoConfig = {
     ]
   ],
   extra: {
-    pushApiUrl: process.env.EXPO_PUBLIC_PUSH_API_URL || "https://wopt-prayer-push.wopt-windsor.workers.dev",
+    pushApiUrl: resolveApiOrigin(process.env.EXPO_PUBLIC_PUSH_API_URL),
     eas: {
       projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID || "69276452-f6f2-4d13-80e8-399ab32746ff"
     }

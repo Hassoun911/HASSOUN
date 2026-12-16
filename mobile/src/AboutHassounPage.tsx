@@ -1,3 +1,4 @@
+import { hassounApiUrl } from "./apiOrigin";
 import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import BrandMark from "./BrandMark";
@@ -12,7 +13,7 @@ type AboutConfig = {
   donationBodyEn?: string; donationBodyAr?: string;
 };
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiUrl();
 const DEFAULTS: AboutConfig = {
   sadaqahTitleEn: "A continuing Sadaqah Jariyah",
   sadaqahTitleAr: "صدقة جارية مستمرة",

@@ -1,4 +1,5 @@
-const LOCATION_USAGE_URL = "https://wopt-prayer-push.wopt-windsor.workers.dev/location-usage";
+import { hassounApiUrl } from "./apiOrigin";
+const LOCATION_USAGE_URL = `${hassounApiUrl()}/location-usage`;
 
 export type UsageLocation = {
   latitude: number;

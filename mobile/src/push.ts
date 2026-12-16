@@ -1,3 +1,4 @@
+import { hassounApiUrl } from "./apiOrigin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
@@ -17,15 +18,14 @@ function expoProjectId() {
 export async function registerDeviceForServerPush(locale: "en" | "ar") {
   if (!Device.isDevice) return null;
   const projectId = expoProjectId();
-  const pushApiUrl = Constants.expoConfig?.extra?.pushApiUrl as string | undefined;
-  if (!projectId || !pushApiUrl) return null;
+  if (!projectId) return null;
 
   const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
   const installationId = await getInstallationId();
   const prayerContext = await loadSavedPrayerContext();
   const calculation = await loadPrayerCalculationPreferences();
 
-  const response = await fetch(`${pushApiUrl.replace(/\/$/, "")}/subscriptions/expo`, {
+  const response = await fetch(`${hassounApiUrl()}/subscriptions/expo`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

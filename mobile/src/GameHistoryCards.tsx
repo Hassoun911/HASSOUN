@@ -1,9 +1,9 @@
+import { hassounApiUrl } from "./apiOrigin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
-const API_BASE = String(Constants.expoConfig?.extra?.pushApiUrl || "https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/, "");
+const API_BASE = hassounApiUrl();
 const PLAYER_ID_KEY = "wopt:games:player-id:v1";
 
 type Locale = "en" | "ar";

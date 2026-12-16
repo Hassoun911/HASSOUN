@@ -1,5 +1,5 @@
+import { hassounApiUrl } from "./apiOrigin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import BrandMark from "./BrandMark";
@@ -44,7 +44,7 @@ type Room = {
 };
 
 type Props = { locale: Locale; initialGame?: MultiplayerGameType; onBack: () => void };
-const API_BASE = String(Constants.expoConfig?.extra?.pushApiUrl || "https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/, "");
+const API_BASE = hassounApiUrl();
 const PLAYER_ID_KEY = "wopt:games:player-id:v1";
 const PLAYER_NAME_KEY = "wopt:games:player-name:v1";
 const GAME_SESSION_KEY = "hassoun:multiplayer-session:v3";

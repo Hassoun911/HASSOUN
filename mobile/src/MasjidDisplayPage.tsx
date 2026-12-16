@@ -1,3 +1,4 @@
+import { hassounApiUrl } from "./apiOrigin";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useKeepAwake } from "expo-keep-awake";
@@ -20,7 +21,7 @@ type Device = { id: string; code: string; secret: string; name: string };
 
 type PrayerMeta = { key: PrayerKey; en: string; ar: string; icon: string };
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiUrl();
 const SETTINGS_KEY = "hassoun:native-wall-display:v4";
 const DEVICE_KEY = "hassoun:native-wall-display-device:v2";
 const DISPLAY_MARKER = "HASSOUN_NATIVE_TABLET_GRAND_V1";

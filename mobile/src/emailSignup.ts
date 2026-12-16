@@ -1,4 +1,4 @@
-import Constants from "expo-constants";
+import { hassounApiUrl } from "./apiOrigin";
 import { anyPrayerAlertEnabled, DEFAULT_EMAIL_PRAYER_ALERTS, type PrayerAlertPreferences } from "./alertPreferences";
 import { detectPrayerLocation, type DetectedPrayerLocation } from "./deviceLocation";
 import { getInstallationId } from "./installation";
@@ -20,10 +20,7 @@ export type EmailSignupResult = {
   };
 };
 
-function apiBase() {
-  const configured = Constants.expoConfig?.extra?.pushApiUrl as string | undefined;
-  return (configured || "https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/, "");
-}
+const apiBase = hassounApiUrl;
 
 export async function getEmailBackendStatus() {
   const response = await fetch(`${apiBase()}/config`);

@@ -1,4 +1,4 @@
-import Constants from "expo-constants";
+import { hassounApiUrl } from "./apiOrigin";
 
 export type SupportMessage = {
   name: string;
@@ -10,10 +10,7 @@ export type SupportMessage = {
   platform?: string;
 };
 
-function apiBase() {
-  const configured = Constants.expoConfig?.extra?.pushApiUrl as string | undefined;
-  return (configured || "https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/, "");
-}
+const apiBase = hassounApiUrl;
 
 export async function submitSupportMessage(input: SupportMessage) {
   const response = await fetch(`${apiBase()}/support/contact`, {
