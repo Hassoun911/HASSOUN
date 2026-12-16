@@ -91,6 +91,29 @@ jobs:
             throw Error('A current, positive invocation and provider drain attestation is required');
           }
           NODE
+      - name: Wait for the pinned receiver and already-authorized source freeze
+        run: |
+          node --input-type=module <<'NODE'
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const end=Date.now()+125000;
+          const origin='https://api-origin.hassoun.app/_hassoun_d1_transfer_final';
+          const api='https://wopt-prayer-push.wopt-windsor.workers.dev';
+          const opts={redirect:'error',signal:null};
+          while(Date.now()<end){
+            try{
+              const signal=AbortSignal.timeout(4000);
+              const [receiver,health,runtime]=await Promise.all([
+                fetch(origin,{...opts,signal,method:'HEAD'}),fetch(api+'/health',{...opts,signal}),fetch(api+'/app/runtime',{...opts,signal}),
+              ]);
+              if(receiver.status===204&&health.status===200&&health.headers.get('X-Hassoun-Cutover')==='source-frozen'&&runtime.status===503){
+                console.log('PASS transfer preconditions are visible; validating source in the exporter');
+                process.exit(0);
+              }
+            }catch{}
+            await sleep(2500);
+          }
+          throw Error('Source freeze or pinned receiver not ready within 125 seconds; did not export');
+          NODE
       - name: Export only if source is frozen and the exact receiver is ready
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
