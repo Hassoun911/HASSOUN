@@ -1,0 +1,93 @@
+name: Hassoun canonical gateway switch
+on:
+  push:
+    branches: [ovh-d1-final-export]
+    paths:
+      - '.github/workflows/ovh-activate-gateway.yml'
+      - 'push-server/ops/ovh/gateway-cutover.phase.json'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hassoun-gateway-cutover
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    defaults:
+      run:
+        working-directory: push-server
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require a newly authorized phase marker
+        id: request
+        shell: bash
+        run: |
+          if git diff --name-only --diff-filter=AM HEAD^ HEAD -- ops/ovh/gateway-cutover.phase.json | grep -q .; then
+            echo requested=yes >> "$GITHUB_OUTPUT"
+          else
+            echo requested=no >> "$GITHUB_OUTPUT"
+          fi
+      - name: Apply only the verified next gateway version
+        if: steps.request.outputs.requested == 'yes' && github.run_attempt == 1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const m=JSON.parse(readFileSync('ops/ovh/gateway-cutover.phase.json','utf8'));
+          const lease=JSON.parse(readFileSync('ops/ovh/source-rollback.lease.json','utf8'));
+          const must=(x,s)=>{if(!x)throw Error(s);};
+          const iso=Date.parse(lease.deadline), now=Date.now();
+          must(m.schema===1&&m.target==='hassoun'&&m.ticket===lease.ticket&&m.ownerWindowConfirmed===true&&
+            /^[a-f0-9]{64}$/.test(m.verifiedReceipt)&&now>=Date.parse(lease.startedAt)&&now<iso-45000,'No verified handoff inside approved window');
+          const cf='https://api.cloudflare.com/client/v4/accounts/f883431754898c8aaf1d551a33e7641d/workers/scripts/wopt-prayer-push';
+          const gh='https://api.github.com/repos/Hassoun911/HASSOUN';
+          const legacy='https://wopt-prayer-push.wopt-windsor.workers.dev';
+          const freeze='0c422962-14d9-4233-a35f-169fff31edf5', ro='53b8528e-4356-40d7-8e22-3d40f08336ec', rw='410e08bd-c2d6-4d78-9563-dc9c76962f00';
+          const req=(url,o={})=>fetch(url,{...o,redirect:'error',signal:AbortSignal.timeout(8000)});
+          async function cloud(path,body){
+            const r=await req(cf+'/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
+            if(!r.ok)throw Error('Cloudflare '+path+' HTTP '+r.status);const j=await r.json();must(j.success,'Cloudflare did not confirm routing phase');
+            return j.result;
+          }
+          async function github(path){
+            const r=await req(gh+path,{headers:{Authorization:'Bearer '+process.env.GITHUB_TOKEN,Accept:'application/vnd.github+json'}});
+            if(!r.ok)throw Error('GitHub gate HTTP '+r.status);return r.json();
+          }
+          const [sched,sub,dep]=await Promise.all([cloud('schedules'),cloud('subdomain'),cloud('deployments')]);
+          must((Array.isArray(sched)?sched:sched.schedules)?.length===0&&sub.enabled===true&&sub.previews_enabled===false,'Original schedule or preview not disabled');
+          const vs=dep.deployments?.[0]?.versions;
+          must(vs?.length===1&&vs[0].percentage===100,'Source deployment not safely singular');
+          must((m.mode==='readonly'&&vs[0].version_id===freeze)||(m.mode==='writable'&&vs[0].version_id===ro),'Unexpected route transition');
+          must(Number.isSafeInteger(m.watchdogRun)&&m.watchdogRun>0,'Missing watchdog evidence');
+          const watchdog=await github('/actions/runs/'+m.watchdogRun);
+          must(watchdog.path==='.github/workflows/ovh-source-watchdog.yml'&&watchdog.head_branch==='ovh-d1-final-export'&&watchdog.run_attempt===1&&watchdog.head_sha===m.watchdogSha,'Wrong watchdog identity');
+          if(m.mode==='readonly'){
+            must(watchdog.status==='in_progress','Cannot enter read-only without live rollback guard');
+          }else{
+            must(watchdog.conclusion==='success','Watchdog did not complete safely');
+            const previous=await req(legacy+'/health');
+            must(previous.status===200&&previous.headers.get('x-hassoun-ovh-mode')==='writable','Protected origin not verified via read-only gateway');
+          }
+          const current=m.mode==='readonly'?ro:rw;
+          const d=await cloud('deployments',{strategy:'percentage',versions:[{version_id:current,percentage:100}],annotations:{'workers/message':'Hassoun OVH '+m.mode+' handoff'}});
+          must(d.versions?.length===1&&d.versions[0].version_id===current&&d.versions[0].percentage===100,'Gateway transition not confirmed');
+          for(let i=0;i<9;i++){
+            const [a,b]=await Promise.all([req(legacy+'/health'),req(legacy+'/app/runtime')]);
+            if(a.status===200&&b.status===200&&(m.mode==='readonly'||a.headers.get('x-hassoun-ovh-mode')==='writable')){
+              console.log('PASS canonical Hassoun API on OVH mode='+m.mode);process.exit(0);
+            }
+            await sleep(800);
+          }
+          throw Error('Canonical routing requires immediate review');
+          NODE
