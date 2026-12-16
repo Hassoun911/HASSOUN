@@ -1,0 +1,100 @@
+name: Stage Hassoun OVH proxy versions without traffic
+on:
+  push:
+    branches: [ovh-stage-freeze-version]
+    paths: ['.github/workflows/ovh-stage-proxy-versions.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hassoun-precutover-version
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'Hassoun911/HASSOUN'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify pinned source and install locked dependencies
+        working-directory: push-server
+        run: |
+          git diff --exit-code cb6bea41ac2aaac36f730521f885f0c8c6a635e0 HEAD -- .
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Derive origin authentication and stage two inactive versions
+        working-directory: push-server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f883431754898c8aaf1d551a33e7641d
+        run: |
+          node --input-type=module <<'JS'
+          import { createPublicKey, generateKeyPairSync, diffieHellman, hkdfSync } from 'node:crypto';
+          import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          import assert from 'node:assert/strict';
+          const name='wopt-prayer-push';
+          const cf='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/workers/scripts/'+name;
+          const canonical='https://wopt-prayer-push.wopt-windsor.workers.dev/health';
+          const initial='cdf60824-88ab-4484-8aa6-8ad5c574eb4d', frozen='0c422962-14d9-4233-a35f-169fff31edf5';
+          async function cfget(path){
+            const r=await fetch(cf+path,{redirect:'error',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN},signal:AbortSignal.timeout(15000)});
+            if(!r.ok)throw Error('Cloudflare metadata HTTP '+r.status);
+            return (await r.json()).result;
+          }
+          async function unchanged(){
+            const preview=await cfget('/subdomain');
+            if(!preview.enabled||preview.previews_enabled!==false)throw Error('Version URLs are not safely disabled');
+            const versions=(await cfget('/deployments')).deployments[0].versions;
+            if(versions.length!==1||versions[0].percentage!==100||versions[0].version_id!==initial)throw Error('Live version differs');
+            const s=await cfget('/schedules'), crons=Array.isArray(s)?s:s.schedules;
+            if(crons.length!==1||crons[0].cron!=='* * * * *')throw Error('Live reminder schedule differs');
+          }
+          const latest=()=>cfget('/versions').then(v=>v.items[0].id);
+          await unchanged();
+          if(await latest()!==frozen)throw Error('Refusing to overwrite another staged version');
+          const old=await cfget('/versions/'+initial);
+          const ovhPub=createPublicKey({key:Buffer.from('302a300506032b656e0321005894c76cfa1802038518fad8b79a0e3c83770d45624f24ff4985957796af2618','hex'),format:'der',type:'spki'});
+          const ep=generateKeyPairSync('x25519');
+          const shared=diffieHellman({privateKey:ep.privateKey,publicKey:ovhPub});
+          const k=Buffer.from(hkdfSync('sha256',shared,Buffer.alloc(0),Buffer.from('hassoun-cutover-20261216/v1'),32));
+          const work=mkdtempSync('/tmp/hassoun-origin-upload.');
+          const kfile=work+'/auth.json';
+          function stable(a){return JSON.stringify(Object.fromEntries(Object.entries(a).sort(([x],[y])=>x.localeCompare(y))));}
+          try {
+            writeFileSync(kfile,JSON.stringify({HASSOUN_ORIGIN_KEY:k.toString('hex')}),{mode:0o600});
+            // Only the ephemeral public key is emitted. Both private keys and the derived secret stay private.
+            console.log('EXCHANGE_PUBLIC',ep.publicKey.export({format:'der',type:'spki'}).toString('hex'));
+            for(const mode of ['edge-read-only','edge']){
+              await unchanged();
+              const previous=await latest();
+              const proc=spawnSync('node_modules/.bin/wrangler',['versions','upload','--keep-vars','--var','HASSOUN_CUTOVER_MODE:'+mode,'--secrets-file',kfile,'--tag','ovh-'+mode+'-cb6bea41','--message','Hassoun OVH cutover staged; no automatic deployment'],{encoding:'utf8',timeout:115000});
+              if(proc.status!==0){
+                const t=(proc.stdout||'')+'\n'+(proc.stderr||'');
+                const bits=t.match(/Unknown arguments?[:\s][^\n]{0,100}|\[code: \d+\]/g)||[];
+                console.log('UPLOAD_ERROR',mode,proc.status,bits.map(x=>x.replaceAll(k.toString('hex'),'[redacted]')));
+                throw Error('Inactive version upload failed');
+              }
+              const id=await latest();
+              if(id===previous)throw Error('No new version appeared');
+              const detail=await cfget('/versions/'+id);
+              const b=new Map(detail.resources.bindings.map(y=>[y.name,y]));
+              if(b.get('HASSOUN_CUTOVER_MODE')?.text!==mode||b.get('HASSOUN_ORIGIN_KEY')?.type!=='secret_text')throw Error('Mode or encrypted origin binding not verified');
+              for(const ob of old.resources.bindings)
+                if(!b.has(ob.name)||stable(b.get(ob.name))!==stable(ob))throw Error('Original binding mismatch: '+ob.name);
+              if(b.size!==old.resources.bindings.length+2)throw Error('Unexpected extra bindings');
+              assert.deepEqual(detail.resources.script_runtime,old.resources.script_runtime);
+              console.log('STAGED_EDGE_VERSION',mode,id);
+            }
+            await unchanged();
+            const h=await fetch(canonical,{headers:{'User-Agent':'hassoun-precutover-check'},redirect:'error',signal:AbortSignal.timeout(10000)});
+            if(!h.ok||!(await h.json()).ok)throw Error('Live health not verified');
+            console.log('EDGE_VERSIONS_STAGED_NO_TRAFFIC_CHANGE');
+          } finally {
+            k.fill(0); shared.fill(0); rmSync(work,{recursive:true,force:true});
+          }
+          JS
