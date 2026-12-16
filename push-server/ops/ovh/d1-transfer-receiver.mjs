@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { createPublicKey, verify, createDecipheriv, diffieHellman, hkdfSync } from "node:crypto";
+import { createPublicKey, createPrivateKey, verify, createDecipheriv, diffieHellman, hkdfSync } from "node:crypto";
 import { readFileSync,writeFileSync } from "node:fs";
 
 export const issuer = "https://token.actions.githubusercontent.com";
@@ -84,7 +84,7 @@ export function createReceiver({ privateKey,save,keyOf,onAccepted=()=>{} }) {
 if(process.argv[2]==="serve") {
   if(!/^[a-f0-9]{40}$/.test(process.env.EXPECTED_SHA??""))throw Error("pin the sender commit");
   const server=createReceiver({
-    privateKey:readFileSync("/key/exchange.pem"),
+    privateKey:createPrivateKey(readFileSync("/key/exchange.pem")),
     save:b=>{writeFileSync("/vault/transfer.sealed",b,{flag:"wx",mode:0o600});console.log("ENCRYPTED_TRANSFER_ACCEPTED");},
     onAccepted:()=>server.close(),
   });
