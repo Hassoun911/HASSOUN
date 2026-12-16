@@ -36,7 +36,7 @@ jobs:
               assert len(version)==1 and version[0]['percentage']==100 and version[0]['version_id']=='cdf60824-88ab-4484-8aa6-8ad5c574eb4d'
               s=call('/schedules')
               assert [c['cron'] for c in (s['schedules'] if isinstance(s,dict) else s)]==['* * * * *']
-              with http.open(canonical+'/health',timeout=12) as r:
+              with http.open(urllib.request.Request(canonical+'/health',headers={'User-Agent':'hassoun-precutover-check'}),timeout=12) as r:
                   assert r.status==200 and json.loads(r.read(4000)).get('ok') is True
           assert_live()
           state=call('/subdomain')
@@ -58,7 +58,7 @@ jobs:
           code=None
           for attempt in range(8):
               try:
-                  with http.open(probe,timeout=8) as r: code=r.status
+                  with http.open(urllib.request.Request(probe,headers={'User-Agent':'hassoun-precutover-check'}),timeout=8) as r: code=r.status
               except urllib.error.HTTPError as e:
                   code=e.code
               if code in (403,404):
