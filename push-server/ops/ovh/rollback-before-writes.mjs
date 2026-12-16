@@ -4,7 +4,6 @@ const original='cdf60824-88ab-4484-8aa6-8ad5c574eb4d';
 const freeze='0c422962-14d9-4233-a35f-169fff31edf5';
 const ro='53b8528e-4356-40d7-8e22-3d40f08336ec';
 const cron='* * * * *';
-const root='https://api.cloudflare.com/client/v4/accounts/f883431754898c8aaf1d551a33e7641d/workers/scripts/wopt-prayer-push';
 const eligible=new Set([freeze,ro]);
 const check=(v,m)=>{if(!v)throw Error(m);};
 export async function rollback(api,checkHealth,lease,now=Date.now()){
@@ -15,7 +14,9 @@ export async function rollback(api,checkHealth,lease,now=Date.now()){
     const d=(await api('GET','deployments')).deployments;
     check(Array.isArray(d)&&d.length>0,'No deployment data');
     const since=d.filter(x=>Date.parse(x.created_on)>=lease.startedAt);
-    check(since.length>0&&since.every(x=>x.versions?.length===1&&x.versions[0].percentage===100
+    check(d.some(x=>Date.parse(x.created_on)<lease.startedAt),'Could not verify the full deployment history of this cutover');
+    if(since.length===0)check(d[0].versions?.[0]?.version_id===original,'Unexpected pre-lease source');
+    check(since.every(x=>x.versions?.length===1&&x.versions[0].percentage===100
       &&(eligible.has(x.versions[0].version_id)||(x.versions[0].version_id===original
       && x.annotations?.['workers/message']==='hassoun guarded before-write recovery'))),'Unrecognized deployment during guard; do not rollback automatically');
     check(d[0].versions.length===1&&d[0].versions[0].percentage===100,'Traffic split detected');
