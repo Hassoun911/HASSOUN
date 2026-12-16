@@ -1,0 +1,34 @@
+name: Hassoun web API-origin smoke (no deployment)
+on:
+  push:
+    branches: [ovh-hassoun-web-api-origin]
+    paths:
+      - 'pwa/**'
+      - '.github/workflows/hassoun-web-origin-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/ovh-hassoun-web-api-origin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: pwa
+    env:
+      NEXT_PUBLIC_PUSH_API_URL: https://api.hassoun-fixture.invalid
+      NEXT_TELEMETRY_DISABLED: '1'
+      SITES_BUILD_TIMEOUT: 4m
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: pwa
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run install:ci
+      - run: npm test
