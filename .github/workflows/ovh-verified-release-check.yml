@@ -1,0 +1,43 @@
+name: Verified Hassoun OVH candidate
+on:
+  push:
+    branches: [ovh-verified-release-candidate]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify that only cutover code changes production source
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess
+          base='76c06fe141e096b6f52ba2a4c2d38e2282bf53f4'
+          changed=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD','--','push-server'],text=True).splitlines())
+          permitted={'push-server/src/entry.ts','push-server/src/types.ts','push-server/src/cutover.ts','push-server/tests/cutover.test.ts','push-server/vitest.config.ts'}
+          assert all(p in permitted or p.startswith('push-server/ops/ovh/') for p in changed),changed
+          p='push-server/src/entry.ts'
+          source=subprocess.check_output(['git','show',base+':'+p],text=True)
+          candidate=pathlib.Path(p).read_text()
+          marker='\nconst handler: ExportedHandler<Env> = {\n  fetch(request, env, ctx) {\n    return throughCutover(request,env,()=>legacy.fetch!(request,env,ctx));'
+          assert candidate.count(marker)==1
+          legacy=candidate.split(marker)[0].replace('import { handlesScheduled, throughCutover } from "./cutover";\n','').replace('const legacy: ExportedHandler<Env> = {','const handler: ExportedHandler<Env> = {')
+          assert (legacy.rstrip()+'\n\nexport default handler;').strip()==source.strip(), "Original handler changed"
+          print("VERIFIED_ORIGINAL_HANDLER_UNCHANGED")
+          PY
+      - name: Run tests and compile OVH from verified source
+        working-directory: push-server
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run typecheck
+          npm test
+          sh ops/ovh/build.sh "$RUNNER_TEMP/hassoun-ovh-candidate"
+          npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/hassoun-edge-candidate"
