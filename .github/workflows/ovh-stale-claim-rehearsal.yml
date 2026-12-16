@@ -1,0 +1,26 @@
+name: Verify old Hassoun reminder claims are not replayed
+on:
+  push:
+    branches: [ovh-d1-transfer-rehearsal]
+    paths: ['.github/workflows/ovh-stale-claim-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Exercise the actual matched Worker scheduler with mocks
+        working-directory: push-server
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          sh ops/ovh/build.sh "$RUNNER_TEMP/ovh"
+          cp "$RUNNER_TEMP/ovh/worker.compiled.mjs" "$RUNNER_TEMP/handoff-worker.mjs"
+          cp ops/ovh/claim-replay-test.mjs ops/ovh/claim-replay-fixture-db.mjs "$RUNNER_TEMP/"
+          node "$RUNNER_TEMP/claim-replay-test.mjs"
