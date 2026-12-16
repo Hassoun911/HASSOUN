@@ -8,6 +8,7 @@ const hidden=new Set(['host','forwarded','x-forwarded-host','x-forwarded-proto',
 const host='api.hassoun.app';
 const auth='x-hassoun-origin-auth';
 const allowed=new Set(['GET','HEAD','OPTIONS','POST','PUT','PATCH','DELETE']);
+const webOrigins=new Set(['https://hassoun.app','https://admin.hassoun.app','https://api.hassoun.app']);
 function no(res,status){if(!res.headersSent)res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({ok:false}));}
 export function privateFacade({upstream,originKey,max=16*1024*1024,timeout=120000}){
  if(!/^[a-f0-9]{64}$/.test(originKey))throw Error('Invalid protected-origin key');
@@ -18,6 +19,8 @@ export function privateFacade({upstream,originKey,max=16*1024*1024,timeout=12000
   if(req.headers.host!==host||!req.url?.startsWith('/')||req.url.startsWith('//')||req.url.includes('\\'))return no(res,404);
   const url=new URL(req.url,'https://'+host);
   if(url.hostname!==host||/^\/_hassoun_/i.test(url.pathname))return no(res,404);
+  const origin=req.headers.origin;
+  if(origin!==undefined&&!webOrigins.has(origin))return no(res,403);
   const length=req.headers['content-length'];
   if(length!==undefined&&(!/^\d+$/.test(length)||Number(length)>max))return no(res,413);
   const extra=new Set(String(req.headers.connection??'').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean));
@@ -27,6 +30,11 @@ export function privateFacade({upstream,originKey,max=16*1024*1024,timeout=12000
   const p=http.request(dest,{method:req.method,path:url.pathname+url.search,headers:heads},prox=>{
    const connection=new Set(String(prox.headers.connection??'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean));
    const responseHeaders=Object.fromEntries(Object.entries(prox.headers).filter(([k])=>!hop.has(k)&&!connection.has(k)&&k!==auth));
+   delete responseHeaders['access-control-allow-origin'];
+   const vary=String(responseHeaders.vary??'').split(',').map(x=>x.trim()).filter(Boolean);
+   if(!vary.some(x=>x==='*'||x.toLowerCase()==='origin'))vary.push('Origin');
+   responseHeaders.vary=vary.join(', ');
+   if(origin!==undefined)responseHeaders['access-control-allow-origin']=origin;
    res.writeHead(prox.statusCode??502,responseHeaders);
    prox.pipe(res);
   });
