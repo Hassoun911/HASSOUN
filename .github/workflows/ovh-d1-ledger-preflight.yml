@@ -24,6 +24,12 @@ jobs:
               (SELECT COUNT(*) FROM email_outbox WHERE status='sending') AS active_email_claims,
               (SELECT COUNT(*) FROM push_campaigns WHERE status='sending') AS active_push_campaigns,
               (SELECT COUNT(*) FROM email_campaigns WHERE status='sending') AS active_email_campaigns,
+              (SELECT COUNT(*) FROM deliveries WHERE status='pending' AND datetime(created_at)>=datetime('now','-30 minutes')) AS push_under_30m,
+              (SELECT COUNT(*) FROM email_outbox WHERE status='sending' AND datetime(updated_at)>=datetime('now','-30 minutes')) AS email_under_30m,
+              (SELECT COUNT(*) FROM deliveries WHERE status='pending' AND datetime(created_at)>=datetime('now','-24 hours')) AS push_under_24h,
+              (SELECT COUNT(*) FROM email_outbox WHERE status='sending' AND datetime(updated_at)>=datetime('now','-24 hours')) AS email_under_24h,
+              (SELECT COUNT(*) FROM deliveries WHERE status='pending' AND datetime(created_at) IS NULL) AS push_missing_time,
+              (SELECT COUNT(*) FROM email_outbox WHERE status='sending' AND datetime(updated_at) IS NULL) AS email_missing_time,
               (SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%') AS table_count"""
           q=urllib.request.Request(target,data=json.dumps({'sql':sql}).encode(),headers={'Authorization':'Bearer '+os.environ['CFT'],'Content-Type':'application/json','User-Agent':'hassoun-d1-read-check'})
           with urllib.request.build_opener(NoRedirect()).open(q,timeout=20) as r: data=json.loads(r.read(100000))
