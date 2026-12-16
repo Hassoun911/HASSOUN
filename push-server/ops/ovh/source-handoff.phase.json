@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "hassoun",
+  "mode": "pause-cron",
+  "ownerWindowConfirmed": true,
+  "ticket": "a212a92ea78b431fa3d5138f25991802",
+  "watchdogRun": 49888633571,
+  "watchdogSha": "ee9bf08560b10597afaee877ff4c265d6974d7b7"
+}
