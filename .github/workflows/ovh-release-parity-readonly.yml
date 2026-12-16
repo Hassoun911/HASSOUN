@@ -1,0 +1,87 @@
+name: Hassoun release parity (read only)
+on:
+  push:
+    branches: [ovh-release-parity-check]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Hash deployed Worker without changing it
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, re, json, urllib.request, email, email.policy
+          token=os.environ.pop("CF_TOKEN","")
+          if not token:
+              raise SystemExit("Cloudflare credential is unavailable")
+          base="https://api.cloudflare.com/client/v4/accounts/f883431754898c8aaf1d551a33e7641d/workers/scripts/wopt-prayer-push"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def get(suffix):
+              request=urllib.request.Request(base+suffix, method="GET", headers={"Authorization":"Bearer "+token})
+              with opener.open(request,timeout=25) as response:
+                  body=response.read(16000001)
+                  if len(body)>16000000:
+                      raise SystemExit("Worker content exceeds safe comparison size")
+                  return response.headers,body
+          def active():
+              result=json.loads(get("/deployments")[1])["result"]["deployments"][0]["versions"]
+              if len(result)!=1 or result[0]["percentage"]!=100:
+                  raise SystemExit("Production traffic is split")
+              version=result[0]["version_id"]
+              if not version.startswith("cdf60824"):
+                  raise SystemExit("Production version changed; refusing comparison")
+              return version
+          def latest():
+              result=json.loads(get("/versions")[1])["result"]
+              latest=result["items"][0]["id"]
+              return latest
+          version=active()
+          if latest()!=version:
+              raise SystemExit("Latest upload differs from live version")
+          headers,raw=get("/content/v2")
+          if active()!=version or latest()!=version:
+              raise SystemExit("Production changed while reading the bundle")
+          modules=[]
+          if headers.get_content_type()=="multipart/form-data":
+              message=email.message_from_bytes(("Content-Type: "+headers["Content-Type"]+"\r\n\r\n").encode()+raw,policy=email.policy.default)
+              modules=[part.get_payload(decode=True) for part in message.iter_parts() if part.get_filename() and part.get_filename().endswith((".js",".mjs"))]
+          else:
+              modules=[raw]
+          if not modules or any(not m or len(m)<1000 for m in modules):
+              raise SystemExit("No expected JavaScript bundle payload")
+          def fingerprint(data):
+              data=data.replace(b"\r\n",b"\n")
+              return hashlib.sha256(re.sub(rb"(?m)^//[#@] sourceMappingURL=[^\n]*\n?",b"",data).rstrip()).hexdigest()
+          for module in modules:
+              print("LIVE_SHA256",hashlib.sha256(module).hexdigest(),"NORMALIZED",fingerprint(module),"SIZE",len(module))
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build checked-in version without uploading
+        working-directory: push-server
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/hassoun-check"
+          python3 - <<'PY'
+          import os,pathlib,hashlib,re
+          files=list(pathlib.Path(os.environ["RUNNER_TEMP"],"hassoun-check").glob("*.js"))
+          if not files:
+              raise SystemExit("No candidate bundle")
+          for f in files:
+              d=f.read_bytes()
+              norm=re.sub(rb"(?m)^//[#@] sourceMappingURL=[^\n]*\n?",b"",d.replace(b"\r\n",b"\n")).rstrip()
+              print("CANDIDATE_SHA256",hashlib.sha256(d).hexdigest(),"NORMALIZED",hashlib.sha256(norm).hexdigest(),"SIZE",len(d))
+          PY
