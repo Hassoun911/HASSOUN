@@ -1,0 +1,117 @@
+name: Stage Hassoun cutover version without traffic
+on:
+  push:
+    branches: [ovh-stage-freeze-version]
+    paths: ['.github/workflows/ovh-stage-frozen-worker.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hassoun-precutover-version
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'Hassoun911/HASSOUN'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify pinned source and install its locked toolchain
+        working-directory: push-server
+        run: |
+          git diff --exit-code cb6bea41ac2aaac36f730521f885f0c8c6a635e0 HEAD -- .
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Upload freeze-only version, never deploy, then verify active ownership
+        working-directory: push-server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f883431754898c8aaf1d551a33e7641d
+          GHT: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, urllib.error, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw): return None
+          http=urllib.request.build_opener(NoRedirect())
+          script='wopt-prayer-push'
+          cf='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+script
+          gh='https://api.github.com/repos/Hassoun911/HASSOUN/actions/workflows/'
+          guard='HASSOUN_CUTOVER_MODE'
+          tag='ovh-freeze-cb6bea41'
+          files=('apply-v057-fast.yml','deploy-owner-email-fixes-20260821.yml','deploy-push-worker.yml','finalize-mobile-email-layout-20260821.yml','finalize-owner-smart-crm-v2.yml','run-legacy-import-through-worker-once.yml','run-legacy-import-v2-through-worker-once.yml','verify-owner-email-backend-pr.yml')
+          def get(url,token=None):
+              headers={'User-Agent':'hassoun-precutover-check'}
+              if token:
+                  headers['Authorization']='Bearer '+token
+              with http.open(urllib.request.Request(url,headers=headers,method='GET'),timeout=15) as response:
+                  return json.loads(response.read(3000000))
+          def c(path):
+              return get(cf+path,os.environ['CLOUDFLARE_API_TOKEN'])['result']
+          def vlist():
+              return c('/versions')['items']
+          def active():
+              result=c('/deployments')['deployments'][0]['versions']
+              if len(result)!=1 or result[0]['percentage']!=100:
+                  raise SystemExit('Unexpected production traffic split')
+              return result[0]['version_id']
+          def cron():
+              s=c('/schedules')
+              return sorted(x['cron'] for x in (s['schedules'] if isinstance(s,dict) else s))
+          # No gate changes and no database reads/writes in this job.
+          for f in files:
+              if get(gh+f,os.environ['GHT'])['state']!='disabled_manually':
+                  raise SystemExit('A legacy GitHub deployment path is enabled')
+          old=active()
+          if not old.startswith('cdf60824'):
+              raise SystemExit('Refusing to stage against an unverified production release')
+          oldcron=cron()
+          if oldcron!=['* * * * *']:
+              raise SystemExit('Unexpected production schedule')
+          meta=c('/versions/'+old)
+          latest=vlist()[0]
+          def tagged(item):
+              return item.get('annotations',{}).get('workers/tag')==tag
+          if latest['id']==old:
+              cmd=['node_modules/.bin/wrangler','versions','upload','--keep-vars','--var',guard+':freeze','--tag',tag,'--message','Hassoun OVH freeze-only cutover stage; do not auto-deploy']
+              env={k:v for k,v in os.environ.items() if k!='GHT'}
+              proc=subprocess.run(cmd,env=env,capture_output=True,timeout=110,text=True)
+              if proc.returncode:
+                  print('UPLOAD_FAILED',proc.returncode)
+                  for line in (proc.stdout+'\n'+proc.stderr).splitlines():
+                      if 'Unknown argument' in line or 'Unknown arguments' in line or 'code: ' in line:
+                          print(line[:180])
+                  raise SystemExit(2)
+              latest=vlist()[0]
+          elif not tagged(latest):
+              raise SystemExit('Another version was uploaded; refusing to inherit its settings')
+          if active()!=old or cron()!=oldcron:
+              raise SystemExit('Live traffic or scheduler changed during staging')
+          stage=latest['id']
+          if stage==old:
+              raise SystemExit('No staged version was uploaded')
+          before={x['name']:x for x in meta['resources']['bindings']}
+          new=c('/versions/'+stage)
+          after={x['name']:x for x in new['resources']['bindings']}
+          if after.get(guard,{}).get('text')!='freeze':
+              raise SystemExit('Staged version is not in freeze-only mode')
+          extra=set(after)-set(before)-{guard}
+          changed={name for name,val in before.items() if after.get(name)!=val}
+          if extra or changed:
+              print('BINDING_DIFFERENCE_NAMES',sorted(extra|changed))
+              raise SystemExit('Staged bindings differ; leave production on the original version')
+          if meta['resources'].get('script_runtime')!=new['resources'].get('script_runtime'):
+              raise SystemExit('Staged runtime settings differ; leave traffic unchanged')
+          health=get('https://wopt-prayer-push.wopt-windsor.workers.dev/health')
+          if health.get('ok') is not True:
+              raise SystemExit('Production health not confirmed')
+          print('FREEZE_VERSION_STAGED',stage)
+          print('ORIGINAL_VERSION_UNCHANGED',old)
+          print('REMINDER_CRON_UNCHANGED',oldcron)
+          print('STAGED_BINDINGS_MATCH',len(before))
+          PY
