@@ -1,0 +1,19 @@
+[Unit]
+Description=Restore Hassoun OVH runtime credentials after reboot
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+Before=hassoun-reminders.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+Environment=HOME=/home/ubuntu
+UMask=0077
+ExecStart=/usr/bin/bash /home/ubuntu/hassoun-web-rehearsal/api-verified-cb6bea4/final/recover-ovh-origin-on-boot.sh --recover
+RemainAfterExit=yes
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target
