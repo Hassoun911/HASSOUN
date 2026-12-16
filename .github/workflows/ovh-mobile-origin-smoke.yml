@@ -1,0 +1,72 @@
+name: Hassoun mobile origin smoke (no release)
+on:
+  push:
+    branches: [ovh-hassoun-mobile-api-origin]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/ovh-mobile-origin-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: ios
+          - os: ubuntu-latest
+            platform: android
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Verify exact build-time origin, legacy fallback, and invalid fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          legacy=https://wopt-prayer-push.wopt-windsor.workers.dev
+          check() {
+            npx --no-install expo config --type public --json | node -e '
+              let input = "";
+              process.stdin.on("data", s => input += s);
+              process.stdin.on("end", () => {
+                const assert = require("node:assert/strict");
+                const cfg = JSON.parse(input);
+                assert.equal(cfg.extra.pushApiUrl, process.argv[1]);
+                assert.equal(cfg.ios.supportsTablet, true);
+                assert.equal(cfg.android.package, "ca.wopt.windsorprayertimes");
+              });' "$1"
+          }
+          unset EXPO_PUBLIC_PUSH_API_URL
+          check "$legacy"
+          export EXPO_PUBLIC_PUSH_API_URL='https://preview.example.invalid///'
+          check 'https://preview.example.invalid'
+          export EXPO_PUBLIC_PUSH_API_URL='http://preview.example.invalid'
+          check "$legacy"
+      - name: Generate native project without installing pods or building a release
+        shell: bash
+        env:
+          EXPO_PUBLIC_PUSH_API_URL: https://preview.example.invalid
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          npx --no-install expo prebuild --clean --no-install --platform "$PLATFORM"
+          if [[ "$PLATFORM" == ios ]]; then
+            test -s ios/Podfile
+          else
+            test -s android/app/src/main/AndroidManifest.xml
+          fi
