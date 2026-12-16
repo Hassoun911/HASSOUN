@@ -1,0 +1,14 @@
+http:
+  routers:
+    hassoun-first-party-readiness:
+      rule: "Host(`api.hassoun.app`) && (Path(`/health`) || Path(`/config`) || Path(`/app/runtime`)) && (Method(`GET`) || Method(`OPTIONS`))"
+      entryPoints: [https]
+      priority: 950
+      tls:
+        certResolver: letsencrypt
+      service: hassoun-first-party-api
+  services:
+    hassoun-first-party-api:
+      loadBalancer:
+        servers:
+          - url: "http://hassoun-first-party-api:8080"
