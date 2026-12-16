@@ -1,7 +1,8 @@
 "use client";
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import {FormEvent,useEffect,useMemo,useState} from "react";
 import "./school.css";
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev",QAPI="https://api.quran.com/api/v4",CODE_KEY="hassoun-school-access-code-v2";
+const API=hassounApiOrigin,QAPI="https://api.quran.com/api/v4",CODE_KEY="hassoun-school-access-code-v2";
 type Student={public_id:string;name:string;email?:string;status:string;current_surah?:number;current_ayah?:number;streak:number;stars:number;class_public_id?:string;class_name?:string;schedule_text?:string;delivery_mode?:string;teacher_name?:string};type Assignment={public_id:string;title:string;quran_reference:string;instructions?:string;due_at?:string;status:string;progress_status?:string;practice_count?:number;ai_score?:number;teacher_score?:number;fluency_score?:number;tajweed_score?:number;teacher_feedback?:string};type Memo={surah:number;ayah_start:number;ayah_end:number;activity_type:string;ai_score?:number;teacher_score?:number;created_at:string};type Attendance={attendance_date:string;status:string;note?:string};type SchoolData={student:Student;assignments:Assignment[];memorization:Memo[];attendance:Attendance[]};type Verse={key:string;arabic:string;translation:string};
 async function call<T>(path:string,init:RequestInit={}){const h=new Headers(init.headers);if(init.body)h.set('Content-Type','application/json');const r=await fetch(`${API}${path}`,{...init,headers:h});const p=await r.json().catch(()=>({})) as T&{error?:string};if(!r.ok)throw new Error(p.error||`Request failed (${r.status})`);return p}
 function keys(ref:string){const m=ref.trim().match(/^(\d{1,3}):(\d{1,3})(?:\s*[-–]\s*(?:(\d{1,3}):)?(\d{1,3}))?$/);if(!m)return[];const s=Number(m[1]),a=Number(m[2]),es=m[3]?Number(m[3]):s,e=m[4]?Number(m[4]):a;if(s!==es||e<a||e-a>60)return[];return Array.from({length:e-a+1},(_,i)=>`${s}:${a+i}`)}

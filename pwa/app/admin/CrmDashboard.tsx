@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API=hassounApiOrigin;
 const TOKEN_KEY="wopt:admin-token:v1";
 const LOGO="https://hassoun.app/hassoun-logo.png";
 

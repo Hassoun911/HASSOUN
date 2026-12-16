@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect } from "react";
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiOrigin;
 const STORAGE = "hassoun:web-masjid-tv:v2";
 const LIST_KEY = "hassoun:paired-displays:v2";
 const PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"] as const;

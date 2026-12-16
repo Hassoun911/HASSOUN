@@ -1,6 +1,7 @@
 "use client";
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import {useEffect} from "react";
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev",KEY="wopt:admin-token:v1";
+const API=hassounApiOrigin,KEY="wopt:admin-token:v1";
 
 export default function EmailSponsorSaveFix(){
   useEffect(()=>{

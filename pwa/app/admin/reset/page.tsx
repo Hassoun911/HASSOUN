@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { FormEvent, useEffect, useState } from "react";
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiOrigin;
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${API}${path}`, {

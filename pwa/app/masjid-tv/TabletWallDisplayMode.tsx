@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect, useMemo, useState } from "react";
 
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API=hassounApiOrigin;
 const STORAGE="hassoun:web-masjid-tv:v2";
 const DEVICE_KEY="hassoun:web-tablet-display-device:v2";
 const DATA_URL="https://raw.githubusercontent.com/Hassoun911/HASSOUN/main/windsor_islamic_association_2026_prayer_times.json";

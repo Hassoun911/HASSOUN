@@ -1,9 +1,10 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiOrigin;
 const LIST_KEY = "hassoun:paired-displays:v2";
 type Display = { id:string; code:string; name:string; token:string; pairedAt:string };
 type Remote = { name:string; settings:Record<string,unknown>; revision:number };

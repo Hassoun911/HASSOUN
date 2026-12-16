@@ -1,6 +1,7 @@
 "use client";
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import {useEffect,useMemo,useState} from "react";
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API=hassounApiOrigin;
 type Runtime={settings?:Record<string,unknown>;featuredContent?:unknown[]};
 const bool=(v:unknown,f=true)=>typeof v==='boolean'?v:f;
 function activeWindow(value:Record<string,unknown>){const now=Date.now();const start=typeof value.startsAt==='string'?Date.parse(value.startsAt):NaN;const end=typeof value.expiresAt==='string'?Date.parse(value.expiresAt):NaN;if(Number.isFinite(start)&&now<start)return false;if(Number.isFinite(end)&&now>=end)return false;return true}

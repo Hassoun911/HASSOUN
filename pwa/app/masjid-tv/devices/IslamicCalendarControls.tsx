@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect } from "react";
 
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API=hassounApiOrigin;
 const LIST_KEY="hassoun:paired-displays:v2";
 type Device={id:string;code:string;name:string;token:string;pairedAt:string};
 

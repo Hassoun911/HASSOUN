@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { FormEvent, useState } from "react";
 
-const API_BASE=(process.env.NEXT_PUBLIC_PUSH_API_URL||"https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/,"");
+const API_BASE=hassounApiOrigin;
 const LOGO="/hassoun-official-logo.jpg?v=20260825-official-2";
 
 export default function SupportPage() {

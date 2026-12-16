@@ -1,9 +1,10 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiOrigin;
 const LOCATION_KEY = "hassoun-web-prayer-location-v2";
 
 function readLocation() {

@@ -1,7 +1,8 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useCallback, useEffect, useMemo, useState } from "react";
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev";const TOKEN_KEY="wopt:admin-token:v1";
+const API=hassounApiOrigin;const TOKEN_KEY="wopt:admin-token:v1";
 type Contact={public_id:string;name?:string;email:string;subject:string;message:string;locale:string;platform?:string;app_version?:string;source?:string;status:string;email_status?:string;email_error?:string;internal_notes?:string;assigned_admin_id?:number;resolved_at?:string;created_at:string};
 async function call<T>(path:string,token:string,init:RequestInit={}):Promise<T>{const h=new Headers(init.headers);h.set("Authorization",`Bearer ${token}`);if(init.body)h.set("Content-Type","application/json");const r=await fetch(`${API}${path}`,{...init,headers:h});const p=await r.json().catch(()=>({})) as T&{error?:string};if(!r.ok)throw new Error(p.error||`Request failed (${r.status})`);return p}
 export default function SupportInbox(){

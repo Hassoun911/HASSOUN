@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-const API=(process.env.NEXT_PUBLIC_PUSH_API_URL||"https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/,"");
+const API=hassounApiOrigin;
 const TOKEN_KEY="wopt:admin-token:v1";
 const META:Record<string,{icon:string;name:string}>={trivia:{icon:"⚡",name:"Live Trivia"},imposter:{icon:"🕵️",name:"Imposter"},clue:{icon:"🎯",name:"Clue Battle"},wordrace:{icon:"✍️",name:"Insan • Haiwan • Shiee"},wordpuzzle:{icon:"🧩",name:"Word Puzzle"}};
 type Setting={game_type:string;enabled:number;max_rounds:number;updated_at:string};

@@ -1,6 +1,7 @@
 "use client";
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import {FormEvent,useEffect,useState} from "react";
-const API="https://wopt-prayer-push.wopt-windsor.workers.dev",KEY="wopt:admin-token:v1";
+const API=hassounApiOrigin,KEY="wopt:admin-token:v1";
 type P={public_id:string;name:string;title_en:string;status:string;target_platform:string;target_locale:string;target_country_code?:string;target_city?:string;scheduled_at?:string;sent_at?:string;sent_count?:number;failed_count?:number;delivery_count?:number};
 type Ticker={enabled?:boolean;textEn?:string;textAr?:string;startsAt?:string|null;expiresAt?:string|null};
 async function call<T>(path:string,t:string,init:RequestInit={}){const h=new Headers(init.headers);h.set('Authorization',`Bearer ${t}`);if(init.body)h.set('Content-Type','application/json');const r=await fetch(`${API}${path}`,{...init,headers:h});const p=await r.json().catch(()=>({})) as T&{error?:string};if(!r.ok)throw new Error(p.error||`Request failed (${r.status})`);return p}

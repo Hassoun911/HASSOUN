@@ -1,8 +1,9 @@
 "use client";
 
+import { configuredHassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect } from "react";
 
-const API_URL = (process.env.NEXT_PUBLIC_PUSH_API_URL || "").replace(/\/$/, "");
+const API_URL = configuredHassounApiOrigin;
 const INSTALL_KEY = "wpt-installation-id";
 const STATUS_KEY = "wpt-web-push-status";
 

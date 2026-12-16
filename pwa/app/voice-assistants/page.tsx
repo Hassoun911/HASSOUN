@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect, useState } from "react";
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiOrigin;
 type LocationRow = { public_id:string; name:string; latitude:number; longitude:number; timezone:string; is_default:number };
 type DeviceRow = { public_id:string; label?:string|null; last_seen_at:string; location_public_id?:string|null; location_name?:string|null };
 type Profile = { account:{ email:string; display_name?:string|null }; locations:LocationRow[]; devices:DeviceRow[] };

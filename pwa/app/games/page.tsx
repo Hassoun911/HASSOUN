@@ -1,5 +1,6 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect, useMemo, useState } from "react";
 
 type GameType="trivia"|"imposter"|"clue"|"wordrace"|"wordpuzzle";
@@ -8,7 +9,7 @@ type Localized={en:string;ar:string};
 type Player={id:string;name:string;score:number;isHost:boolean};
 type Room={code:string;gameType:GameType;category:Category;status:"lobby"|"playing"|"finished";hostPlayerId:string;players:Player[];winners?:Player[];state:{phase?:string;round?:number;maxRounds?:number;endsAt?:number|null;activePlayerId?:string|null;question?:{prompt:Localized;choices:Localized[]};correctIndex?:number;letter?:Localized;wordRaceCategories?:string[];submittedPlayerIds?:string[];puzzle?:{clue:Localized;scrambled:Localized};puzzleAnswer?:Localized};private:{answer?:number|null;role?:"imposter"|"player";word?:Localized;vote?:string|null;wordRaceAnswers?:Record<string,string>|null;textAnswer?:string|null}};
 
-const API_BASE=(process.env.NEXT_PUBLIC_PUSH_API_URL||"https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/,"");
+const API_BASE=hassounApiOrigin;
 const PID="wopt:games:player-id:v1",PNAME="wopt:games:player-name:v1";
 const GAMES:Array<{id:GameType;icon:string;title:string;note:string;general?:boolean}>=[
 {id:"trivia",icon:"⚡",title:"Live Trivia",note:"5 timed rounds • highest score wins"},

@@ -1,8 +1,9 @@
 "use client";
 
+import { hassounApiOrigin } from "@/lib/hassoun-api-origin";
 import { useEffect } from "react";
 
-const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
+const API = hassounApiOrigin;
 const DEVICE_ID_KEY = "hassoun:masjid-display:id";
 const DEVICE_CODE_KEY = "hassoun:masjid-display:code";
 const DEVICE_NAME_KEY = "hassoun:masjid-display:name";
