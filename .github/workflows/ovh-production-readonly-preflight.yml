@@ -1,3 +1,4 @@
+# Post-interlock check of live traffic and remaining legacy jobs.
 name: Hassoun cutover preflight (read only)
 on:
   push:
