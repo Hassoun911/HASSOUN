@@ -29,7 +29,9 @@ export function makeCanary(fetchOrigin=fetch) {
     try{
       const target=new URL(env.CANARY_HTTPS_ORIGIN);
       if(target.protocol!=='https:'||target.username||target.password||target.pathname!=='/'||target.search||target.hash||target.origin===client.origin)return empty(503);
-      target.pathname=client.pathname;target.search=client.search;
+      const prefix=env.CANARY_ORIGIN_PREFIX??'';
+      if(prefix!==''&&prefix!=='/__hassoun-api-rehearsal-29fc78d3')return empty(503);
+      target.pathname=prefix+client.pathname;target.search=client.search;
       const headers=new Headers({[header]:env.CANARY_ORIGIN_KEY});
       for(const name of ['origin','accept','access-control-request-method','access-control-request-headers']){
         const value=request.headers.get(name);if(value!==null)headers.set(name,value);
