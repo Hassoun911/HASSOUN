@@ -1,0 +1,44 @@
+name: Hassoun bounded rollback watchdog
+on:
+  push:
+    branches: [ovh-d1-final-export]
+    paths:
+      - '.github/workflows/ovh-source-watchdog.yml'
+      - 'push-server/ops/ovh/source-rollback.lease.json'
+permissions:
+  contents: read
+concurrency:
+  group: hassoun-source-rollback-watchdog
+  cancel-in-progress: false
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: push-server
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run offline rollback tests
+        run: node --test ops/ovh/rollback-before-writes.test.mjs ops/ovh/rollback-watchdog.test.mjs
+      - name: Require a new explicitly armed lease in this exact commit
+        id: lease
+        run: |
+          if git diff --name-only --diff-filter=A HEAD^ HEAD -- ops/ovh/source-rollback.lease.json | grep -q .; then
+            echo armed=yes >> "$GITHUB_OUTPUT"
+          else
+            echo armed=no >> "$GITHUB_OUTPUT"
+          fi
+      - name: Wait for the verified no-write disarm or restore original service at deadline
+        if: steps.lease.outputs.armed == 'yes' && github.run_attempt == 1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node ops/ovh/rollback-watchdog.mjs ops/ovh/source-rollback.lease.json
