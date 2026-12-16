@@ -28,7 +28,7 @@ export function guardedLease(v,now=Date.now()){
   const startedAt=Date.parse(v.startedAt),deadline=Date.parse(v.deadline);
   assert(Number.isFinite(startedAt)&&Number.isFinite(deadline));
   assert(deadline-startedAt>=2*60*1000&&deadline-startedAt<=45*60*1000,'Invalid rollback lease duration');
-  assert(startedAt-now<=120000&&deadline-now>0&&deadline-now<=45*60*1000,'Stale or unschedulable rollback lease');
+  assert(startedAt-now<=120000&&deadline-now>0&&deadline-now<=47*60*1000,'Stale or unschedulable rollback lease');
   return {beforeAnyOvhWrite:true,startedAt,deadline,ticket:v.ticket};
 }
 export function isDisarm(v,lease,now){
