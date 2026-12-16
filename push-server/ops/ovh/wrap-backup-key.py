@@ -53,8 +53,12 @@ def main():
         raw=read_original(a.source)
         phrase=masked("New backup recovery phrase (hidden): ")
         again=masked("Confirm recovery phrase (hidden): ")
-        if not compare_digest(phrase.encode(), again.encode()) or len(phrase)<24:
-            raise ValueError("Phrase must match and contain at least 24 characters")
+        if len(phrase)<24 or len(again)<24:
+            print("Retry: at least 24 characters are required in both entries.",file=sys.stderr)
+            return 2
+        if not compare_digest(phrase.encode(), again.encode()):
+            print("Retry: the two entries did not match.",file=sys.stderr)
+            return 2
         doc=pack(raw,phrase)
         if not compare_digest(open_pack(doc,again),raw):
             raise RuntimeError("Self-test failed")
@@ -70,7 +74,7 @@ def main():
         print("RECOVERY_ENVELOPE_AUTHENTICATED")
 if __name__=="__main__":
     try:
-        main()
+        sys.exit(main())
     except Exception:
-        print("Recovery operation failed; no key was printed.",file=sys.stderr)
+        print("Recovery setup failed before the key could be saved; no secret was printed.",file=sys.stderr)
         sys.exit(1)
