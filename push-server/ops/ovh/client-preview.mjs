@@ -1,0 +1,26 @@
+import {readFileSync,statSync,readdirSync} from 'node:fs';
+import {createRuntime,openBindings} from './runtime.mjs';
+import {openLocalDatabase} from './sqlite-d1.mjs';
+import original from './worker.compiled.mjs';
+if(process.env.HASSOUN_LIVE)throw Error('Synthetic only');
+globalThis.fetch=async()=>{throw Error('Outbound provider access disabled in the client fixture');};
+const [dir,config,keyFile,migrations]=process.argv.slice(2);
+if((statSync(keyFile).mode&0o077)!==0)throw Error('Expected protected fixture key');
+const db=openLocalDatabase(dir+'/app.db');
+for(const name of readdirSync(migrations).filter(n=>n.endsWith('.sql')).sort())db.db.exec(readFileSync(migrations+'/'+name,'utf8'));
+const set=db.db.prepare('INSERT INTO app_settings(setting_key,value_json) VALUES(?,?) ON CONFLICT(setting_key) DO UPDATE SET value_json=excluded.value_json');
+for(const [k,v] of Object.entries({minimum_android_version:'1.0.41',minimum_ios_version:'1.0.42',quran_enabled:false,system_banner:{enabled:true,title:'Hassoun staging only',message:'Synthetic fixture only'}}))set.run(k,JSON.stringify(v));
+db.db.close();
+const opened=openBindings(dir,config);
+const inner={fetch:async(req,env,ctx)=>{
+  const result=await original.fetch(req,env,ctx);
+  const headers=new Headers(result.headers);
+  headers.set('x-hassoun-client-fixture','ovh-native-contract-928a49b');
+  headers.set('cache-control','no-store');
+  return new Response(result.body,{status:result.status,headers});
+}};
+const runtime=createRuntime({app:inner, env:opened.env,publicApi:opened.env.PUBLIC_API_URL,readOnly:true,originKey:readFileSync(keyFile,'utf8').trim()});
+runtime.server.listen(8767,'0.0.0.0');
+const stop=async()=>{await runtime.drain();opened.db.close();};
+setTimeout(()=>void stop(),900000).unref();
+process.on('SIGTERM',()=>void stop());
