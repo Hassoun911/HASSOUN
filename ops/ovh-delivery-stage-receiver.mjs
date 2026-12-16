@@ -26,7 +26,7 @@ export async function validateJwt(header, keyOf = githubKey) {
   if(parts.length !== 3) throw new Error("auth");
   const [a,b,s] = parts;
   const h=decode(a), p=decode(b), now=Date.now()/1000;
-  const expected={iss:issuer,aud:audience,repository,repository_id:repoId,ref,workflow_ref:workflow,sub:"repo:"+repository+":ref:"+ref,event_name:"push"};
+  const expected={iss:issuer,aud:audience,repository,repository_id:repoId,ref,workflow_ref:workflow,repository_owner_id:"65694110",sub:"repo:Hassoun911@65694110/HASSOUN@"+repoId+":ref:"+ref,event_name:"push"};
   if(process.env.EXPECTED_SHA)expected.sha=process.env.EXPECTED_SHA;
   if(h.alg!=="RS256"||typeof h.kid!=="string")throw new Error("oidc_header");
   for(const [k,v] of Object.entries(expected))if(p[k]!==v)throw new Error("oidc_claim_"+k);
