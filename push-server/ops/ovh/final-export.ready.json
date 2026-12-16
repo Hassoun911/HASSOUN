@@ -1,0 +1,7 @@
+{
+  "source": "wopt-prayer-push",
+  "invocationDrainVerified": true,
+  "providerDrainVerified": true,
+  "staleClaims": "preserve-no-replay",
+  "verifiedAt": "2026-12-16T20:18:39Z"
+}
