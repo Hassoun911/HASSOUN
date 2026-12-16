@@ -1,0 +1,89 @@
+name: Hassoun Android OVH preview (debug APK)
+on:
+  push:
+    branches: [ovh-hassoun-mobile-api-origin]
+    paths:
+      - '.github/workflows/ovh-android-debug-preview.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_PUSH_API_URL: https://api.hassoun.app
+      EXPO_PUBLIC_EAS_PROJECT_ID: 00000000-0000-4000-8000-000000000001
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run quran:data
+      - name: Generate a distinct install with no production Expo project
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app.config.ts")
+          s = p.read_text()
+          for old, new in {
+            'name: "Hassoun"': 'name: "Hassoun OVH Preview"',
+            'scheme: "windsorprayer"': 'scheme: "hassounovhpreview"',
+            'package: "ca.wopt.windsorprayertimes"': 'package: "ca.wopt.windsorprayertimes.ovhpreview"',
+          }.items():
+            assert s.count(old) == 1, old
+            s = s.replace(old, new)
+          p.write_text(s)
+          PY
+          npx --no-install expo config --type public --json | node -e '
+            const a = require("node:assert/strict"), cfg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            a.equal(cfg.android.package, "ca.wopt.windsorprayertimes.ovhpreview");
+            a.equal(cfg.extra.pushApiUrl, "https://api.hassoun.app");
+            a.equal(cfg.extra.eas.projectId, "00000000-0000-4000-8000-000000000001");
+          '
+          npx --no-install expo prebuild --clean --no-install --platform android
+      - name: Bundle JavaScript in the debug APK (no Metro server needed)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          matches = list(re.finditer(r"(?m)^react\s*\{", s))
+          assert len(matches) == 1, "unexpected React Gradle DSL"
+          at = matches[0].end()
+          s = s[:at] + '\n    debuggableVariants = []' + s[at:]
+          p.write_text(s)
+          PY
+          cd android
+          ./gradlew :app:assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a
+      - name: Verify preview ID, bundled JS and local debug signature
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$tools/aapt" dump badging "$apk" > /tmp/hassoun-preview-badging
+          grep -q "^package: name='ca.wopt.windsorprayertimes.ovhpreview'" /tmp/hassoun-preview-badging
+          "$tools/apksigner" verify --print-certs "$apk" > /tmp/hassoun-preview-signature
+          grep -qi 'CN=Android Debug' /tmp/hassoun-preview-signature
+          unzip -Z -1 "$apk" | grep -Fx 'assets/index.android.bundle'
+          cp "$apk" Hassoun-OVH-Preview-arm64-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hassoun-OVH-Preview-Android-ARM64
+          path: mobile/Hassoun-OVH-Preview-arm64-debug.apk
+          if-no-files-found: error
+          retention-days: 3
