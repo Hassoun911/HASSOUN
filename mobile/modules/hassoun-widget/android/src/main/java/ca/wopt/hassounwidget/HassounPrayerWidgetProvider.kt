@@ -186,11 +186,18 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         "balanced" -> .93f
         else -> 1f
       }
-      val effectiveCountdown = if ((compact || layout == "square") && !isLockScreen && countdownStyle == "circle") "pill" else countdownStyle
-      val showBrand = isLockScreen || (!compact && fit.width >= 200 && fit.height >= 145)
+      val effectiveCountdown = if (!isLockScreen && countdownStyle == "circle") "pill" else countdownStyle
+      val showBrand = isLockScreen || (!compact && fit.width >= 155 && fit.height >= 145)
 
       bindLaunchIntent(context, views)
-      if (!isLockScreen) applyTheme(views, theme)
+      if (!isLockScreen) {
+        applyTheme(views, theme)
+        // RemoteViews backgrounds can replace the padding set in XML.
+        val density = context.resources.displayMetrics.density
+        val edge = ((if (fit.tiny) 5 else if (compact) 8 else if (fit.width < 180) 9 else 12) * density).toInt()
+        val top = ((if (fit.tiny) 2 else if (compact) 4 else 10) * density).toInt()
+        views.setViewPadding(R.id.widget_root, edge, top, edge, top)
+      }
       views.setViewVisibility(R.id.widget_logo, if (showLogo && showBrand) View.VISIBLE else View.GONE)
       views.setTextViewText(R.id.widget_header, "HASSOUN")
       views.setTextViewText(R.id.widget_brand_subtitle, if (locale == "ar") "وندسور • كندا" else "WINDSOR • CANADA")
@@ -221,23 +228,23 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
           views.setTextViewText(R.id.widget_next_time, formatClock(next.timeText, locale))
         } else {
           views.setTextViewText(R.id.widget_next_time, if (compact) formatClock(next.timeText, locale) else formatClockMain(next.timeText))
-          views.setTextViewText(R.id.widget_next_suffix, if (compact) "" else formatClockSuffix(next.timeText))
+          views.setTextViewText(R.id.widget_next_suffix, if (compact) "" else formatClockSuffix(next.timeText, locale))
         }
 
-        val sizeScale = when (timeSize) { "small" -> .82f; "medium" -> .91f; "xlarge" -> 1.12f; else -> 1f }
+        val sizeScale = (when (timeSize) { "small" -> .82f; "medium" -> .91f; "xlarge" -> 1.12f; else -> 1f }).let { if (!isLockScreen && fit.width < 215) it.coerceAtMost(1f) else it }
         val timeSp = when {
           isLockScreen -> 24f
           compact -> if (fit.tiny) 14f else 17f
           layout == "square" -> 23f
-          layout == "vertical" -> 26f
-          else -> 29f
+          layout == "vertical" -> if (fit.width < 180) 17f else if (fit.width < 215) 20f else 24f
+          else -> 27f
         }
         val prayerNameSp = when {
           isLockScreen -> 24f
           compact -> if (fit.tiny) 15f else 18f
           layout == "square" -> 24f
-          layout == "vertical" -> 26f
-          else -> 29f
+          layout == "vertical" -> if (fit.width < 180) 17f else if (fit.width < 215) 20f else 24f
+          else -> 27f
         }
         views.setTextViewTextSize(R.id.widget_next_time, TypedValue.COMPLEX_UNIT_SP, timeSp * sizeScale * focusScale)
         views.setTextViewTextSize(R.id.widget_next_name, TypedValue.COMPLEX_UNIT_SP, prayerNameSp * sizeScale * focusScale)
@@ -262,10 +269,16 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
             else -> if (theme == "ivory") R.drawable.hassoun_widget_countdown_circle_light else R.drawable.hassoun_widget_countdown_circle_dark
           }
           views.setInt(R.id.widget_countdown, "setBackgroundResource", countdownBackground)
+          if (!isLockScreen) {
+            val density = context.resources.displayMetrics.density
+            val horizontal = ((if (fit.tiny) 5 else 10) * density).toInt()
+            val vertical = ((if (fit.tiny) 2 else 4) * density).toInt()
+            views.setViewPadding(R.id.widget_countdown, horizontal, vertical, horizontal, vertical)
+          }
           val countdownSp = when {
             fit.tiny && !isLockScreen -> 9f
             compact -> 11f
-            effectiveCountdown != "circle" -> 10f
+            effectiveCountdown != "circle" -> 12f
             isLockScreen -> 15f
             layout == "square" || layout == "vertical" -> 10f
             else -> 12f
@@ -282,7 +295,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         val showStrip = (fit.allPrayers && showAllPrayers) || isLockScreen
         views.setViewVisibility(R.id.widget_prayer_strip, if (showStrip) View.VISIBLE else View.GONE)
         if (showStrip) {
-          bindPrayerStrip(views, next.day, locale, next.key, isLockScreen, theme, showArabicNames, highlightNext, if (isLockScreen) "lock" else layout)
+          bindPrayerStrip(context, views, next.day, locale, next.key, isLockScreen, theme, showArabicNames, highlightNext, if (isLockScreen) "lock" else layout)
         } else if (!isLockScreen && layout == "full") {
           val following = schedule?.let { findFollowingPrayer(it, next, locale) }
           if (following != null) {
@@ -302,7 +315,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       val now = Date()
       if (!hideDates && showGregorian) {
         views.setViewVisibility(R.id.widget_date, View.VISIBLE)
-        views.setTextViewText(R.id.widget_date, gregorianLabel(now, locale))
+        views.setTextViewText(R.id.widget_date, gregorianLabel(now, locale, !isLockScreen))
       } else {
         views.setViewVisibility(R.id.widget_date, View.GONE)
       }
@@ -348,6 +361,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
     }
 
     private fun bindPrayerStrip(
+      context: Context,
       views: RemoteViews,
       day: JSONObject,
       locale: String,
@@ -359,20 +373,23 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       layout: String
     ) {
       val ids = listOf(R.id.widget_prayer_fajr, R.id.widget_prayer_dhuhr, R.id.widget_prayer_asr, R.id.widget_prayer_maghrib, R.id.widget_prayer_isha)
+      val verticalRows = listOf(R.id.widget_prayer_fajr_row, R.id.widget_prayer_dhuhr_row, R.id.widget_prayer_asr_row, R.id.widget_prayer_maghrib_row, R.id.widget_prayer_isha_row)
+      val verticalTimes = listOf(R.id.widget_prayer_fajr_time, R.id.widget_prayer_dhuhr_time, R.id.widget_prayer_asr_time, R.id.widget_prayer_maghrib_time, R.id.widget_prayer_isha_time)
+      val density = context.resources.displayMetrics.density
       val baseText = if (theme == "ivory") Color.rgb(20, 72, 61) else Color.rgb(247, 241, 222)
       val activeText = if (theme == "ivory") Color.rgb(13, 83, 66) else Color.rgb(239, 207, 132)
 
-      prayerKeys.zip(ids).forEach { (key, id) ->
+      prayerKeys.zip(ids).forEachIndexed { index, (key, id) ->
         val name = englishNames[key] ?: key
         val arabic = arabicNames[key] ?: ""
         val time = formatClock(day.optString(key, "--:--"), locale)
         val mainName = if (locale == "ar") arabic else name
         val companion = if (locale == "ar") name else arabic
         val title = when {
-          layout == "vertical" && showArabic -> "$mainName  •  $companion  ·  $time"
-          layout == "vertical" -> "$mainName  ·  $time"
-          !lockScreen && showArabic -> "$mainName\n$companion\n$time"
-          else -> "$mainName\n$time"
+          layout == "vertical" && showArabic -> "$mainName  \u2022  \u2068$companion\u2069"
+          layout == "vertical" -> mainName
+          !lockScreen && showArabic -> "$mainName\n$companion\n\u2066$time\u2069"
+          else -> "$mainName\n\u2066$time\u2069"
         }
         views.setTextViewText(id, title)
         if (lockScreen) {
@@ -388,7 +405,21 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
           theme == "ivory" -> R.drawable.hassoun_widget_prayer_chip_light
           else -> R.drawable.hassoun_widget_prayer_chip_dark
         }
-        views.setInt(id, "setBackgroundResource", chipBackground)
+        if (layout == "vertical") {
+          val row = verticalRows[index]
+          val timeId = verticalTimes[index]
+          views.setInt(row, "setBackgroundResource", chipBackground)
+          val pad = (7 * density).toInt()
+          views.setViewPadding(row, pad, 0, pad, 0)
+          views.setTextViewText(timeId, "\u2066$time\u2069")
+          views.setTextColor(timeId, if (active) activeText else baseText)
+        } else {
+          views.setInt(id, "setBackgroundResource", chipBackground)
+          if (!lockScreen) {
+            val pad = (2 * density).toInt()
+            views.setViewPadding(id, pad, pad, pad, pad)
+          }
+        }
         val stripSp = if (lockScreen) 8.5f else if (layout == "vertical") 10f else 9f
         views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, stripSp)
       }
@@ -494,9 +525,9 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       return String.format(Locale.US, "%d:%02d", hour, minute)
     }
 
-    private fun formatClockSuffix(raw: String): String {
+    private fun formatClockSuffix(raw: String, locale: String = "en"): String {
       val hour24 = raw.substringBefore(":").toIntOrNull() ?: return ""
-      return if (hour24 >= 12) "p.m." else "a.m."
+      return if (locale == "ar") (if (hour24 >= 12) "م" else "ص") else (if (hour24 >= 12) "p.m." else "a.m.")
     }
 
     private fun formatClock(raw: String, locale: String): String {
@@ -504,13 +535,13 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       if (parts.size != 2) return raw
       val hour24 = parts[0].toIntOrNull() ?: return raw
       val minute = parts[1].toIntOrNull() ?: return raw
-      val suffix = if (hour24 >= 12) "p.m." else "a.m."
+      val suffix = formatClockSuffix(raw, locale)
       val hour = when (val h = hour24 % 12) { 0 -> 12; else -> h }
       return String.format(Locale.US, "%d:%02d %s", hour, minute, suffix)
     }
 
-    private fun gregorianLabel(date: Date, locale: String): String {
-      val fmt = SimpleDateFormat("EEE, MMM d, yyyy", if (locale == "ar") Locale("ar") else Locale.US).apply { timeZone = toronto }
+    private fun gregorianLabel(date: Date, locale: String, short: Boolean = false): String {
+      val fmt = SimpleDateFormat(if (short) (if (locale == "ar") "d MMM" else "MMM d") else "EEE, MMM d, yyyy", if (locale == "ar") Locale("ar") else Locale.US).apply { timeZone = toronto }
       return fmt.format(date)
     }
 

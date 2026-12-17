@@ -16,14 +16,15 @@ internal fun widgetFit(preferred: String, rawWidth: Int, rawHeight: Int, fontSca
   val width = (rawWidth / factor).toInt()
   val height = (rawHeight / factor).toInt()
   val tiny = height < 75 || width < 180
-  if (width < 200 || height < 115 || preferred in setOf("slim", "compact", "next")) {
+  if (width < 155 || height < 115 || preferred in setOf("slim", "compact", "next")) {
     return WidgetFit("slim", width, height, false, false, tiny)
   }
-  if (height >= 190 && (preferred == "vertical" || height >= width * 1.35)) {
-    return WidgetFit("vertical", width, height, true, height >= 270, tiny)
+  if (height >= (if (width < 180) 245 else 215) && (preferred == "vertical" || height >= width * 1.35)) {
+    return WidgetFit("vertical", width, height, true, height >= 230, tiny)
   }
-  if (width >= 320 && height >= 190 && preferred != "square") {
-    return WidgetFit("full", width, height, true, true, tiny)
+  if (width >= 300 && height >= 165) {
+    return WidgetFit("full", width, height, true, height >= 180, tiny)
   }
-  return WidgetFit("square", width, height, width >= 230 && height >= 155, false, tiny)
+  if (width < 200) return WidgetFit("slim", width, height, false, false, tiny)
+  return WidgetFit("square", width, height, width >= 200 && height >= 155, false, tiny)
 }
