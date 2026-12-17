@@ -5,7 +5,7 @@ const listeners = new Set<(enabled: boolean) => void>();
 
 export async function loadShowNearestMosqueOnHome() {
   try {
-    return (await AsyncStorage.getItem(SHOW_NEAREST_MOSQUE_HOME_KEY)) === "1";
+    return (await AsyncStorage.getItem(SHOW_NEAREST_MOSQUE_HOME_KEY)) !== "0";
   } catch {
     return false;
   }

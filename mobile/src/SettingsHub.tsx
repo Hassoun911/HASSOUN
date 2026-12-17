@@ -197,7 +197,7 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
         <Row emoji="🖥️" title={t("Displays", "الشاشات")} text={t("Connect, control, or open tablet and TV wall displays", "ربط أو التحكم أو فتح شاشات الحائط على الأجهزة اللوحية والتلفاز")} onPress={() => setPage("displays")} />
         <Row emoji="🔔" title={t("Prayer & Adhan alerts", "تنبيهات الصلاة والأذان")} text={t("Notification, Adhan and email alert controls", "التحكم بالتنبيهات والأذان وتنبيهات البريد")} onPress={onOpenAlerts} />
         <Row emoji="🎙️" title={t("Voice Assistants", "المساعدات الصوتية")} text={t("Connect Hassoun to Alexa and Google Home", "اربط Hassoun مع Alexa وGoogle Home")} onPress={() => setPage("voiceAssistants")} />
-        <Row emoji="🧭" title={t("Prayer calculation", "حساب مواقيت الصلاة")} text={t("Smart source, official mosque schedule, calculated times, Asr school and tuning", "مصدر ذكي أو جدول مسجد رسمي أو مواقيت محسوبة ومذهب العصر والضبط")} onPress={() => setPage("calculation")} />
+        <Row emoji="🧭" title={t("Prayer Times & Nearby Mosques", "مواقيت الصلاة والمساجد القريبة")} text={t("Smart source, official mosque schedule, calculated times, Asr school and tuning", "مصدر ذكي أو جدول مسجد رسمي أو مواقيت محسوبة ومذهب العصر والضبط")} onPress={() => setPage("calculation")} />
         <Row emoji="🌐" title={t("Language", "اللغة")} text={t("Switch to Arabic", "التبديل إلى الإنجليزية")} onPress={onToggleLocale} />
       </Section>
 

@@ -29,6 +29,7 @@ import MasjidDisplayPage from "./src/MasjidDisplayPage";
 import { displayViewportMode } from "./src/TabletCountdownCard";
 import WallRemoteController from "./src/WallRemoteController";
 import MasjidTvDisplay from "./src/MasjidTvDisplay";
+import NearbyMosquesPage from "./src/NearbyMosquesPage";
 import QiblaDirectionScreen from "./src/QiblaDirectionScreen";
 import HassounWidget from "./modules/hassoun-widget";
 import QuranAudio, { type QuranAudioStatus } from "./modules/quran-audio";
@@ -52,7 +53,7 @@ import { addDateDays, formatPrayerTime, windsorDateKey, windsorLocalToDate } fro
 import { PRAYER_KEYS, type PrayerFile, type PrayerKey, type PrayerTimes } from "./src/types";
 import bundledSchedule from "./assets/windsor_islamic_association_2026_prayer_times.json";
 
-type AppTab = "home" | "quran" | "quiz" | "alerts" | "events" | "qibla" | "more";
+type AppTab = "home" | "quran" | "quiz" | "alerts" | "events" | "qibla" | "mosques" | "more";
 
 type AppProps = {
   onOpenEmailAlerts?: () => void;
@@ -170,7 +171,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     ]).then((rows) => {
       if (!alive) return;
       const saved = rows[0]?.[1] || rows[1]?.[1] || rows[2]?.[1];
-      const allowed: AppTab[] = ["home", "quran", "quiz", "alerts", "events", "qibla", "more"];
+      const allowed: AppTab[] = ["home", "quran", "quiz", "alerts", "events", "qibla", "mosques", "more"];
       if (saved && allowed.includes(saved as AppTab)) {
         activeTabRef.current = saved as AppTab;
         setActiveTab(saved as AppTab);
@@ -210,7 +211,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     void AsyncStorage.getItem("hassoun:last-active-tab:v2")
       .then((saved) => {
         if (!alive || !saved) return;
-        const allowed: AppTab[] = ["home", "quran", "quiz", "alerts", "events", "qibla", "more"];
+        const allowed: AppTab[] = ["home", "quran", "quiz", "alerts", "events", "qibla", "mosques", "more"];
         if (allowed.includes(saved as AppTab)) setActiveTab(saved as AppTab);
       })
       .finally(() => { if (alive) setRuntimeNavRestored(true); });
@@ -299,7 +300,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     let alive = true;
     void AsyncStorage.getItem("hassoun:last-active-tab:v1").then((saved) => {
       if (!alive) return;
-      const allowed: AppTab[] = ["home", "quran", "quiz", "alerts", "events", "qibla", "more"];
+      const allowed: AppTab[] = ["home", "quran", "quiz", "alerts", "events", "qibla", "mosques", "more"];
       if (saved && allowed.includes(saved as AppTab)) setActiveTab(saved as AppTab);
     }).finally(() => { if (alive) setNavStateRestored(true); });
     return () => { alive = false; };
@@ -589,6 +590,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
       onMenu={() => setActiveTab("more")}
       onToggleLocale={() => { void toggleLocale(); }}
       onOpenQibla={() => setActiveTab("qibla")}
+      onOpenNearbyMosques={() => setActiveTab("mosques")}
       onOpenEvents={() => setActiveTab("events")}
       nextIslamicEvent={upcomingIslamicEvent}
       nextIslamicDays={upcomingIslamicDays}
@@ -698,7 +700,9 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
           ? <IslamicEventsPage locale={locale} todayKey={todayKey} onBack={() => setActiveTab("home")} />
           : activeTab === "qibla"
             ? <QiblaDirectionScreen locale={locale} onBack={() => setActiveTab("home")} />
-            : activeTab === "more"
+            : activeTab === "mosques"
+              ? <NearbyMosquesPage locale={locale} onBack={() => setActiveTab("home")} />
+              : activeTab === "more"
               ? moreScreen
               : homeScreen);
 

@@ -432,7 +432,7 @@ export default function NearbyMosquesPage({ locale, onBack }: Props) {
       <View style={styles.header}>
         <Pressable onPress={onBack} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>{t("Mosques Near Me", "المساجد القريبة مني")}</Text>
+          <Text style={styles.title}>{t("Nearby Mosques", "المساجد القريبة")}</Text>
           <Text style={styles.subtitle}>{t("Find, save and navigate to nearby mosques. Prayer times always stay based on your phone GPS.", "المساجد حول موقع GPS الحالي مرتبة حسب المسافة. اختيار المسجد للموقع والمسافة والاتجاهات فقط ولا يغيّر مواقيت الصلاة.")}</Text>
         </View>
       </View>

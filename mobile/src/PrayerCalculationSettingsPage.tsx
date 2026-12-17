@@ -126,7 +126,7 @@ export default function PrayerCalculationSettingsPage({ locale, onBack }: Props)
       <View style={styles.header}>
         <Pressable onPress={onBack}><Text style={styles.back}>‹</Text></Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>{t("Prayer Calculation", "حساب مواقيت الصلاة")}</Text>
+          <Text style={styles.title}>{t("Prayer Times & Nearby Mosques", "مواقيت الصلاة والمساجد القريبة")}</Text>
           {!!savedLabel && <Text style={styles.location}>{savedLabel}</Text>}
         </View>
       </View>

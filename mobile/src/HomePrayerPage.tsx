@@ -6,7 +6,6 @@ import {
   Alert,
   Animated,
   Image,
-  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -16,16 +15,14 @@ import {
   View,
   useWindowDimensions
 } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import HomeCommunityCards from "./HomeCommunityCards";
 import type { PrayerAlertPreferences } from "./alertPreferences";
 import { islamicDateLabelForEvent, islamicEventCountdown, type IslamicEventOccurrence } from "./islamicEvents";
 import DailyIslamicCards from "./DailyIslamicCards";
 import type { LoadedPrayerTimes } from "./prayerData";
 import { addDateDays, dateKeyInZone, formatPrayerTime, localToDateInZone } from "./time";
 import { PRAYER_KEYS, type PrayerKey } from "./types";
-import { findNearbyMosques, type MosqueRow } from "./NearbyMosquesPage";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { loadShowNearestMosqueOnHome, subscribeShowNearestMosqueOnHome } from "./nearestMosquePreference";
 
 type Locale = "en" | "ar";
 
@@ -41,6 +38,7 @@ type Props = {
   onMenu: () => void;
   onToggleLocale: () => void;
   onOpenQibla: () => void;
+  onOpenNearbyMosques: () => void;
   onOpenEvents: () => void;
   nextIslamicEvent: IslamicEventOccurrence | null;
   nextIslamicDays: number | null;
@@ -147,15 +145,6 @@ function hijriLabel(date: Date, locale: Locale, timeZone: string) {
   } catch { return ""; }
 }
 
-function mosqueDistanceLabel(distanceKm: number, locale: Locale) {
-  if (distanceKm < 1) {
-    const metres = Math.max(50, Math.round(distanceKm * 1000 / 50) * 50);
-    return locale === "ar" ? `${metres} م` : `${metres} m away`;
-  }
-  const km = distanceKm < 10 ? distanceKm.toFixed(1) : Math.round(distanceKm).toString();
-  return locale === "ar" ? `${km} كم` : `${km} km away`;
-}
-
 export default function HomePrayerPage({
   locale,
   context,
@@ -165,6 +154,7 @@ export default function HomePrayerPage({
   onMenu,
   onToggleLocale,
   onOpenQibla,
+  onOpenNearbyMosques,
   onOpenEvents,
   nextIslamicEvent,
   nextIslamicDays,
@@ -242,94 +232,6 @@ export default function HomePrayerPage({
       return [day.getUTCFullYear(), String(day.getUTCMonth() + 1).padStart(2, "0"), String(day.getUTCDate()).padStart(2, "0")].join("-");
     });
   }, [scheduleMode, scheduleOffset, todayKey]);
-
-  const [nearestMosqueEnabled, setNearestMosqueEnabled] = useState(false);
-  const [nearestMosque, setNearestMosque] = useState<MosqueRow | null>(null);
-  const [nearestMosqueState, setNearestMosqueState] = useState<"idle" | "loading" | "empty" | "error">("idle");
-  const nearestMosqueCarX = useRef(new Animated.Value(0)).current;
-
-  // HASSOUN_NEAREST_MOSQUE_CAR_ANIMATION_V1
-  useEffect(() => {
-    if (!nearestMosqueEnabled) {
-      nearestMosqueCarX.setValue(0);
-      return;
-    }
-    const drive = Animated.loop(Animated.sequence([
-      Animated.timing(nearestMosqueCarX, { toValue: 9, duration: 850, useNativeDriver: true }),
-      Animated.timing(nearestMosqueCarX, { toValue: 0, duration: 850, useNativeDriver: true })
-    ]));
-    drive.start();
-    return () => drive.stop();
-  }, [nearestMosqueEnabled, nearestMosqueCarX]);
-
-  useEffect(() => {
-    let alive = true;
-    void loadShowNearestMosqueOnHome().then((enabled) => { if (alive) setNearestMosqueEnabled(enabled); });
-    const unsubscribe = subscribeShowNearestMosqueOnHome(setNearestMosqueEnabled);
-    return () => { alive = false; unsubscribe(); };
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    if (!nearestMosqueEnabled || !context) {
-      setNearestMosque(null);
-      setNearestMosqueState("idle");
-      return () => { alive = false; };
-    }
-    setNearestMosqueState("loading");
-    void AsyncStorage.getItem("hassoun:nearest-mosque:last-good").then(raw => {
-      if (!alive || !raw) return;
-      try {
-        const saved = JSON.parse(raw) as { latitude: number; longitude: number; mosque: MosqueRow };
-        const km = Math.hypot((saved.latitude - context.location.latitude) * 111, (saved.longitude - context.location.longitude) * 82);
-        if (km <= 2 && saved.mosque && saved.mosque.name && Number.isFinite(saved.mosque.distanceKm)) {
-          setNearestMosque(current => current || saved.mosque);
-        }
-      } catch {}
-    }).catch(() => {});
-    void Promise.race([
-      findNearbyMosques(context.location.latitude, context.location.longitude),
-      new Promise<MosqueRow[]>((_, reject) => setTimeout(() => reject(new Error("MOSQUE_SEARCH_TIMEOUT")), 12000))
-    ])
-      .then((rows) => {
-        if (!alive) return;
-        if (rows.length) {
-          const closest = rows[0];
-          setNearestMosque(closest);
-          setNearestMosqueState("idle");
-          void AsyncStorage.setItem("hassoun:nearest-mosque:last-good", JSON.stringify({
-            latitude: context.location.latitude, longitude: context.location.longitude,
-            mosque: closest
-          })).catch(() => {});
-        } else {
-          setNearestMosqueState("empty");
-        }
-      })
-      .catch(() => {
-        if (!alive) return;
-        // Retain last verified nearest mosque when provider is temporarily down.
-        setNearestMosqueState("error");
-      });
-    return () => { alive = false; };
-  }, [nearestMosqueEnabled, context?.location.latitude, context?.location.longitude, context?.calculatedAt]);
-
-  const openNearestMosqueActions = () => {
-    if (!nearestMosque) return;
-    const distance = mosqueDistanceLabel(nearestMosque.distanceKm, locale);
-    const copyValue = `${nearestMosque.name}
-${nearestMosque.displayName}
-${distance}`;
-    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${nearestMosque.latitude},${nearestMosque.longitude}`;
-    Alert.alert(
-      nearestMosque.name,
-      distance,
-      [
-        { text: locale === "ar" ? "فتح في الخرائط" : "Open with Maps", onPress: () => { void Linking.openURL(mapsUrl); } },
-        { text: locale === "ar" ? "نسخ" : "Copy", onPress: () => { void Clipboard.setStringAsync(copyValue); } },
-        { text: locale === "ar" ? "إلغاء" : "Cancel", style: "cancel" }
-      ]
-    );
-  };
 
   return (
     <ScrollView
@@ -544,58 +446,7 @@ ${distance}`;
         </Pressable>
       </View>
 
-      {onOpenEmailAlerts ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={locale === "ar" ? "تنبيهات الصلاة عبر البريد" : "Prayer email alerts"}
-          testID="home-prayer-email-alerts"
-          onPress={onOpenEmailAlerts}
-          style={styles.dawahCard}
-        >
-          <View style={styles.dawahTop}>
-            <View style={styles.dawahIcon}><Text style={styles.dawahIconText}>✉️</Text></View>
-            <View style={styles.dawahCopy}>
-              <Text style={styles.dawahEyebrow}>{locale === "ar" ? "دعوة • مواقيت الصلاة" : "DA’WAH • PRAYER EMAILS"}</Text>
-              <Text style={styles.dawahTitle}>{locale === "ar" ? "تنبيهات الصلاة عبر البريد" : "Prayer email alerts"}</Text>
-              <Text style={styles.dawahText}>{locale === "ar" ? "اختر الصلوات والأوقات التي تريد تلقي تنبيهات عنها." : "Choose which prayers to get emails for and when."}</Text>
-            </View>
-            <Text style={styles.chevron} accessible={false}>{locale === "ar" ? "‹" : "›"}</Text>
-          </View>
-        </Pressable>
-      ) : null}
-
-      {/* HASSOUN_BOTTOM_NEAREST_MOSQUE_CARD_V1 */}
-      {nearestMosqueEnabled ? (
-        <View style={styles.nearestMosqueCard}>
-          <Animated.View style={[styles.nearestMosqueIcon, { transform: [{ translateX: nearestMosqueCarX }] }]}>
-            <Text style={styles.nearestMosqueEmoji}>🚗</Text>
-          </Animated.View>
-          <View style={styles.nearestMosqueCopy}>
-            <Text style={styles.nearestMosqueEyebrow}>{locale === "ar" ? "أقرب مسجد" : "NEAREST MOSQUE"}</Text>
-            <Text numberOfLines={1} style={styles.nearestMosqueName}>
-              {nearestMosque
-                ? nearestMosque.name
-                : nearestMosqueState === "loading"
-                  ? (locale === "ar" ? "جارٍ البحث عن أقرب مسجد…" : "Finding the nearest mosque…")
-                  : nearestMosqueState === "error"
-                    ? (locale === "ar" ? "دليل المساجد غير متاح مؤقتاً" : "Mosque directory temporarily unavailable")
-                    : (locale === "ar" ? "لم يتم العثور على مسجد قريب" : "No nearby mosque found")}
-            </Text>
-            <Text style={styles.nearestMosqueDistance}>
-              {nearestMosque ? `🚗 ${mosqueDistanceLabel(nearestMosque.distanceKm, locale)}` : (locale === "ar" ? "يُحدّث من موقع GPS" : "Updates from your GPS location")}
-            </Text>
-          </View>
-          <Pressable
-            disabled={!nearestMosque}
-            onPress={openNearestMosqueActions}
-            style={[styles.mosqueActionButton, !nearestMosque && styles.mosqueActionButtonDisabled]}
-            accessibilityRole="button"
-            accessibilityLabel={locale === "ar" ? "خيارات المسجد" : "Mosque actions"}
-          >
-            <Text style={styles.mosqueActionText}>⧉</Text>
-          </Pressable>
-        </View>
-      ) : null}
+      <HomeCommunityCards locale={locale} onOpenNearbyMosques={onOpenNearbyMosques} onOpenEmailAlerts={onOpenEmailAlerts} />
 
       <Text style={styles.footer}>{context?.location.source === "windsor_islamic_association" ? "Official Windsor Islamic Association schedule" : context?.location.source === "aladhan" ? "AlAdhan calculation using device location" : "Saved prayer schedule"}</Text>
     </ScrollView>
@@ -607,18 +458,6 @@ const green = "#075f4a";
 const deepGreen = "#034b3d";
 
 const styles = StyleSheet.create({
-  nearestMosqueCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#ffffff", borderRadius: 18, borderWidth: 1, borderColor: "#d8e2dc", padding: 14 },
-  nearestMosqueIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: "#edf6f2", alignItems: "center", justifyContent: "center" },
-  nearestMosqueEmoji: { fontSize: 23 },
-  nearestMosqueCopy: { flex: 1, minWidth: 0 },
-  nearestMosqueEyebrow: { color: "#8d7631", fontSize: 10.5, fontWeight: "900", letterSpacing: 0.8 },
-  nearestMosqueName: { color: "#075f4a", fontSize: 16, fontWeight: "900", marginTop: 2 },
-  nearestMosqueDistance: { color: "#6c7772", fontSize: 11.5, marginTop: 2 },
-  nearestMosqueBadge: { backgroundColor: "#075f4a", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7 },
-  nearestMosqueBadgeText: { color: "#fff", fontSize: 10.5, fontWeight: "900" },
-  mosqueActionButton: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#d8e2dc", backgroundColor: "#f7faf8" },
-  mosqueActionButtonDisabled: { opacity: 0.35 },
-  mosqueActionText: { color: "#075f4a", fontSize: 23, fontWeight: "900" },
 
   flex: { flex: 1, backgroundColor: "#f7f7f2" },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120, flexGrow: 1 },
@@ -723,14 +562,6 @@ const styles = StyleSheet.create({
   qiblaNeedlePivot: { position: "absolute", width: 6, height: 6, borderRadius: 3, backgroundColor: "#f5faf2" },
   qiblaTitle: { color: "#163f35", fontSize: 15, fontWeight: "900", textAlign: "center" },
   chevron: { color: "#a88b48", fontSize: 28 },
-  dawahCard: { marginTop: 16, borderRadius: 21, backgroundColor: "#fff", borderWidth: 1, borderColor: "#dcded8", padding: 14 },
-  dawahTop: { flexDirection: "row", alignItems: "center", gap: 10 },
-  dawahIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: "#eef5f1", alignItems: "center", justifyContent: "center" },
-  dawahIconText: { fontSize: 19 },
-  dawahCopy: { flex: 1 },
-  dawahEyebrow: { color: "#9d8039", fontSize: 7.5, fontWeight: "900", letterSpacing: 1 },
-  dawahTitle: { color: "#163f35", fontSize: 14, fontWeight: "900", marginTop: 2 },
-  dawahText: { color: "#7b8782", fontSize: 9, lineHeight: 13, marginTop: 2 },
   footer: { textAlign: "center", color: "#919a96", fontSize: 8, marginTop: 18 }
 });
 // Full-height sheet keeps the v1.0.44 home layout unchanged when closed.
