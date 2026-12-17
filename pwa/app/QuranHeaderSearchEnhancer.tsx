@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import {searchWholeQuran,type Pickthall,type QuranCorpus} from "./quran/quranWebSearch";
 
 const API = "https://api.quran.com/api/v4";
 const LAST_READ_KEY = "wopt-quran-last-read";
@@ -100,6 +101,13 @@ export default function QuranHeaderSearchEnhancer() {
     const results = overlay.querySelector<HTMLElement>(".wopt-search-results")!;
     const historyBox = overlay.querySelector<HTMLElement>(".wopt-search-history")!;
     const chips = overlay.querySelector<HTMLElement>(".wopt-search-chips")!;
+    let corpusPromise: Promise<[QuranCorpus,Pickthall]> | null = null;
+    function loadCorpus() {
+      return corpusPromise ??= Promise.all([
+        fetch("/quran-assets/tanzil-uthmani.json").then(r=>{if(!r.ok)throw new Error("Arabic text");return r.json() as Promise<QuranCorpus>}),
+        fetch("/quran-assets/pickthall-en.json").then(r=>{if(!r.ok)throw new Error("English text");return r.json() as Promise<Pickthall>}),
+      ]).catch(error=>{corpusPromise=null;throw error});
+    }
     let searching = false;
     let activeQuery = "";
     let searchReturnScroll = 0;
@@ -145,10 +153,13 @@ export default function QuranHeaderSearchEnhancer() {
           const verse = data.verse || {};
           render([{ verse_key: verse.verse_key || key, text: verse.text_uthmani || "", translations: verse.translations || [] }]);
         } else {
-          const response = await fetch(`${API}/search?q=${encodeURIComponent(query)}&size=40&page=1&language=en`);
-          if (!response.ok) throw new Error("search");
-          const data = await response.json();
-          render(data.search?.results || data.results || []);
+          const [arabicText, english] = await loadCorpus();
+          const matched = searchWholeQuran(query, arabicText, english);
+          render(matched.verses.map(row=>({verse_key:row.key,text:row.verse.text,translations:row.meaning?[{text:row.meaning}]:[]})));
+          const source = matched.arabic ? '<a href="https://tanzil.net/" target="_blank" rel="noreferrer">Tanzil Uthmani Arabic text</a>' : '<a href="https://alquran.cloud/" target="_blank" rel="noreferrer">Pickthall English translation</a>';
+          const related = matched.related.length ? '<div>Related search terms: ' + matched.related.map(escapeHtml).join(" · ") + '</div>' : "";
+          const limited = matched.verses.length>40 ? '<div>Showing the first 40 verses.</div>' : "";
+          results.insertAdjacentHTML("afterbegin", '<div class="wopt-search-status" role="status"><strong>' + matched.occurrences + ' matches in ' + matched.verses.length + ' verses</strong><div>' + source + ' · exact words or phrases</div>' + related + limited + '</div>');
         }
       } catch {
         results.innerHTML = `<div class="wopt-search-status">Search could not load. Check your connection and try again.</div>`;

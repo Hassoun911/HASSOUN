@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import {sharedPageAyahs,type QuranCorpus,type QuranIndex,type SharedPage} from "./quran/quranWebSearch";
 
 const API = "https://api.quran.com/api/v4";
 const LAST_KEY = "wopt-quran-last-read";
@@ -52,6 +53,7 @@ export default function QuranIndexEnhancer() {
       .wopt-qindex-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#e9eeec;border-radius:15px;padding:5px;margin-bottom:13px}.wopt-qindex-tab{border:0;border-radius:11px;background:transparent;color:#687570;font-weight:800;padding:11px 5px}.wopt-qindex-tab.active{background:#fff;color:#0d6b57;box-shadow:0 2px 8px rgba(0,0,0,.05)}
       .wopt-qindex-panel{display:none}.wopt-qindex-panel.active{display:block}.wopt-qindex-filter{width:100%;height:44px;border:1px solid #dde4e2;border-radius:13px;background:#fff;padding:0 13px;margin-bottom:8px;font-size:14px;outline:none}
       .wopt-qindex-surahs{background:#fff;border:1px solid #e0e6e4;border-radius:19px;overflow:hidden}.wopt-qindex-surah{width:100%;border:0;border-bottom:1px solid #edf0ef;background:#fff;display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px;padding:13px 14px;text-align:left;color:#163f35}.wopt-qindex-surah:last-child{border-bottom:0}.wopt-qindex-num{color:#87928e;font-size:11px}.wopt-qindex-surah strong{display:block;font-size:15px}.wopt-qindex-meta{font-size:11px;color:#7b8783;margin-top:3px}.wopt-qindex-ar{font:500 22px/1.4 "Noto Naskh Arabic","Amiri",serif;direction:rtl;white-space:nowrap}
+      .wopt-qindex-row{display:flex;align-items:stretch;border-bottom:1px solid #edf0ef}.wopt-qindex-row .wopt-qindex-surah{flex:1;min-width:0;border:0}.wopt-qindex-shared{align-self:center;flex:none;margin-inline-end:8px;padding:7px;border:1px solid #87b8ab;border-radius:9px;background:#e5f5ee;color:#125845;font-weight:800;font-size:11px}.wopt-shared-dialog{max-height:85dvh;width:min(520px,calc(100vw - 28px));padding:20px;overflow:auto;border-radius:14px;border:1px solid #94b8ac;background:#fff;color:#163f35}.wopt-shared-dialog::backdrop{background:#102722aa}.wopt-shared-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px}.wopt-shared-dialog button{color:#163f35;background:#e6f3ee;border:1px solid #c4dcd3;border-radius:9px;min-height:38px;padding:6px 9px;margin:4px}.wopt-shared-dialog .wopt-shared-ayah{line-height:1.9;font-family:Amiri,"Noto Naskh Arabic",serif;font-size:23px}
       .wopt-qindex-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.wopt-qindex-grid button{border:1px solid #dce5e2;background:#fff;border-radius:15px;min-height:60px;color:#194c3f;font-weight:800}.wopt-qindex-grid button small{display:block;margin-top:4px;color:#87928e;font-weight:600;font-size:10px}
       .wopt-qindex-pages{grid-template-columns:repeat(6,1fr)}
       .wopt-qindex-saved{display:grid;gap:9px}.wopt-qindex-empty{padding:28px 16px;text-align:center;border:1px dashed #cad7d2;border-radius:17px;color:#72807b;background:#fff}.wopt-qindex-saved button{border:1px solid #dce5e2;background:#fff;border-radius:15px;padding:14px;text-align:left;color:#194c3f}.wopt-qindex-saved strong{display:block}.wopt-qindex-saved span{display:block;color:#7a8682;font-size:11px;margin-top:4px}
@@ -82,6 +84,35 @@ export default function QuranIndexEnhancer() {
     document.body.appendChild(overlay);
 
     let chapters: Chapter[] = [];
+    let sharedIndex: QuranIndex | null = null;
+    let corpusPromise: Promise<QuranCorpus> | null = null;
+    const dialog=document.createElement("dialog");
+    dialog.className="wopt-shared-dialog";
+    dialog.setAttribute("aria-labelledby","wopt-shared-title");
+    overlay.append(dialog);
+    function showShared(surah:number) {
+      const choices=sharedIndex?.shared[String(surah)] ?? [];
+      if(!choices.length)return;
+      const names=(p:SharedPage)=>p.segments.map(x=>escapeHtml(sharedIndex?.surahs.find(s=>s.number===x.surah)?.nameTransliterated||"")).join(" · ");
+      dialog.innerHTML='<header><h2 id="wopt-shared-title">Shared Mushaf pages</h2><form method="dialog"><button aria-label="Close shared pages">×</button></form></header>'+
+        choices.map(p=>'<section><h3>Page '+p.page+'</h3><p>'+names(p)+'</p><button type="button" data-shared-full="'+p.page+'">Read original page</button><button type="button" data-shared-single="'+p.page+'">This Surah only</button></section>').join("")+
+        '<section class="wopt-shared-preview" aria-live="polite"></section>';
+      if(!dialog.open)dialog.showModal();
+      dialog.onclick=async event=>{
+        const trigger=(event.target as HTMLElement).closest<HTMLButtonElement>("button[data-shared-full],button[data-shared-single]");
+        if(!trigger)return;
+        const page=choices.find(p=>p.page===Number(trigger.dataset.sharedFull??trigger.dataset.sharedSingle));
+        if(!page)return;
+        if(trigger.dataset.sharedFull){dialog.close();setBookPage(page.page);return}
+        const preview=dialog.querySelector<HTMLElement>(".wopt-shared-preview")!;
+        preview.textContent="Loading the selected Surah…";
+        try {
+          corpusPromise ??= fetch("/quran-assets/tanzil-uthmani.json").then(r=>{if(!r.ok)throw new Error("Arabic text");return r.json() as Promise<QuranCorpus>}).catch(error=>{corpusPromise=null;throw error});
+          const segment=sharedPageAyahs(await corpusPromise,page).find(x=>x.surah===surah);
+          preview.innerHTML=(segment?.ayahs.map(ayah=>'<p class="wopt-shared-ayah" lang="ar" dir="rtl">'+escapeHtml(ayah.text)+' <small>'+ayah.ayah+'</small></p>').join("")||"")+'<a href="https://tanzil.net/" target="_blank" rel="noreferrer">Tanzil Uthmani Arabic text</a>';
+        }catch{preview.textContent="Could not load this Surah. Try again."}
+      };
+    }
     const historyState = () => (window.history.state || {}) as Record<string, unknown>;
     const ensureIndexHistory = () => {
       const current = historyState();
@@ -116,11 +147,12 @@ export default function QuranIndexEnhancer() {
       const box = overlay.querySelector<HTMLElement>(".wopt-qindex-surahs")!;
       const q = filter.trim().toLowerCase();
       const list = chapters.filter((chapter) => !q || chapter.name_simple.toLowerCase().includes(q) || chapter.name_arabic.includes(filter) || (chapter.translated_name?.name || "").toLowerCase().includes(q));
-      box.innerHTML = list.map((chapter) => `<button class="wopt-qindex-surah" type="button" data-surah="${chapter.id}" data-page="${chapter.pages?.[0] || 1}"><span class="wopt-qindex-num">${chapter.id}</span><span><strong>${escapeHtml(chapter.name_simple)}</strong><span class="wopt-qindex-meta">${escapeHtml(chapter.translated_name?.name || "")} · ${chapter.verses_count} ayat${chapter.revelation_place ? ` · ${escapeHtml(chapter.revelation_place)}` : ""}</span></span><span class="wopt-qindex-ar">${escapeHtml(chapter.name_arabic)}</span></button>`).join("") || `<div class="wopt-qindex-empty">No Surah matches that search.</div>`;
+      box.innerHTML = list.map((chapter) => `<div class="wopt-qindex-row"><button class="wopt-qindex-surah" type="button" data-surah="${chapter.id}" data-page="${chapter.pages?.[0] || 1}"><span class="wopt-qindex-num">${chapter.id}</span><span><strong>${escapeHtml(chapter.name_simple)}</strong><span class="wopt-qindex-meta">${escapeHtml(chapter.translated_name?.name || "")} · ${chapter.verses_count} ayat${chapter.revelation_place ? ` · ${escapeHtml(chapter.revelation_place)}` : ""}</span></span><span class="wopt-qindex-ar">${escapeHtml(chapter.name_arabic)}</span></button>${sharedIndex?.shared[String(chapter.id)]?.length ? `<button type="button" class="wopt-qindex-shared" data-shared-surah="${chapter.id}" aria-label="Shared pages for ${escapeHtml(chapter.name_simple)}">▤ Shared</button>` : ""}</div>`).join("") || `<div class="wopt-qindex-empty">No Surah matches that search.</div>`;
     };
 
     const loadChapters = async () => {
       if (chapters.length) return;
+      void fetch("/quran-assets/shared-index.json").then(r=>{if(!r.ok)throw new Error("Shared page index");return r.json() as Promise<QuranIndex>}).then(data=>{sharedIndex=data;renderChapters(overlay.querySelector<HTMLInputElement>(".wopt-qindex-filter")?.value)}).catch(()=>{});
       try {
         const response = await fetch(`${API}/chapters?language=en`);
         if (!response.ok) throw new Error("chapters");
@@ -180,6 +212,8 @@ export default function QuranIndexEnhancer() {
       const recent = target.closest<HTMLButtonElement>("[data-recent]");
       if (recent) { doSearch(decodeURIComponent(recent.dataset.recent || "")); return; }
       if (target.closest(".wopt-qindex-recent-head button")) { window.localStorage.removeItem(SEARCH_HISTORY_KEY); renderLocal(); return; }
+      const shared = target.closest<HTMLButtonElement>("[data-shared-surah]");
+      if(shared){showShared(Number(shared.dataset.sharedSurah));return;}
       const surah = target.closest<HTMLButtonElement>("[data-surah]");
       if (surah) { setBookPage(Number(surah.dataset.page || 1)); return; }
       const page = target.closest<HTMLButtonElement>("[data-page]");
