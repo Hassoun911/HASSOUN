@@ -23,9 +23,8 @@ type Props = { preferences: HassounWidgetPreferences; theme: Theme; logo: ImageS
 
 export function widgetPreviewShape(requested: HassounWidgetPreferences["layout"], width: number, height: number): Shape {
   if (requested === "slim" || requested === "compact" || requested === "next" || width < 200 || height < 115) return "slim";
-  if (requested === "square") return "square";
   if (height >= 190 && (requested === "vertical" || height >= width * 1.35)) return "vertical";
-  if (width >= 320 && height >= 190) return "full";
+  if (width >= 320 && height >= 190 && requested !== "square") return "full";
   return "square";
 }
 
@@ -65,27 +64,30 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
   const [exampleWidth, exampleHeight] = SIZES[selected];
   const width = Math.min(exampleWidth, Math.max(1, screenWidth - 42));
   const height = exampleHeight;
-  const shape = widgetPreviewShape(selected, width, height);
+  const effectiveWidth = Math.floor(width / Math.max(1, fontScale));
+  const effectiveHeight = Math.floor(height / Math.max(1, fontScale));
+  const shape = widgetPreviewShape(selected, effectiveWidth, effectiveHeight);
   const compact = shape === "slim" || lockScreen;
   const stacked = shape === "vertical" || fontScale > 1.2;
-  const canList = lockScreen || shape === "full" || (shape === "vertical" && height >= 270);
+  const canList = lockScreen || shape === "full" || (shape === "vertical" && effectiveHeight >= 270);
   const next = schedule?.next;
   const nextTime = next && widgetPreviewClock(next.time, p.locale);
   const meaningful = next && nextTime !== "–";
   const nextName = meaningful ? names[next.prayer][p.locale] : t("Open Hassoun to sync prayer times", "افتح Hassoun لمزامنة مواقيت الصلاة");
   const alternateName = meaningful ? names[next.prayer][ar ? "en" : "ar"] : "";
   const showCount = Boolean(meaningful && next && p.showCountdown);
-  const countStyle = p.countdownStyle === "circle" && (compact || shape === "square") ? "pill" : p.countdownStyle;
+  const countStyle = p.countdownStyle === "circle" && !lockScreen && (compact || shape === "square") ? "pill" : p.countdownStyle;
   const high = meaningful && p.highlightNext;
   const focus = p.focus === "next" ? 2 : p.focus === "balanced" ? 0 : -2;
   const scale = { small: 0, medium: 2, large: 4, xlarge: 6 }[p.timeSize];
   const timeSize = (compact ? 13 : shape === "full" ? 21 : 18) + scale + focus;
   const nameSize = (compact ? 13 : shape === "full" ? 22 : 19) + scale + focus;
-  const canShowDates = lockScreen || (!compact && (shape !== "square" || (width >= 230 && height >= 155)));
+  const canShowDates = lockScreen || (!compact && (shape !== "square" || (effectiveWidth >= 230 && effectiveHeight >= 155)));
   const g = canShowDates && p.showGregorian ? dateLabel(schedule?.now, ar, false) : "";
   const h = canShowDates && p.showHijri ? dateLabel(schedule?.now, ar, true) : "";
   const location = canShowDates && p.showLocation ? t("Windsor, Canada", "وندسور، كندا") : "";
   const dates = [g, h, location].filter(Boolean);
+  const showBrand = lockScreen || (!compact && effectiveWidth >= 200 && effectiveHeight >= 145);
   const direction = ar ? styles.rtl : undefined;
   return (
     <View style={styles.stage}>
@@ -94,16 +96,16 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
         { width: lockScreen ? "100%" : width, minHeight: lockScreen ? 0 : height, backgroundColor: lockScreen ? "#526372" : theme.bg, borderColor: theme.border },
         compact && styles.compact, high && { borderColor: theme.accent }
       ]}>
-        <View style={[styles.header, direction]}>
-          {p.showLogo ? <Image accessibilityIgnoresInvertColors source={logo} style={compact ? styles.smallLogo : styles.logo} resizeMode="contain" /> : null}
-          <Text style={[styles.brand, { color: lockScreen ? "white" : theme.fg }]}>HASSOUN</Text>
+        {showBrand || dates.length ? <View style={[styles.header, direction]}>
+          {showBrand && p.showLogo ? <Image accessibilityIgnoresInvertColors source={logo} style={compact ? styles.smallLogo : styles.logo} resizeMode="contain" /> : null}
+          {showBrand ? <Text style={[styles.brand, { color: lockScreen ? "white" : theme.fg }]}>HASSOUN</Text> : null}
           {dates.length ? <Text style={[styles.dates, { color: lockScreen ? "white" : theme.muted }]}>{dates.join(" · ")}</Text> : null}
-        </View>
+        </View> : null}
         <View style={[styles.hero, stacked ? styles.stacked : direction]}>
           <View style={styles.prayerName}>
             <Text style={[styles.eyebrow, { color: lockScreen ? "#f4df9f" : theme.accent }]}>{meaningful ? t("NEXT PRAYER", "الصلاة القادمة") : t("PRAYER TIMES", "مواقيت الصلاة")}</Text>
             <Text style={[styles.name, { color: lockScreen ? "white" : theme.fg, fontSize: meaningful ? nameSize : 13 }]}>{nextName}</Text>
-            {meaningful && p.showArabicNames && (lockScreen || (!compact && height >= 145)) ? <Text style={[styles.secondary, { color: lockScreen ? "white" : theme.muted }]}>{alternateName}</Text> : null}
+            {meaningful && p.showArabicNames && (lockScreen || (!compact && effectiveHeight >= 145)) ? <Text style={[styles.secondary, { color: lockScreen ? "white" : theme.muted }]}>{alternateName}</Text> : null}
           </View>
           {meaningful ? <View style={styles.adhan}>
             {next.isTomorrow ? <Text style={[styles.eyebrow, { color: lockScreen ? "#e7ecf0" : theme.muted }]}>{t("TOMORROW", "غداً")}</Text> : null}
