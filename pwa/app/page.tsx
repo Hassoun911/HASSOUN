@@ -452,7 +452,7 @@ export default function Home() {
         for (const rule of rules) {
           const reminderKey = `wpt-alert:${dateKey}:${key}:${rule.kind}`;
           if (!rule.due || window.localStorage.getItem(reminderKey)) continue;
-          const options = { body: `${formatPrayerTime(times[key], locale)} • Windsor, Ontario`, icon: "/icon-192.png", badge: "/icon-192.png", tag: reminderKey };
+          const options = { body: `${formatPrayerTime(times[key], locale)} • Windsor, Ontario`, icon: "/assets/icon-192.png?v=20261217-gold", badge: "/assets/icon-192.png?v=20261217-gold", tag: reminderKey };
           if ("serviceWorker" in navigator) {
             void navigator.serviceWorker.ready.then((registration) => registration.showNotification(rule.title, options));
           } else {
@@ -669,7 +669,7 @@ export default function Home() {
 
       <header className="topbar">
         <a className="brand" href="#today" aria-label={t.title}>
-          <span className="brand-mark" aria-hidden="true">و</span>
+          <span className="brand-mark" aria-hidden="true"><img src={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/assets/hassoun-logo.png?v=20261217-gold`} alt="" data-hassoun-brand="official" width={48} height={48} style={{width:"100%",height:"100%",objectFit:"contain"}} /></span>
           <span className="hassoun-brand-slider" style={{display:"grid",width:"clamp(150px, 24vw, 320px)",minWidth:0,overflow:"hidden",alignItems:"center"}}>
             <span className="hassoun-brand-slide hassoun-brand-name"><strong>{t.title}</strong><small>{t.subtitle}</small></span>
             <span className="hassoun-brand-slide hassoun-brand-ayah" dir="rtl"><strong lang="ar">إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا</strong><small>سورة النساء · ١٠٣</small></span>
@@ -844,14 +844,14 @@ export default function Home() {
                   </div>
                 </div>
                 <div className="setting-card smart-setting"><div><strong>{t.scheduleData}</strong><p>{isLive ? t.dataLive : t.dataFallback}{lastSync ? ` • ${new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { hour: "numeric", minute: "2-digit" }).format(new Date(lastSync))}` : ""}</p></div><button className="setting-action" type="button" onClick={refreshSchedule} disabled={refreshing}>{refreshing ? t.refreshing : t.refresh}</button></div>
-                <div className="install-card"><img src="/icon-192.png" alt="" /><div><strong>{isInstalled ? t.installed : t.install}</strong><p>{t.offline}</p></div><button type="button" onClick={installApp} aria-label={t.install}>→</button></div>
+                <div className="install-card"><img src="/assets/icon-192.png?v=20261217-gold" alt="" /><div><strong>{isInstalled ? t.installed : t.install}</strong><p>{t.offline}</p></div><button type="button" onClick={installApp} aria-label={t.install}>→</button></div>
               </div>
             )}
 
             {sheet === "install" && (
               <div className="install-guide">
                 <div className="install-app-summary">
-                  <img src="/icon-192.png" alt="" />
+                  <img src="/assets/icon-192.png?v=20261217-gold" alt="" />
                   <div><strong>{isInstalled ? t.installed : t.title}</strong><p>{t.installIntro}</p></div>
                 </div>
 

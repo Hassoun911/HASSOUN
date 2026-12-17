@@ -81,7 +81,7 @@ async function showLocalNotification(prayer: PrayerKey, kind: AlertKind, time: s
       : `${kind === "twenty" ? "20" : "10"} minutes until ${name} (${time}).`;
     await registration.showNotification(title, {
       body,
-      icon: `${scopedBase}/icon-192.png` || "/icon-192.png",
+      icon: `${scopedBase}/assets/icon-192.png?v=20261217-gold` || "/assets/icon-192.png?v=20261217-gold",
       badge: `${scopedBase}/notification-badge.png` || "/notification-badge.png",
       tag: `wopt-local-${prayer}-${kind}`,
       renotify: true,

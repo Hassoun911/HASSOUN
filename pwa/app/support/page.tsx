@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 
 const API_BASE=(process.env.NEXT_PUBLIC_PUSH_API_URL||"https://wopt-prayer-push.wopt-windsor.workers.dev").replace(/\/$/,"");
-const LOGO="/hassoun-official-logo.jpg?v=20260825-official-2";
+const LOGO="/assets/hassoun-logo.png?v=20261217-gold";
 
 export default function SupportPage() {
   const [name,setName]=useState("");

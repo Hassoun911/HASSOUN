@@ -36,7 +36,7 @@ function syncPreviewTicker(value:string,speed:number,color:string,effect:Effect)
   ensureTickerStyle();
   const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>("button"));
   const footer=buttons.find(b=>{
-    const img=b.querySelector<HTMLImageElement>('img[src*="hassoun-brand"]');
+    const img=b.querySelector<HTMLImageElement>('img[src*="hassoun-brand"], img[src*="hassoun-logo"]');
     return !!img && (b.textContent||"").includes("Powered by");
   });
   if(!footer)return;

@@ -1,4 +1,4 @@
-const CACHE_NAME = "hassoun-v4-20261209-brand";
+const CACHE_NAME = "hassoun-v4-20261217-gold";
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const scoped = (path) => `${SCOPE_PATH}${path}` || "/";
 const APP_SHELL = [
@@ -10,8 +10,9 @@ const APP_SHELL = [
   scoped("/qibla/"),
   scoped("/more/"),
   scoped("/contact/"),
-  scoped("/manifest.webmanifest?v=20260825-exact-2"),
-  scoped("/assets/icon-192.png?v=20261209-brand"),
+  scoped("/manifest.webmanifest?v=20261217-gold"),
+  scoped("/assets/icon-192.png?v=20261217-gold"),
+  scoped("/assets/hassoun-logo.png?v=20261217-gold"),
   scoped("/notification-badge.png"),
 ];
 
@@ -92,7 +93,7 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Hassoun";
   const options = {
     body: data.body || "Prayer time notification",
-    icon: scoped("/hassoun-brand.svg?v=20260825-exact-2"),
+    icon: scoped("/assets/icon-192.png?v=20261217-gold"),
     badge: scoped("/notification-badge.png"),
     tag: data.eventId || `wopt-${data.prayer || "prayer"}-${data.kind || "alert"}`,
     renotify: true,

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
 const appPath = (path:string)=>`${BASE_PATH}${path}`;
-const LOGO = "/hassoun-brand.svg?v=20260825-exact-5";
+const LOGO = "/assets/hassoun-logo.png?v=20261217-gold";
 
 const items = [
   { icon:"✉️", title:"Contact Us", text:"Send a support request, report an issue or share feedback with Hassoun.", href:"/support/" },

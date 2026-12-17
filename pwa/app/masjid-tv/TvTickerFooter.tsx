@@ -62,7 +62,7 @@ export default function TvTickerFooter() {
     `}</style>
     <div className="hassoun-tv-ticker-footer" aria-label="Masjid announcement ticker">
       <div className="hassoun-tv-ticker-track">{ticker.text ? <span className={`hassoun-tv-ticker-text${effectClass}`} style={{color:ticker.color,animation:`hassounMasjidTickerMove ${ticker.speed}s linear infinite`,["--ticker-speed" as string]:`${ticker.speed}s`}}>{ticker.text}</span> : null}</div>
-      <div className="hassoun-tv-powered"><span>Powered by</span><img src="/assets/hassoun-logo.png?v=20261209-brand" alt="Hassoun" /><button type="button" className="hassoun-tv-setup" aria-label="Open TV display settings" title="TV display settings" onClick={()=>window.dispatchEvent(new Event("hassoun:tv-open-settings"))}>⚙</button></div>
+      <div className="hassoun-tv-powered"><span>Powered by</span><img src="/assets/hassoun-logo.png?v=20261217-gold" alt="Hassoun" /><button type="button" className="hassoun-tv-setup" aria-label="Open TV display settings" title="TV display settings" onClick={()=>window.dispatchEvent(new Event("hassoun:tv-open-settings"))}>⚙</button></div>
     </div>
   </>;
 }

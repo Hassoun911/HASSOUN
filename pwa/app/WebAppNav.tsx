@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
 const appPath = (path: string) => `${BASE_PATH}${path}`;
-const OFFICIAL_LOGO = "/hassoun-brand.svg?v=20260825-exact-5";
+const OFFICIAL_LOGO = "/assets/hassoun-logo.png?v=20261217-gold";
 const items = [
   ["/", "🏠", "Today", "Prayer times and daily dashboard"],
   ["/?open=month", "📅", "Monthly Prayer Times", "View the full monthly prayer schedule"],

@@ -201,7 +201,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
       <aside className="admin-sidebar" aria-label="Hassoun admin navigation">
         <div className="admin-side-head">
-          <img className="admin-side-logo" src="/assets/hassoun-logo.png?v=20261209-brand" alt="Hassoun" />
+          <img className="admin-side-logo" src="/assets/hassoun-logo.png?v=20261217-gold" alt="Hassoun" />
           <div className="admin-side-brand">
             <strong>HASSOUN ADMIN</strong>
             <small>Owner Control Center</small>
