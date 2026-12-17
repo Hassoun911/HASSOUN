@@ -14,6 +14,8 @@ echo "== Hassoun canonical Android universal build v${VERSION} (${VERSION_CODE})
 # Reconstruct from the protected last-good source inputs. This deliberately does not
 # replace .github/scripts or .github/tablet, which are the current patch/build logic.
 git checkout "$GOOD" -- mobile scripts .github/logo-official
+git show HEAD:mobile/src/TabletCountdownCard.tsx > mobile/src/TabletCountdownCard.tsx
+git show HEAD:mobile/src/TabletQuickControls.tsx > mobile/src/TabletQuickControls.tsx
 
 cd mobile
 npm ci --ignore-scripts --no-audit --no-fund

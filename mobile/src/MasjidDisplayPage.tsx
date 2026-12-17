@@ -1,4 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import TabletQuickControls, { TabletSettingsGear, useTabletQuickControls } from "./TabletQuickControls";
+import TabletCountdownCard, { nextTabletCountdown } from "./TabletCountdownCard";
 import { LinearGradient } from "expo-linear-gradient";
 import { useKeepAwake } from "expo-keep-awake";
 import * as NavigationBar from "expo-navigation-bar";
@@ -152,7 +154,10 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
   const [tabletPrayerPrefs, setTabletPrayerPrefs] = useState<PrayerAlertPreferences | null>(null);
   const exactAlarmTabletPromptRef = useRef(false);
   const beatAnim = useRef(new Animated.Value(1)).current;
-  const [remoteTheme, setRemoteTheme] = useState<Record<string, any>>({ fitFullScreen: true, mainCardScale: 1, lowerCardScale: 1 });
+  const [pairedTheme, setRemoteTheme] = useState<Record<string, any>>({ fitFullScreen: true, mainCardScale: 1, lowerCardScale: 1 });
+  // HASSOUN_TABLET_QUICK_CONTROLS: persisted local choices override only settings changed on this screen.
+  const quickControls = useTabletQuickControls();
+  const remoteTheme = useMemo<Record<string, any>>(() => ({ ...pairedTheme, ...quickControls.local }), [pairedTheme, quickControls.local]);
   const tabletLayoutBackupReadyRef = useRef(false);
 
   // HASSOUN_TABLET_LAYOUT_RESTORE_EFFECT_V3
@@ -189,8 +194,8 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
 
   useEffect(() => {
     if (!tabletLayoutBackupReadyRef.current) return;
-    void AsyncStorage.setItem(LAYOUT_BACKUP_KEY, JSON.stringify(remoteTheme));
-  }, [remoteTheme]);
+    void AsyncStorage.setItem(LAYOUT_BACKUP_KEY, JSON.stringify(pairedTheme));
+  }, [pairedTheme]);
 
   const refresh = useCallback(async () => {
     try {
@@ -368,16 +373,21 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
   const isImminent = imminentPrayer === current.key;
   const isNext = !isPrayerNow && current.key === next;
 
+  // HASSOUN_TABLET_FINAL_COUNTDOWN_CARD
+  const finalCountdown = !prayerNow && remoteTheme.showCountdown !== false ? nextTabletCountdown(times, key, now, location.timezone) : null;
+  const finalPrayer = finalCountdown ? PRAYERS.find(prayer => prayer.key === finalCountdown.prayer) : undefined;
+  const finalCountdownActive = Boolean(finalPrayer);
+
   // HASSOUN_TABLET_5MIN_BEAT_V1
   useEffect(() => {
-    if (!isImminent || !beatEnabled) { beatAnim.stopAnimation(); beatAnim.setValue(1); return; }
+    if (finalCountdownActive || !isImminent || !beatEnabled) { beatAnim.stopAnimation(); beatAnim.setValue(1); return; }
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(beatAnim,{toValue:1.025,duration:420,useNativeDriver:true}),
       Animated.timing(beatAnim,{toValue:1,duration:420,useNativeDriver:true}),
     ]));
     loop.start();
     return () => { loop.stop(); beatAnim.setValue(1); };
-  }, [isImminent, beatEnabled, beatAnim]);
+  }, [finalCountdownActive, isImminent, beatEnabled, beatAnim]);
   const nextSeconds = secondsUntilPrayer(now, location.timezone, day?.[next]);
   const date = new Intl.DateTimeFormat(ar ? "ar" : "en-CA", { timeZone: location.timezone, weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(now);
   const clockParts = zonedParts(now, location.timezone);
@@ -443,6 +453,10 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
   const backgroundVideoUrl = typeof remoteTheme.backgroundVideoUrl === "string" ? remoteTheme.backgroundVideoUrl.trim() : "";
   const backgroundYouTubeId = youtubeVideoId(backgroundVideoUrl);
   const backgroundYouTubeUrl = backgroundYouTubeId ? `https://www.youtube.com/embed/${backgroundYouTubeId}?autoplay=1&mute=1&controls=0&loop=1&playlist=${backgroundYouTubeId}&playsinline=1&rel=0&modestbranding=1` : "";
+  const configuredAngle = Number(remoteTheme.pageGradientAngle);
+  const angleRadians = configuredAngle * Math.PI / 180;
+  const pageGradientStart = Number.isFinite(configuredAngle) ? { x: .5 - Math.sin(angleRadians) / 2, y: .5 + Math.cos(angleRadians) / 2 } : undefined;
+  const pageGradientEnd = Number.isFinite(configuredAngle) ? { x: .5 + Math.sin(angleRadians) / 2, y: .5 - Math.cos(angleRadians) / 2 } : undefined;
   const pageA = themeHex(remoteTheme.pageGradientA, CLASSIC.pageA);
   const pageB = themeHex(remoteTheme.pageGradientB, CLASSIC.pageB);
   const mainCardWidthScale = Number(remoteTheme.mainCardWidthScale) > 0 ? Number(remoteTheme.mainCardWidthScale) : 1;
@@ -493,11 +507,12 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
 
   return (
     <Modal visible animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onBack}>
-      <LinearGradient colors={[pageA, pageB]} style={styles.root}>
+      <LinearGradient colors={[pageA, pageB]} start={pageGradientStart} end={pageGradientEnd} style={styles.root}>
         <StatusBar hidden translucent backgroundColor="transparent" />
         {backgroundMode === "video" && backgroundYouTubeUrl ? <WebView source={{ uri: backgroundYouTubeUrl }} style={StyleSheet.absoluteFill} javaScriptEnabled allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} scrollEnabled={false} bounces={false} pointerEvents="none" /> : null}
         {backgroundMode === "video" && backgroundVideoUrl && !backgroundYouTubeId ? <VideoView player={backgroundPlayer} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} /> : null}
-        <View style={styles.meta}>
+        <TabletSettingsGear locale={locale} color={cardBorder} onPress={() => setSetup(true)}/>
+        <View style={[styles.meta, { paddingHorizontal: 47 }]}>
           <Text style={[styles.metaText, { fontSize: 16 * metaScale, color: metaColor }]}>✦ {location.label}</Text>
           <View style={styles.metaDivider} />
           <Text style={[styles.metaText, { fontSize: 16 * metaScale, color: metaColor }]}>▣ {date}</Text>
@@ -508,7 +523,11 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
         </Pressable>
 
         <Animated.View style={{width:"100%",height:heroAvailableHeight,alignItems:"center",justifyContent:"center",transform:[{scale:beatAnim}]}}><LinearGradient colors={[cardA, cardB]} style={[styles.hero, { borderColor: cardBorder, width: `${Math.min(100,Math.max(1,Math.round(mainCardWidthScale*100)))}%`, alignSelf:"center", flexShrink:1, minHeight:100 }, { flex:0, height:heroAvailableHeight }]}>
-          <View style={styles.ornamentRow}><View style={styles.ornamentLine} /><Text style={styles.diamond}>◆</Text><View style={styles.ornamentLine} /></View>
+          {finalCountdown && finalPrayer ? (
+            <TabletCountdownCard locale={locale} seconds={finalCountdown.seconds} arabic={finalPrayer.ar} english={finalPrayer.en}
+              gold={countdownColor} ink={prayerTimeColor} font={countdownFont || prayerTimeFont}
+              size={Math.min(Math.max(58, width * 0.24 * countdownScale), Math.max(58, heroAvailableHeight * 0.37))}/>
+          ) : <><View style={styles.ornamentRow}><View style={styles.ornamentLine} /><Text style={styles.diamond}>◆</Text><View style={styles.ornamentLine} /></View>
           {showPrayerLabel ? <View style={styles.prayerPill}><Text style={styles.pillText}>{prayerLabelEmoji ? `${prayerLabelEmoji} ` : ""}{prayerLabelText}</Text></View> : null}
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.arabic,{width:"96%",alignSelf:"center",textAlign:"center",paddingVertical:8,includeFontPadding:true,fontSize:(landscape?58:78)*arabicScale,lineHeight:(landscape?68:92)*arabicScale,color:arabicColor,fontFamily:arabicFont,flexShrink:1}]}>{current.ar}</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.english,{width:"96%",alignSelf:"center",textAlign:"center",paddingVertical:5,includeFontPadding:true,fontSize:(landscape?42:54)*englishScale,lineHeight:(landscape?50:64)*englishScale,color:englishColor,fontFamily:englishFont,flexShrink:1}]}>{current.en}</Text>
@@ -516,6 +535,7 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
           <View style={[styles.timeRow,{width:"96%",maxHeight:"24%",alignSelf:"center",flexShrink:1}]}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.prayerTime,{flexShrink:1,fontSize:(landscape?62:82)*prayerTimeScale,color:prayerTimeColor,fontFamily:prayerTimeFont}]}>{currentTime.main}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.prayerPeriod,{flexShrink:1,fontSize:26*prayerTimeScale,color:prayerTimeColor,fontFamily:prayerTimeFont}]}>{currentTime.period}</Text></View>
           {showCountdown && (isNext || isImminent) && !isPrayerNow ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} style={[styles.countdown,{color:countdownColor,fontSize:22*countdownScale,fontFamily:countdownFont}]}>◉ {humanLeft(isImminent ? imminentSeconds : nextSeconds)}</Text> : null}
           {customLogoUrl ? <Image source={{uri:customLogoUrl}} style={{width:72,height:72,resizeMode:"contain",alignSelf:"center",marginVertical:4}} /> : null}{showCustomMessage && customMessage ? <Text numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={{width:"92%",maxHeight:"24%",alignSelf:"center",textAlign:"center",color:customMessageColor,fontFamily:customMessageFont,fontSize:24*customMessageScale,flexShrink:1,paddingHorizontal:8}}>{customMessage}</Text> : null}{showAdhan ? <View style={styles.adhan}><Text style={styles.adhanText}>{adhanEmoji} {adhanText}</Text></View> : null}
+          </>}
         </LinearGradient></Animated.View>
 
         <View style={[styles.miniRow,{height:miniBandHeight,flexShrink:0,alignItems:"stretch"}]}>
@@ -553,7 +573,7 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
             <View style={styles.sheet}>
               <ScrollView contentContainerStyle={styles.sheetBody}>
                 <View style={styles.sheetHead}>
-                  <View style={{ flex: 1 }}><Text style={styles.sheetTitle}>{t("Native Tablet Display", "شاشة الجهاز اللوحي")}</Text><Text style={styles.sheetSub}>{t("Always-on native mode. Hassoun notifications and Adhan alarms continue running in the app.", "وضع أصلي دائم التشغيل مع استمرار التنبيهات والأذان داخل التطبيق.")}</Text></View>
+                  <View style={{ flex: 1 }}><Text style={styles.sheetTitle}>{t("Tablet Wall Display", "شاشة الجهاز اللوحي")}</Text><Text style={styles.sheetSub}>{t("Pair this screen, or use the quick controls below.", "اربط هذه الشاشة أو استخدم الإعدادات السريعة أدناه.")}</Text></View>
                   <Pressable onPress={() => setSetup(false)} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable>
                 </View>
                 <View style={styles.health}><Text style={styles.healthTitle}>✓ Native display active</Text><Text style={styles.healthText}>Screen stays awake • Android navigation hidden • prayer notifications/Adhan remain managed by Hassoun</Text></View>
@@ -562,6 +582,7 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
                   {qr ? <Image source={{ uri: qr }} style={styles.qr} /> : null}
                   <View style={styles.pairCopy}><Text style={styles.codeLabel}>PAIRING CODE</Text><Text style={styles.code}>{device?.code || "------"}</Text><Text style={styles.pairHelp}>{t("Use Hassoun → Settings → Displays → Connect Display.", "استخدم حسّون ← الإعدادات ← الشاشات ← ربط شاشة.")}</Text><Text style={[styles.status, paired && styles.statusOn]}>{paired ? "● CONNECTED · LIVE" : "○ WAITING FOR APP"}</Text></View>
                 </View>
+                <TabletQuickControls locale={locale} theme={remoteTheme} onChange={quickControls.update}/>
                 <Pressable onPress={onBack} style={styles.exit}><Text style={styles.exitText}>{t("Exit tablet display", "الخروج من وضع الشاشة")}</Text></Pressable>
               </ScrollView>
             </View>

@@ -28,7 +28,9 @@
     ".github/scripts/fix-v1033-tablet-immersive-fullscreen.py",
     ".github/scripts/fix-v1033-clock-and-prayer-mute.py",
     ".github/scripts/fix-v1034-tablet-audio-mute-safe.py",
-    ".github/scripts/fix-v1035-clock-format-controls.py"
+    ".github/scripts/fix-v1035-clock-format-controls.py",
+    ".github/scripts/apply-tablet-final-countdown.py",
+    ".github/scripts/apply-tablet-quick-controls.py"
   ],
   "v1035_behavior": {
     "mini_card_press": "keeps visual selection plus per-prayer Adhan mute/unmute",

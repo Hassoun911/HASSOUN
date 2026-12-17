@@ -70,3 +70,21 @@ test("Only countdown digits pulse, and Reduce Motion keeps them steady", async (
   assert.equal(source.match(/opacity: finalCountdownOpacity/g)?.length,1);
   assert.match(source, /<Animated\.Text numberOfLines=\{1\}[\s\S]*?opacity: finalCountdownOpacity[\s\S]*?finalCountdownLabel/);
 });
+
+test("The APK Displays menu reaches the tablet Countdown and Quick Controls route", () => {
+  const menu=read("src/SettingsHub.tsx");
+  const actual=read("src/MasjidDisplayPage.tsx");
+  const card=read("src/TabletCountdownCard.tsx");
+  const quick=read("src/TabletQuickControls.tsx");
+  assert.match(menu,/page === "masjidDisplay".*<MasjidDisplayPage/);
+  assert.match(actual,/finalCountdown && finalPrayer[\s\S]*?<TabletCountdownCard/);
+  assert.match(card,/seconds > 0 && seconds <= 600/);
+  assert.match(card,/testID="tablet-display-final-digits"[\s\S]*?opacity/);
+  assert.match(actual,/TabletSettingsGear[\s\S]*?onPress=\{\(\) => setSetup\(true\)\}/);
+  assert.match(actual,/<TabletQuickControls locale=\{locale\} theme=\{remoteTheme\} onChange=\{quickControls.update\}/);
+  assert.match(actual,/merged|\{ \.\.\.pairedTheme, \.\.\.quickControls.local \}/);
+  assert.match(actual,/start=\{pageGradientStart\} end=\{pageGradientEnd\}/);
+  assert.match(quick,/AsyncStorage\.setItem\(KEY,JSON.stringify\(next\)\)/);
+  assert.match(quick,/Show Adhan badge/);
+  assert.doesNotMatch(quick,/schedulePrayerNotifications|scheduleAndroidPrayerAudio/);
+});
