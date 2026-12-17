@@ -1,6 +1,6 @@
 import * as Location from "expo-location";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from "react-native";
 import { findNearbyMosques, type MosqueRow } from "./NearbyMosquesPage";
 import { openMosqueDirections } from "./mosqueDirections";
 import { loadShowNearestMosqueOnHome, subscribeShowNearestMosqueOnHome } from "./nearestMosquePreference";
@@ -11,11 +11,32 @@ type Props = {
   onOpenEmailAlerts?: () => void;
 };
 
+// Strip a generic description only on this compact card. Directions and the
+// directory keep the original mosque record and full name.
+export function compactMosqueName(name: string): string {
+  const cleaned = name.trim();
+  return cleaned.replace(/\s+[-–—|]\s+(?:(?:masjid|mosque)\s+(?:and|&)\s+(?:islamic\s+)?school|(?:islamic\s+)?school\s+(?:and|&)\s+(?:masjid|mosque))\s*$/iu, "").trim() || cleaned;
+}
+
+const LIGHT = {
+  mosqueBackground: "#e6f2e9", mosqueBorder: "#c1daca", mosqueRule: "#cbded0",
+  emailBackground: "#fbf3e3", emailBorder: "#e6d7ba", emailRule: "#e6d8bd",
+  heading: "#123f34", body: "#365d51", name: "#20594b",
+  badge: "#d8ecdf", action: "#0d5c4a", actionLabel: "#ffffff"
+};
+const DARK = {
+  mosqueBackground: "#16382f", mosqueBorder: "#33574a", mosqueRule: "#365a4c",
+  emailBackground: "#342f22", emailBorder: "#65563a", emailRule: "#605237",
+  heading: "#e8f3e9", body: "#cadbd1", name: "#b5e1ce",
+  badge: "#28493b", action: "#a9e0c9", actionLabel: "#153d32"
+};
+
 export default function HomeCommunityCards({ locale, onOpenNearbyMosques, onOpenEmailAlerts }: Props) {
   const ar = locale === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const { width, fontScale } = useWindowDimensions();
-  const stacked = width < 340 || fontScale > 1.25;
+  const stacked = width < 340 || fontScale > 1.25 || (width < 370 && fontScale > 1.08);
+  const palette = useColorScheme?.() === "dark" ? DARK : LIGHT;
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [mosque, setMosque] = useState<MosqueRow | null>(null);
   const [status, setStatus] = useState<"loading" | "location" | "empty" | "error">("loading");
@@ -61,36 +82,79 @@ export default function HomeCommunityCards({ locale, onOpenNearbyMosques, onOpen
     ? `${Math.round(mosque.distanceKm * 1000)} ${t("m", "م")}`
     : `${mosque.distanceKm.toFixed(1)} ${t("km", "كم")}`) : "";
 
+  const mosqueStatus = status === "loading" ? t("Finding nearby mosques…", "جارٍ البحث عن المساجد…")
+    : status === "location" ? t("Open the directory to use your location.", "افتح الدليل لاستخدام موقعك.")
+    : status === "empty" ? t("No nearby mosque found.", "لم يتم العثور على مسجد قريب.")
+    : t("Directory temporarily unavailable.", "دليل المساجد غير متاح مؤقتاً.");
+  const arrow = ar ? "←" : "→";
+  const chevron = ar ? "‹" : "›";
+
   return (
     <View testID="home-community-cards" style={[styles.row, stacked ? styles.stacked : ar && styles.reversed]}>
-      {enabled ? <View style={[styles.card, stacked && styles.full]} testID="home-nearest-mosque">
-        <Text style={[styles.icon, textDirection]} accessible={false}>🕌</Text>
-        <Text style={[styles.title, textDirection]}>{t("Nearest Mosque", "أقرب مسجد")}</Text>
-        <Text style={[styles.body, textDirection]} accessibilityLiveRegion="polite">{mosque?.name ?? (
-          status === "loading" ? t("Finding nearby mosques…", "جارٍ البحث عن المساجد…") :
-          status === "location" ? t("Open the directory to use your location.", "افتح الدليل لاستخدام موقعك.") :
-          status === "empty" ? t("No nearby mosque found.", "لم يتم العثور على مسجد قريب.") :
-          t("Directory temporarily unavailable.", "دليل المساجد غير متاح مؤقتاً.")
-        )}</Text>
-        {mosque ? <Text style={[styles.distance, textDirection]}>{distance}</Text> : null}
-        <View style={styles.actions}>
-          {mosque ? <Pressable accessibilityRole="button" testID="home-mosque-directions" style={styles.primary}
-            onPress={() => { void openMosqueDirections(mosque, locale); }}>
-            <Text style={styles.primaryText}>{t("Directions", "الاتجاهات")}</Text>
+      {enabled ? <View style={[
+        styles.card, stacked && styles.full,
+        { backgroundColor: palette.mosqueBackground, borderColor: palette.mosqueBorder }
+      ]} testID="home-nearest-mosque">
+        <View style={styles.content}>
+          <View
+            pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            style={[styles.art, ar && styles.artRtl]} testID="home-mosque-art"
+          >
+            <Text allowFontScaling={false} style={[styles.glyph, styles.mosqueGlyph]}>🕌</Text>
+          </View>
+          <Text style={[styles.title, textDirection, { color: palette.heading }]}>{t("Nearby Mosques", "المساجد القريبة")}</Text>
+          {mosque ? <>
+            <Text numberOfLines={2} accessibilityLabel={mosque.name} accessibilityLiveRegion="polite"
+              style={[styles.name, textDirection, { color: palette.name }]}>{compactMosqueName(mosque.name)}</Text>
+            <View style={[styles.badge, ar && styles.badgeRtl, { backgroundColor: palette.badge }]}>
+              <Text style={[styles.distance, textDirection, { color: palette.heading }]}>{distance}</Text>
+            </View>
+          </> : <Text style={[styles.body, textDirection, { color: palette.body }]} accessibilityLiveRegion="polite">{mosqueStatus}</Text>}
+        </View>
+        <View style={[styles.actions, ar && styles.reversed, { borderTopColor: palette.mosqueRule }]}>
+          {mosque ? <Pressable
+            accessibilityRole="button" accessibilityLabel={t("Directions", "الاتجاهات")} testID="home-mosque-directions"
+            style={styles.action} onPress={() => { void openMosqueDirections(mosque, locale); }}
+          >
+            <View style={[styles.pill, ar && styles.reversed, { backgroundColor: palette.action }]}>
+              <Text style={[styles.primaryText, textDirection, { color: palette.actionLabel }]}>{t("Directions", "الاتجاهات")}</Text>
+              <Text accessible={false} style={[styles.primaryText, { color: palette.actionLabel }]}>{chevron}</Text>
+            </View>
           </Pressable> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel={t("Show more nearby mosques", "عرض المزيد من المساجد القريبة")}
-            testID="home-mosque-show-more" style={styles.secondary} onPress={onOpenNearbyMosques}>
-            <Text style={styles.secondaryText}>{t("Show more", "عرض المزيد")}</Text>
+          <Pressable
+            accessibilityRole="button" accessibilityLabel={t("See all nearby mosques", "عرض كل المساجد القريبة")}
+            testID="home-mosque-show-more" style={[styles.action, styles.inlineAction, ar && styles.reversed]}
+            onPress={onOpenNearbyMosques}
+          >
+            <Text style={[styles.linkText, textDirection, { color: palette.heading }]}>{t("See all", "عرض الكل")}</Text>
+            <Text accessible={false} style={[styles.arrow, { color: palette.heading }]}>{arrow}</Text>
           </Pressable>
         </View>
       </View> : null}
-      {onOpenEmailAlerts ? <View style={[styles.card, stacked && styles.full]}>
-        <Text style={[styles.icon, textDirection]} accessible={false}>✉</Text>
-        <Text style={[styles.title, textDirection]}>{t("Prayer Email Alerts", "تنبيهات الصلاة بالبريد")}</Text>
-        <Text style={[styles.body, textDirection]}>{t("Choose which prayers to get emails for and when.", "اختر الصلوات وموعد وصول التنبيه.")}</Text>
-        <View style={styles.actions}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("Prayer email alerts", "تنبيهات الصلاة عبر البريد")} testID="home-prayer-email-alerts" onPress={onOpenEmailAlerts} style={styles.primary}>
-            <Text style={styles.primaryText}>{t("Set up email alerts", "إعداد التنبيهات")}</Text>
+      {onOpenEmailAlerts ? <View style={[
+        styles.card, stacked && styles.full,
+        { backgroundColor: palette.emailBackground, borderColor: palette.emailBorder }
+      ]} testID="home-email-alert-card">
+        <View style={styles.content}>
+          <View
+            pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            style={[styles.art, ar && styles.artRtl]} testID="home-email-art"
+          >
+            <Text allowFontScaling={false} style={[styles.glyph, styles.emailGlyph]}>✉️</Text>
+          </View>
+          <Text style={[styles.title, textDirection, { color: palette.heading }]}>{t("Prayer Email Alerts", "تنبيهات الصلاة بالبريد")}</Text>
+          <Text style={[styles.body, styles.emailBody, ar && styles.emailBodyRtl, textDirection, { color: palette.body }]}>
+            {t("Email reminders for salah", "تذكيرات الصلاة عبر البريد")}
+          </Text>
+        </View>
+        <View style={[styles.actions, { borderTopColor: palette.emailRule }]}>
+          <Pressable
+            accessibilityRole="button" accessibilityLabel={t("Prayer email alerts", "تنبيهات الصلاة عبر البريد")}
+            testID="home-prayer-email-alerts" onPress={onOpenEmailAlerts}
+            style={[styles.action, styles.inlineAction, styles.emailAction, ar && styles.reversed]}
+          >
+            <Text style={[styles.linkText, textDirection, { color: palette.heading }]}>{t("Set up alerts", "إعداد التنبيهات")}</Text>
+            <Text accessible={false} style={[styles.arrow, { color: palette.heading }]}>{arrow}</Text>
           </Pressable>
         </View>
       </View> : null}
@@ -99,20 +163,38 @@ export default function HomeCommunityCards({ locale, onOpenNearbyMosques, onOpen
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "stretch", gap: 10, marginTop: 12 },
+  row: { direction: "ltr", flexDirection: "row", alignItems: "stretch", gap: 10, marginTop: 10 },
   reversed: { flexDirection: "row-reverse" },
   stacked: { flexDirection: "column" },
-  card: { flex: 1, minWidth: 0, backgroundColor: "#fff", borderColor: "#dae6de", borderWidth: 1,
-    borderRadius: 18, padding: 12, gap: 4 },
+  card: {
+    flex: 1, minWidth: 0, minHeight: 123, borderWidth: 1, borderRadius: 18,
+    paddingHorizontal: 10, paddingTop: 10, overflow: "hidden"
+  },
   full: { flex: 0 },
-  icon: { fontSize: 20, color: "#075f4a" },
-  title: { color: "#163f35", fontWeight: "900", fontSize: 14 },
-  body: { color: "#4a6157", fontSize: 12 },
-  distance: { color: "#075f4a", fontSize: 12, fontWeight: "800" },
+  content: { flexGrow: 1, paddingBottom: 8, gap: 4 },
+  art: { position: "absolute", right: -3, top: -7, opacity: 0.25 },
+  artRtl: { right: undefined, left: -3 },
+  glyph: { fontSize: 65, lineHeight: 79, includeFontPadding: false },
+  mosqueGlyph: { transform: [{ rotate: "-9deg" }] },
+  emailGlyph: { fontSize: 62, transform: [{ rotate: "-14deg" }] },
+  title: { fontWeight: "900", fontSize: 14 },
+  name: { fontWeight: "800", fontSize: 12 },
+  body: { fontSize: 12, lineHeight: 16 },
+  emailBody: { width: "75%", maxWidth: 190 },
+  emailBodyRtl: { alignSelf: "flex-end" },
+  badge: { alignSelf: "flex-start", borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
+  badgeRtl: { alignSelf: "flex-end" },
+  distance: { fontSize: 10, fontWeight: "800" },
   rtl: { textAlign: "right", writingDirection: "rtl" },
-  actions: { marginTop: "auto", paddingTop: 6, gap: 3 },
-  primary: { minHeight: 44, backgroundColor: "#e9f4ee", alignItems: "center", justifyContent: "center", borderRadius: 11, padding: 7 },
-  primaryText: { textAlign: "center", color: "#075f4a", fontSize: 12, fontWeight: "800" },
-  secondary: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  secondaryText: { textAlign: "center", color: "#075f4a", fontSize: 12, fontWeight: "700" }
+  actions: {
+    marginTop: "auto", flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    borderTopWidth: StyleSheet.hairlineWidth, minHeight: 44, gap: 3
+  },
+  action: { minHeight: 44, minWidth: 44, justifyContent: "center" },
+  inlineAction: { flexDirection: "row", alignItems: "center", gap: 3 },
+  emailAction: { flex: 1, justifyContent: "space-between" },
+  pill: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 6, paddingVertical: 6, borderRadius: 8 },
+  primaryText: { textAlign: "center", fontSize: 10, fontWeight: "800" },
+  linkText: { fontSize: 10, fontWeight: "800" },
+  arrow: { fontSize: 11, fontWeight: "800" }
 });
