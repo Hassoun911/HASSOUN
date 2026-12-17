@@ -910,6 +910,8 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   );
   const exactPreview = exactSearch?.results[0];
   const exactInsight = exactSearch?.insight;
+  const contextVerses = exactPreview?.ayah ? [exactPreview.ayah.ayah - 1, exactPreview.ayah.ayah + 1]
+    .filter(ayah => ayah >= 1 && ayah <= exactPreview.surah.ayahCount) : [];
   const searchHeader = exactSearch ? (
     <View>
       <View style={styles.searchCountCard}>
@@ -936,6 +938,13 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
         <Text style={[styles.searchInsightText, ar && styles.rtl]}>{tr("Separate from the exact count", "لا تدخل ضمن عدد التطابقات")}</Text>
         {exactInsight.related.map(verse => <Pressable key={verse.surah + ":" + verse.ayah} accessibilityRole="button" onPress={() => openReader(verse.surah, verse.ayah, "search")}>
           <Text style={[styles.searchResultLink, ar && styles.rtl]}>{ar ? verse.ar : verse.en} · {num(verse.surah)}:{num(verse.ayah)} ›</Text>
+        </Pressable>)}
+      </View> : contextVerses.length && exactPreview ? <View style={styles.searchResult}>
+        <Text style={[styles.searchSectionTitle, ar && styles.rtl]}>{tr("Read in context", "اقرأ في السياق")}</Text>
+        <Text style={[styles.searchInsightText, ar && styles.rtl]}>{tr("Explore the verses around the first match. These links are not added to the count.", "اطّلع على الآيات المجاورة لأول تطابق. لا تُضاف هذه الروابط إلى العدد.")}</Text>
+        {contextVerses.map(ayah => <Pressable key={ayah} accessibilityRole="button" onPress={() => openReader(exactPreview.surah.number, ayah, "search")}>
+          <Text style={[styles.searchResultLink, ar && styles.rtl]}>{ayah < (exactPreview.ayah?.ayah ?? 1)
+            ? tr("Previous verse", "الآية السابقة") : tr("Next verse", "الآية التالية")} · {num(exactPreview.surah.number)}:{num(ayah)} ›</Text>
         </Pressable>)}
       </View> : null}
       {exactSearch.verseCount > 1 ? <Text style={[styles.searchSectionTitle, ar && styles.rtl]}>{tr("More exact matches", "نتائج مطابقة أخرى")}</Text> : null}
