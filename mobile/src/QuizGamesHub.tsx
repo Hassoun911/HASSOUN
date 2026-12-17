@@ -9,8 +9,8 @@ import type { QuizLocale, QuizStats } from "./islamicQuiz";
 type Props = { locale: QuizLocale; dateKey: string; stats: QuizStats; onStatsChange: (stats: QuizStats) => void; onBackHome: () => void };
 type ViewMode = "hub" | "daily" | "multiplayer";
 const games: Array<{ id: MultiplayerGameType; icon: string; en: string; ar: string; noteEn: string; noteAr: string }> = [
-  { id: "trivia", icon: "⚡", en: "Live Trivia", ar: "مسابقة مباشرة", noteEn: "5 timed rounds • highest score wins", noteAr: "٥ جولات مؤقتة • أعلى نتيجة تفوز" },
-  { id: "imposter", icon: "🕵️", en: "Imposter", ar: "المندس", noteEn: "5 rounds • find who does not know the secret", noteAr: "٥ جولات • اكتشف من لا يعرف الكلمة" },
+  { id: "trivia", icon: "⚡", en: "Live Trivia", ar: "مسابقة مباشرة", noteEn: "Easy or Hard • 5 timed rounds", noteAr: "سهل أو صعب • ٥ جولات مؤقتة" },
+  { id: "imposter", icon: "🕵️", en: "Imposter", ar: "المندس", noteEn: "3+ players • find the imposter", noteAr: "٣ لاعبين فأكثر • اكتشف المندس" },
   { id: "clue", icon: "🎯", en: "Clue Battle", ar: "معركة التلميحات", noteEn: "5 clue rounds • score together", noteAr: "٥ جولات تلميحات • اجمعوا النقاط" },
   { id: "wordrace", icon: "✍️", en: "Insan • Haiwan • Shiee", ar: "إنسان • حيوان • شيء", noteEn: "Name • Animal • Plant • Object • Country/City", noteAr: "اسم • حيوان • نبات • جماد • بلد/مدينة" },
   { id: "wordpuzzle", icon: "🧩", en: "Word Puzzle", ar: "لغز الكلمات", noteEn: "Unscramble and solve 5 timed puzzles", noteAr: "حل ٥ ألغاز كلمات مؤقتة" }
@@ -29,7 +29,7 @@ export default function QuizGamesHub({ locale, dateKey, stats, onStatsChange, on
         try {
           const saved = JSON.parse(raw) as { mode?: ViewMode; selectedGame?: MultiplayerGameType };
           if (saved.mode === "daily" || saved.mode === "multiplayer" || saved.mode === "hub") setMode(saved.mode);
-          if (saved.selectedGame === "trivia" || saved.selectedGame === "imposter" || saved.selectedGame === "clue") setSelectedGame(saved.selectedGame);
+          if (saved.selectedGame === "trivia" || saved.selectedGame === "imposter" || saved.selectedGame === "clue" || saved.selectedGame === "wordrace" || saved.selectedGame === "wordpuzzle") setSelectedGame(saved.selectedGame);
         } catch {}
       })
       .finally(() => { if (alive) setGamesNavRestoredV3(true); });
