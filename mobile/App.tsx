@@ -591,6 +591,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
       onToggleLocale={() => { void toggleLocale(); }}
       onOpenQibla={() => setActiveTab("qibla")}
       onOpenAlerts={() => setActiveTab("alerts")}
+      onOpenEmailAlerts={onOpenEmailAlerts}
       onToggleAlerts={(enabled) => { void toggleAlerts(enabled); }}
       onChangePreferences={(nextPreferences) => { void updatePhoneAlertPreferences(nextPreferences); }}
       onTogglePrayerAudio={(prayer) => { void togglePrayerAudio(prayer); }}

@@ -11,12 +11,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { PrayerAlertPreferences } from "./alertPreferences";
-import { subscribeToDailyPrayerTimes } from "./emailSignup";
 import DailyIslamicCards from "./DailyIslamicCards";
 import type { LoadedPrayerTimes } from "./prayerData";
 import { addDateDays, dateKeyInZone, formatPrayerTime, localToDateInZone } from "./time";
@@ -40,6 +38,7 @@ type Props = {
   onToggleLocale: () => void;
   onOpenQibla: () => void;
   onOpenAlerts: () => void;
+  onOpenEmailAlerts?: () => void;
   onToggleAlerts: (enabled: boolean) => void;
   onChangePreferences: (next: PrayerAlertPreferences) => void;
   onTogglePrayerAudio: (prayer: PrayerKey) => void;
@@ -112,6 +111,7 @@ export default function HomePrayerPage({
   onMenu,
   onToggleLocale,
   onOpenQibla,
+  onOpenEmailAlerts,
   onTogglePrayerAudio
 }: Props) {
   const now = new Date();
@@ -149,14 +149,10 @@ export default function HomePrayerPage({
     });
   }, [scheduleMode, scheduleOffset, todayKey]);
 
-  const [email, setEmail] = useState("");
-  const [emailBusy, setEmailBusy] = useState(false);
-  const [emailMessage, setEmailMessage] = useState("");
   const [nearestMosqueEnabled, setNearestMosqueEnabled] = useState(false);
   const [nearestMosque, setNearestMosque] = useState<MosqueRow | null>(null);
   const [nearestMosqueState, setNearestMosqueState] = useState<"idle" | "loading" | "empty" | "error">("idle");
   const nearestMosqueCarX = useRef(new Animated.Value(0)).current;
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   // HASSOUN_NEAREST_MOSQUE_CAR_ANIMATION_V1
   useEffect(() => {
@@ -239,25 +235,6 @@ ${distance}`;
         { text: locale === "ar" ? "إلغاء" : "Cancel", style: "cancel" }
       ]
     );
-  };
-
-  const submitPrayerEmail = async () => {
-    if (!context || !emailValid || emailBusy) return;
-    setEmailBusy(true);
-    setEmailMessage("");
-    try {
-      const result = await subscribeToDailyPrayerTimes(email, locale, context.location);
-      setEmailMessage(result.alreadySubscribed
-        ? (locale === "ar" ? "هذا البريد مشترك بالفعل." : "This email is already subscribed.")
-        : (result.verificationRequired
-          ? (locale === "ar" ? "تحقق من بريدك لتأكيد الاشتراك." : "Check your email to confirm your subscription.")
-          : (locale === "ar" ? "تم الاشتراك بمواقيت الصلاة." : "Prayer-times email subscription saved.")));
-      if (!result.alreadySubscribed) setEmail("");
-    } catch (error) {
-      setEmailMessage(locale === "ar" ? "تعذر حفظ الاشتراك الآن." : `Could not subscribe right now${error instanceof Error ? `: ${error.message}` : "."}`);
-    } finally {
-      setEmailBusy(false);
-    }
   };
 
   return (
@@ -398,33 +375,25 @@ ${distance}`;
 
       <DailyIslamicCards locale={locale} date={now} timeZone={zone} />
 
-      <View style={styles.dawahCard}>
-        <View style={styles.dawahTop}>
-          <View style={styles.dawahIcon}><Text style={styles.dawahIconText}>✉️</Text></View>
-          <View style={styles.dawahCopy}>
-            <Text style={styles.dawahEyebrow}>{locale === "ar" ? "دعوة • مواقيت الصلاة" : "DA’WAH • PRAYER EMAILS"}</Text>
-            <Text style={styles.dawahTitle}>{locale === "ar" ? "استلم مواقيت الصلاة عبر البريد" : "Receive prayer times by email"}</Text>
-            <Text style={styles.dawahText}>{locale === "ar" ? "أدخل بريدك ليصلك جدول الصلاة المحلي." : "Enter your email to receive your local prayer schedule."}</Text>
+      {onOpenEmailAlerts ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={locale === "ar" ? "تنبيهات الصلاة عبر البريد" : "Prayer email alerts"}
+          testID="home-prayer-email-alerts"
+          onPress={onOpenEmailAlerts}
+          style={styles.dawahCard}
+        >
+          <View style={styles.dawahTop}>
+            <View style={styles.dawahIcon}><Text style={styles.dawahIconText}>✉️</Text></View>
+            <View style={styles.dawahCopy}>
+              <Text style={styles.dawahEyebrow}>{locale === "ar" ? "دعوة • مواقيت الصلاة" : "DA’WAH • PRAYER EMAILS"}</Text>
+              <Text style={styles.dawahTitle}>{locale === "ar" ? "تنبيهات الصلاة عبر البريد" : "Prayer email alerts"}</Text>
+              <Text style={styles.dawahText}>{locale === "ar" ? "اختر الصلوات والأوقات التي تريد تلقي تنبيهات عنها." : "Choose which prayers to get emails for and when."}</Text>
+            </View>
+            <Text style={styles.chevron} accessible={false}>{locale === "ar" ? "‹" : "›"}</Text>
           </View>
-        </View>
-        <View style={styles.emailRow}>
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            placeholder={locale === "ar" ? "البريد الإلكتروني" : "Email address"}
-            placeholderTextColor="#929b96"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!emailBusy}
-            style={styles.emailInput}
-          />
-          <Pressable onPress={() => { void submitPrayerEmail(); }} disabled={!context || !emailValid || emailBusy} style={[styles.subscribeButton, (!context || !emailValid || emailBusy) && styles.subscribeButtonDisabled]}>
-            {emailBusy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.subscribeButtonText}>{locale === "ar" ? "اشتراك" : "Subscribe"}</Text>}
-          </Pressable>
-        </View>
-        {emailMessage ? <Text style={styles.emailMessage}>{emailMessage}</Text> : null}
-      </View>
+        </Pressable>
+      ) : null}
 
       {/* HASSOUN_BOTTOM_NEAREST_MOSQUE_CARD_V1 */}
       {nearestMosqueEnabled ? (
@@ -561,12 +530,6 @@ const styles = StyleSheet.create({
   dawahEyebrow: { color: "#9d8039", fontSize: 7.5, fontWeight: "900", letterSpacing: 1 },
   dawahTitle: { color: "#163f35", fontSize: 14, fontWeight: "900", marginTop: 2 },
   dawahText: { color: "#7b8782", fontSize: 9, lineHeight: 13, marginTop: 2 },
-  emailRow: { flexDirection: "row", gap: 8, marginTop: 11 },
-  emailInput: { flex: 1, minHeight: 42, borderRadius: 13, borderWidth: 1, borderColor: "#d9ddd8", backgroundColor: "#fafbf8", paddingHorizontal: 12, color: "#173f35", fontSize: 12 },
-  subscribeButton: { minWidth: 88, minHeight: 42, borderRadius: 13, backgroundColor: green, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-  subscribeButtonDisabled: { opacity: 0.4 },
-  subscribeButtonText: { color: "#fff", fontSize: 10, fontWeight: "900" },
-  emailMessage: { color: "#527168", fontSize: 9, marginTop: 8, lineHeight: 13 },
   footer: { textAlign: "center", color: "#919a96", fontSize: 8, marginTop: 18 }
 });
 // Full-height sheet keeps the v1.0.44 home layout unchanged when closed.
