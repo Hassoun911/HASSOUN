@@ -249,7 +249,7 @@ jobs:
           find "$RUNNER_TEMP/HassounIPA" -maxdepth 1 -name '*.ipa' -print
           test "$(find "$RUNNER_TEMP/HassounIPA" -maxdepth 1 -name '*.ipa' | wc -l | tr -d ' ')" = 1
 
-      - name: Verify signed IPA version and bundle identifier
+      - name: Verify signed IPA identity, device families and notification sounds
         run: |
           set -euo pipefail
           IPA=$(find "$RUNNER_TEMP/HassounIPA" -maxdepth 1 -name '*.ipa' -print -quit)
@@ -266,7 +266,27 @@ jobs:
           assert {1,2}.issubset(families), f"IPA missing required iPhone/iPad device support: {sorted(families)}"
           print("IPA verified for iPhone and iPad")
           PY
-          echo "Verified signed IPA bundle/version/build."
+          IPA_PATH="$IPA" python3 - <<'PY'
+          import hashlib, io, os, wave, zipfile
+          names = ("attention_chime.wav", "hassoun_fajr_athan.wav", "hassoun_athan.wav")
+          with zipfile.ZipFile(os.environ["IPA_PATH"]) as archive:
+              apps = [n.removesuffix("Info.plist") for n in archive.namelist()
+                      if n.startswith("Payload/") and n.count("/") == 2 and n.endswith(".app/Info.plist")]
+              assert len(apps) == 1, f"Expected one main app bundle: {apps}"
+              digests = set()
+              for name in names:
+                  with wave.open(io.BytesIO(archive.read(apps[0] + name)), "rb") as wav:
+                      length = wav.getnframes() / wav.getframerate()
+                      assert 0 < length < 30, f"{name}: {length:.3f}s is not under 30 seconds"
+                      assert wav.getcomptype() == "NONE" and wav.getsampwidth() == 2, f"{name}: not 16-bit PCM"
+                      samples = wav.readframes(wav.getnframes())
+                      expected = wav.getnframes() * wav.getnchannels() * wav.getsampwidth()
+                      assert len(samples) == expected and any(samples), f"{name}: truncated or silent"
+                      digests.add(hashlib.sha256(samples).digest())
+                      print(f"IPA contains {name}: {length:.3f}s, 16-bit PCM")
+              assert len(digests) == len(names), "Notification recordings must be distinct"
+          PY
+          echo "Verified signed IPA bundle, version, build and notification sounds."
 
       - name: Store signed IPA securely as GitHub Actions artifact
         uses: actions/upload-artifact@v4
