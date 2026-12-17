@@ -20,7 +20,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import QuizGamesHub from "./src/QuizGamesHub";
 import IslamicEventsPage from "./src/IslamicEventsPage";
-import { islamicEventCountdown, islamicEventTimeline } from "./src/islamicEvents";
+import { islamicEventTimeline } from "./src/islamicEvents";
 import SettingsHub from "./src/SettingsHub";
 import HomePrayerPage from "./src/HomePrayerPage";
 import { subscribePrayerCalculationChanges } from "./src/prayerCalculationSettings";
@@ -584,6 +584,9 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
       onMenu={() => setActiveTab("more")}
       onToggleLocale={() => { void toggleLocale(); }}
       onOpenQibla={() => setActiveTab("qibla")}
+      onOpenEvents={() => setActiveTab("events")}
+      nextIslamicEvent={upcomingIslamicEvent}
+      nextIslamicDays={upcomingIslamicDays}
       onOpenAlerts={() => setActiveTab("alerts")}
       onOpenEmailAlerts={onOpenEmailAlerts}
       onToggleAlerts={(enabled) => { void toggleAlerts(enabled); }}
