@@ -27,3 +27,23 @@ jobs:
           const b = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
           console.log(JSON.stringify({status:b.status,error:b.error&&{code:b.error.errorCode??b.error.code,message:b.error.message}},null,2));
           JS
+
+          node - "$RUNNER_TEMP/build.json" <<'JS'
+          const b = JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8'));
+          (async () => {
+            const files = b.logFiles ?? [];
+            console.log("Expo log count:",files.length);
+            for (const file of files) {
+              try {
+                const url = new URL(typeof file==='string'?file:file.url);
+                if (url.protocol!=='https:') continue;
+                const res = await fetch(url,{signal:AbortSignal.timeout(15000)});
+                if(!res.ok) { console.log("Expo log read status:",res.status); continue; }
+                const lines=(await res.text()).split("\n").map(l=>{try { return JSON.parse(l).msg??l; } catch { return l; }});
+                for(const l of lines.flatMap(l=>String(l).split("\n")).filter(l=>/unable to resolve|cannot find|not found|syntaxerror|typeerror|referenceerror|bundle.*fail|bundling.*fail|error: |ENOENT|killed|out of memory/i.test(l) && !/token|password|credential|secret|authorization|private.key/i.test(l)).slice(-18)){
+                  console.log(l.replace(/https?:\/\/[^\s"']+/g, "[URL]").slice(0,430));
+                }
+              } catch { console.log("Could not read one Expo log."); }
+            }
+          })().catch(()=>process.exitCode=1);
+          JS
