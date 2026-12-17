@@ -65,3 +65,17 @@ test("Index links every actual shared page to its companion surahs and starting 
   assert.match(source,/openReader\(layoutPickerSurah.number, choice.firstAyah, "surahs", layout\)/);
   assert.match(source,/layoutOverride \?\? appearance.surahLayout/);
 });
+test("Reciter picker keeps seven reciters and finds English and Arabic variants", () => {
+  const list = source.slice(source.indexOf("const RECITERS:"), source.indexOf("function QuranMenuShortcutIcon"));
+  const helpers = source.slice(source.indexOf("function normalizeReciterQuery"), source.indexOf("function clamp("));
+  const filter = new Function(compileBody("type Reciter = any;\n" + list + helpers) + "; return filterReciters;")();
+  assert.equal(filter("").length, 7);
+  assert.deepEqual(filter("al-husary").map(x=>x.id), ["ar.husary"]);
+  assert.deepEqual(filter("العَفَاسي").map(x=>x.id), ["ar.alafasy"]);
+  assert.deepEqual(filter("عبدالباسط").map(x=>x.id), ["ar.abdulbasit"]);
+  assert.equal(filter("not a reciter").length, 0);
+  const menu = source.slice(source.indexOf("  const menu = ("),source.indexOf("  let body = home"));
+  assert.match(menu,/READING LAYOUT/);
+  assert.match(menu,/onPress=\{\(\) => chooseReciter\(item.id\)\}/);
+  assert.doesNotMatch(menu,/ScrollView horizontal/);
+});

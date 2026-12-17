@@ -89,6 +89,31 @@ const RECITERS: Reciter[] = [
   { id: "ar.hudhaify", en: "Ali Al-Hudhaify", ar: "علي الحذيفي", bitrate: 128 }
 ];
 
+function QuranMenuShortcutIcon({ kind }: { kind: "surahs" | "search" | "bookmarks" | "radio" }) {
+  return <View accessible={false} style={styles.menuIconCanvas}>
+    {kind === "surahs" ? (
+      <View style={styles.sharedBook}><View style={[styles.sharedBookLeaf, styles.sharedBookLeft]} /><View style={[styles.sharedBookLeaf, styles.sharedBookRight]} /></View>
+    ) : kind === "search" ? (
+      <><View style={styles.menuIconSearchRing} /><View style={styles.menuIconSearchHandle} /></>
+    ) : kind === "bookmarks" ? (
+      <><View style={styles.menuIconBookmark} /><View style={styles.menuIconBookmarkNotch} /></>
+    ) : (
+      <><View style={styles.menuIconAntenna} /><View style={styles.menuIconRadio}><View style={styles.menuIconRadioDial} /><View style={styles.menuIconRadioSpeaker} /></View></>
+    )}
+  </View>;
+}
+
+function normalizeReciterQuery(query: string) {
+  return query.normalize("NFKD").toLowerCase().replace(/\p{M}|ـ/gu, "")
+    .replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+function filterReciters(query: string) {
+  const search = normalizeReciterQuery(query);
+  if (!search) return RECITERS;
+  return RECITERS.filter(reciter => [reciter.en, reciter.ar, reciter.id].some(value => normalizeReciterQuery(value).includes(search)));
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -195,6 +220,8 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const [query, setQuery] = useState("");
   const [pageJump, setPageJump] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reciterPickerOpen, setReciterPickerOpen] = useState(false);
+  const [reciterQuery, setReciterQuery] = useState("");
   const [layoutPickerSurah, setLayoutPickerSurah] = useState<QuranSurah | null>(null);
   const [layoutOverride, setLayoutOverride] = useState<"mushaf" | "focused" | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -479,6 +506,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     if (readerPlayChooserOpen) { setReaderPlayChooserOpen(false); return true; }
     if (layoutPickerSurah) { setLayoutPickerSurah(null); return true; }
     if (appearanceOpen) { setAppearanceOpen(false); return true; }
+    if (reciterPickerOpen) { setReciterPickerOpen(false); setReciterQuery(""); return true; }
     if (menuOpen) { setMenuOpen(false); return true; }
     if (screen === "home") { onBackHome(); return true; }
     if (screen === "reader") { setScreen(backTarget); return true; }
@@ -489,7 +517,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", handleBack);
     return () => subscription.remove();
-  }, [screen, backTarget, menuOpen, appearanceOpen, layoutPickerSurah]);
+  }, [screen, backTarget, menuOpen, appearanceOpen, layoutPickerSurah, reciterPickerOpen]);
 
   const clearAppNavTimer = () => {
     if (appNavHideTimer.current) {
@@ -1182,23 +1210,111 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     <ScrollView style={styles.flex} contentContainerStyle={styles.memoryWrap} showsVerticalScrollIndicator={false}>{topBar(tr("Memorize", "الحفظ"), `${ar ? getSurah(memorizeRange.surah)?.nameArabic : getSurah(memorizeRange.surah)?.nameTransliterated} • ${num(memorizeRange.start)}–${num(memorizeRange.end)}`)}<View style={styles.memoryControls}><Pressable onPress={() => playQueue(getSurahAyahs(memorizeRange.surah).slice(memorizeRange.start - 1, memorizeRange.end), true)} style={styles.memoryButton}><Text style={styles.memoryButtonText}>🔁 {tr("Repeat selection", "تكرار المقطع")}</Text></Pressable><Pressable onPress={() => setMemorizeHidden((value) => !value)} style={styles.memoryButton}><Text style={styles.memoryButtonText}>{memorizeHidden ? `👁️ ${tr("Reveal", "إظهار")}` : `🙈 ${tr("Hide Arabic", "إخفاء النص")}`}</Text></Pressable></View>{getSurahAyahs(memorizeRange.surah).slice(memorizeRange.start - 1, memorizeRange.end).map((ayah) => <View key={refKey(ayah)} style={styles.memoryCard}><Text style={styles.bookmarkRef}>{num(ayah.ayah)}</Text><Text style={[styles.memoryArabic, memorizeHidden && styles.hidden]}>{memorizeHidden ? "••••••••••••••••" : ayah.text}</Text></View>)}</ScrollView>
   ) : <View style={styles.centered}><Text style={styles.big}>📿</Text><Text style={styles.centerTitle}>{tr("Choose an ayah first", "اختر آية أولاً")}</Text><Pressable onPress={() => setScreen("surahs")} style={styles.primary}><Text style={styles.primaryText}>{tr("Choose Surah", "اختر سورة")}</Text></Pressable></View>;
 
+  const closeReciterPicker = () => { setReciterPickerOpen(false); setReciterQuery(""); };
+  const closeQuranMenuLayer = () => {
+    if (reciterPickerOpen) closeReciterPicker();
+    else setMenuOpen(false);
+  };
+  const menuQuickChoices = [
+    { screen: "surahs", label: tr("Surahs", "السور") },
+    { screen: "search", label: tr("Search", "بحث") },
+    { screen: "bookmarks", label: tr("Bookmarks", "العلامات") },
+    { screen: "radio", label: tr("Radio", "الإذاعة") }
+  ] as const;
+  const chooseReciter = (id: string) => {
+    if (id !== audioPrefs.reciter) updateReciter(id);
+    closeReciterPicker();
+  };
+
   const menu = (
-    <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-      <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
-        <Pressable style={styles.menuSheet} onPress={(event) => event.stopPropagation()}>
-          <View style={styles.menuHero}><View style={styles.menuMoon}><Text style={styles.menuMoonText}>☾</Text></View><View style={styles.topCopy}><Text style={[styles.menuTitle, ar && styles.rtl]}>{tr("Qur’an Menu", "قائمة القرآن")}</Text><Text style={[styles.menuSubtitle, ar && styles.rtl]}>{tr("Read, listen and navigate", "قراءة واستماع وتنقل")}</Text></View><Pressable onPress={() => setMenuOpen(false)} style={styles.menuClose}><Text style={styles.menuCloseText}>×</Text></Pressable></View>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.menuContent}>
-            <Text style={styles.menuSectionLabel}>{tr("QUICK ACCESS", "وصول سريع")}</Text>
-            <View style={styles.menuQuickGrid}><Pressable onPress={() => { setScreen("surahs"); setMenuOpen(false); }} style={styles.menuQuickCard}><Text style={styles.menuQuickIcon}>🕋</Text><Text style={styles.menuQuickTitle}>{tr("Surahs", "السور")}</Text></Pressable><Pressable onPress={() => { setScreen("search"); setMenuOpen(false); }} style={styles.menuQuickCard}><Text style={styles.menuQuickIcon}>⌕</Text><Text style={styles.menuQuickTitle}>{tr("Search", "بحث")}</Text></Pressable><Pressable onPress={() => { setScreen("bookmarks"); setMenuOpen(false); }} style={styles.menuQuickCard}><Text style={styles.menuQuickIcon}>🔖</Text><Text style={styles.menuQuickTitle}>{tr("Bookmarks", "العلامات")}</Text></Pressable><Pressable onPress={() => { setScreen("radio"); setMenuOpen(false); }} style={[styles.menuQuickCard, styles.menuQuickRadio]}><Text style={styles.menuQuickIcon}>📻</Text><Text style={styles.menuQuickTitle}>{tr("Qur’an Radio", "إذاعة القرآن")}</Text></Pressable></View>
-
-            <View style={styles.menuElegantCard}><View style={styles.menuCardHeader}><View style={styles.menuCardIcon}><Text>🎧</Text></View><View style={styles.topCopy}><Text style={styles.menuCardTitle}>{tr("Listening", "الاستماع")}</Text><Text style={styles.menuCardSubtitle}>{ar ? activeReciter.ar : activeReciter.en} · {audioPrefs.speed.toFixed(1)}×</Text></View></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reciterRow}>{RECITERS.map((item) => <Pressable key={item.id} onPress={() => updateReciter(item.id)} style={[styles.reciterChip, audioPrefs.reciter === item.id && styles.reciterChipActive]}><Text style={[styles.reciterChipText, audioPrefs.reciter === item.id && styles.reciterChipTextActive]}>{ar ? item.ar : item.en}</Text></Pressable>)}</ScrollView><View style={styles.speedRow}><Text style={styles.speedLabel}>{tr("Speed", "السرعة")}</Text><Pressable onPress={() => updateSpeed(audioPrefs.speed - 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>−</Text></Pressable><Text style={styles.speedValue}>{audioPrefs.speed.toFixed(1)}×</Text><Pressable onPress={() => updateSpeed(audioPrefs.speed + 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>+</Text></Pressable></View>{activeAyah ? <View style={styles.transport}><Pressable onPress={() => QuranAudio?.seekBy(-10000)} style={styles.transportButton}><Text>↩ 10</Text></Pressable><Pressable onPress={() => audioStatus.state === "playing" ? QuranAudio?.pause() : QuranAudio?.resume()} style={styles.transportMain}><Text>{audioStatus.state === "playing" ? "⏸" : "▶"}</Text></Pressable><Pressable onPress={() => QuranAudio?.seekBy(10000)} style={styles.transportButton}><Text>10 ↪</Text></Pressable><Pressable onPress={stopAudio} style={styles.transportButton}><Text>⏹</Text></Pressable></View> : null}</View>
-
-            <View style={styles.menuElegantCard}><View style={styles.menuCardHeader}><View style={styles.menuCardIcon}><Text>📖</Text></View><View style={styles.topCopy}><Text style={styles.menuCardTitle}>{tr("Reading", "القراءة")}</Text><Text style={styles.menuCardSubtitle}>{appearance.font === "qcf-v2" ? "King Fahad Complex V2" : appearance.font === "qcf-v1" ? "King Fahad Complex V1" : "QPC Uthmani Hafs"}</Text></View></View><Pressable onPress={() => { setMenuOpen(false); setTimeout(() => setAppearanceOpen(true), 100); }} style={styles.menuSettingRow}><View style={styles.settingGlyph}><Text style={styles.settingGlyphText}>Aa</Text></View><View style={styles.topCopy}><Text style={styles.menuSettingTitle}>{tr("Font, Tajweed & page style", "الخط والتجويد وشكل الصفحة")}</Text><Text style={styles.menuSettingMeta}>{appearance.fontSize} · {appearance.tajweed ? tr("Tajweed on", "التجويد مفعّل") : tr("Tajweed off", "التجويد متوقف")} · {spreadMode ? tr("Open book", "كتاب مفتوح") : tr("Single page", "صفحة واحدة")} · {appearance.browseMode === "horizontal" ? tr("Swipe", "سحب أفقي") : tr("Scroll", "تمرير رأسي")}</Text></View><Text style={styles.menuChevron}>{ar ? "‹" : "›"}</Text></Pressable><View style={styles.readerModeRow}><Pressable onPress={() => persistAudioPrefs({ readerMode: "mushaf" })} style={[styles.readerModeButton, audioPrefs.readerMode === "mushaf" && styles.readerModeButtonActive]}><Text style={[styles.readerModeText, audioPrefs.readerMode === "mushaf" && styles.readerModeTextActive]}>📖 {tr("Mushaf", "المصحف")}</Text></Pressable><Pressable onPress={() => persistAudioPrefs({ readerMode: "study" })} style={[styles.readerModeButton, audioPrefs.readerMode === "study" && styles.readerModeButtonActive]}><Text style={[styles.readerModeText, audioPrefs.readerMode === "study" && styles.readerModeTextActive]}>📿 {tr("Study", "الدراسة")}</Text></Pressable></View><View style={styles.highlightRow}><View style={styles.topCopy}><Text style={styles.highlightTitle}>{tr("Follow recitation", "متابعة التلاوة")}</Text><Text style={styles.highlightMeta}>{tr("Highlight the ayah being recited", "تمييز الآية التي تتم تلاوتها")}</Text></View><Switch value={audioPrefs.highlightAudio} onValueChange={(value) => persistAudioPrefs({ highlightAudio: value })} /></View></View>
-
-            <View style={styles.menuElegantCard}><Text style={styles.menuCardTitle}>🧭 {tr("Go to Mushaf page", "الذهاب إلى صفحة المصحف")}</Text><View style={styles.jumpRow}><TextInput value={pageJump} onChangeText={setPageJump} keyboardType="number-pad" placeholder="1–604" style={styles.pageInput} /><Pressable onPress={() => { const page = clamp(Number(pageJump) || 1, 1, 604); const start = pages[page - 1]; if (start) openReader(start.surah, start.ayah, screen); setMenuOpen(false); }} style={styles.jumpButton}><Text style={styles.jumpButtonText}>{tr("Go", "اذهب")}</Text></Pressable></View></View>
-
-            <Pressable onPress={() => { setMenuOpen(false); onBackHome(); }} style={styles.returnWopt}><Text style={styles.returnWoptText}>⌂ {tr("Return to Hassoun Home", "العودة إلى الرئيسية")}</Text></Pressable>
-          </ScrollView>
+    <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={closeQuranMenuLayer}>
+      <Pressable style={styles.menuBackdrop} onPress={closeQuranMenuLayer} accessible={false}>
+        <Pressable style={styles.menuSheet} onPress={(event) => event.stopPropagation()} accessible={false}>
+          {reciterPickerOpen ? (
+            <View style={styles.reciterPicker}>
+              <View style={styles.sharedSheetHandle} />
+              <View style={styles.pickerHeader}>
+                <Text accessibilityRole="header" style={[styles.sharedSheetTitle, styles.topCopy, ar && styles.rtl]}>{tr("Choose a reciter", "اختر قارئاً")}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Back to Qur’an menu", "العودة إلى قائمة القرآن")} onPress={closeReciterPicker} style={styles.pickerClose}><Text style={styles.menuChevron}>×</Text></Pressable>
+              </View>
+              <TextInput value={reciterQuery} onChangeText={setReciterQuery} autoCorrect={false} autoCapitalize="none"
+                accessibilityLabel={tr("Search reciters", "البحث عن قارئ")} placeholder={tr("Search reciters", "البحث عن قارئ")}
+                placeholderTextColor="#53635b" style={[styles.reciterSearch, ar && styles.rtl]} />
+              <ScrollView style={styles.reciterResults} keyboardShouldPersistTaps="handled">
+                {filterReciters(reciterQuery).map(item => {
+                  const selected = item.id === audioPrefs.reciter;
+                  return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+                    onPress={() => chooseReciter(item.id)} style={[styles.reciterOption, selected && styles.reciterOptionSelected]}>
+                    <View style={styles.topCopy}>
+                      <Text style={[styles.menuSettingTitle, ar && styles.rtl]}>{ar ? item.ar : item.en}</Text>
+                      {selected ? <Text style={[styles.menuSettingMeta, ar && styles.rtl]}>{tr("Selected", "محدد")}</Text> : null}
+                    </View>
+                    {selected ? <Text accessible={false} style={styles.reciterCheck}>✓</Text> : null}
+                  </Pressable>;
+                })}
+                {!filterReciters(reciterQuery).length ? <Text style={[styles.empty, ar && styles.rtl]}>{tr("No matching reciters", "لم يُعثر على قارئ مطابق")}</Text> : null}
+              </ScrollView>
+            </View>
+          ) : (
+            <>
+              <View style={[styles.menuHero, styles.compactMenuHero]}>
+                <View style={styles.topCopy}><Text style={[styles.menuTitle, ar && styles.rtl]}>{tr("Qur’an Menu", "قائمة القرآن")}</Text><Text style={[styles.menuSubtitle, ar && styles.rtl]}>{tr("Read, listen and navigate", "قراءة واستماع وتنقل")}</Text></View>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Close menu", "إغلاق القائمة")} onPress={closeQuranMenuLayer} style={styles.menuClose}><Text style={styles.menuCloseText}>×</Text></Pressable>
+              </View>
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.compactMenuContent}>
+                <Text style={[styles.menuSectionLabel, ar && styles.rtl]}>{tr("QUICK ACCESS", "وصول سريع")}</Text>
+                <View style={styles.compactMenuShortcuts}>
+                  {menuQuickChoices.map(choice => <Pressable key={choice.screen} accessibilityRole="button" accessibilityLabel={choice.label} onPress={() => { setScreen(choice.screen); setMenuOpen(false); }} style={styles.compactMenuShortcut}>
+                    <QuranMenuShortcutIcon kind={choice.screen} /><Text numberOfLines={1} style={styles.compactMenuLabel}>{choice.label}</Text>
+                  </Pressable>)}
+                </View>
+                <Text style={[styles.menuSectionLabel, ar && styles.rtl]}>{tr("LISTENING", "الاستماع")}</Text>
+                <View style={styles.compactMenuCard}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr(`Choose reciter, current: ${activeReciter.en}`, `اختر قارئاً، القارئ الحالي: ${activeReciter.ar}`)}
+                    onPress={() => { setReciterQuery(""); setReciterPickerOpen(true); }} style={styles.menuReciterSelect}>
+                    <View style={styles.topCopy}><Text style={[styles.menuSettingMeta, ar && styles.rtl]}>{tr("Reciter", "القارئ")}</Text><Text style={[styles.menuSettingTitle, ar && styles.rtl]}>{ar ? activeReciter.ar : activeReciter.en}</Text></View>
+                    <Text accessible={false} style={styles.menuChevron}>⌄</Text>
+                  </Pressable>
+                  <View style={[styles.speedRow, styles.compactMenuDivider]}><Text style={styles.speedLabel}>{tr("Playback speed", "سرعة التشغيل")}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={tr("Slow down", "إبطاء")} onPress={() => updateSpeed(audioPrefs.speed - 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>−</Text></Pressable>
+                    <Text style={styles.speedValue}>{audioPrefs.speed.toFixed(1)}×</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={tr("Speed up", "تسريع")} onPress={() => updateSpeed(audioPrefs.speed + 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>+</Text></Pressable>
+                  </View>
+                  <View style={styles.highlightRow}><View style={styles.topCopy}><Text style={styles.highlightTitle}>{tr("Follow recitation", "متابعة التلاوة")}</Text></View>
+                    <Switch accessibilityLabel={tr("Follow recitation", "متابعة التلاوة")} value={audioPrefs.highlightAudio} onValueChange={(value) => persistAudioPrefs({ highlightAudio: value })} />
+                  </View>
+                  {activeAyah ? <View style={styles.transport}>
+                    <Pressable onPress={() => QuranAudio?.seekBy(-10000)} style={styles.transportButton}><Text>↩ 10</Text></Pressable>
+                    <Pressable onPress={() => audioStatus.state === "playing" ? QuranAudio?.pause() : QuranAudio?.resume()} style={styles.transportMain}><Text>{audioStatus.state === "playing" ? "⏸" : "▶"}</Text></Pressable>
+                    <Pressable onPress={() => QuranAudio?.seekBy(10000)} style={styles.transportButton}><Text>10 ↪</Text></Pressable>
+                    <Pressable onPress={stopAudio} style={styles.transportButton}><Text>⏹</Text></Pressable>
+                  </View> : null}
+                </View>
+                <Text style={[styles.menuSectionLabel, ar && styles.rtl]}>{tr("READING LAYOUT", "تخطيط القراءة")}</Text>
+                <View style={styles.compactMenuCard}>
+                  <Pressable accessibilityRole="button" onPress={() => { setMenuOpen(false); setTimeout(() => setAppearanceOpen(true), 100); }} style={styles.menuReciterSelect}>
+                    <View style={styles.topCopy}><Text style={[styles.menuSettingTitle, ar && styles.rtl]}>{tr("Appearance", "المظهر")}</Text><Text style={[styles.menuSettingMeta, ar && styles.rtl]}>{tr("Font, Tajweed and page layout", "الخط والتجويد وتخطيط الصفحة")}</Text></View>
+                    <Text accessible={false} style={styles.menuChevron}>{ar ? "‹" : "›"}</Text>
+                  </Pressable>
+                  <View style={styles.readerModeRow}>
+                    {(["mushaf", "study"] as const).map(mode => {
+                      const selected = audioPrefs.readerMode === mode;
+                      return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+                        onPress={() => persistAudioPrefs({ readerMode: mode })} style={[styles.readerModeButton, selected && styles.readerModeButtonActive]}>
+                        <Text style={[styles.readerModeText, selected && styles.readerModeTextActive]}>{mode === "mushaf" ? tr("Mushaf", "المصحف") : tr("Study", "الدراسة")}</Text>
+                      </Pressable>;
+                    })}
+                  </View>
+                </View>
+                <Text style={[styles.menuSectionLabel, ar && styles.rtl]}>{tr("GO TO PAGE", "الذهاب إلى صفحة")}</Text>
+                <View style={[styles.compactMenuCard, styles.compactPageCard]}><View style={styles.jumpRow}>
+                  <TextInput accessibilityLabel={tr("Mushaf page number", "رقم صفحة المصحف")} value={pageJump} onChangeText={setPageJump} keyboardType="number-pad" placeholder="1–604" style={styles.pageInput} />
+                  <Pressable accessibilityRole="button" onPress={() => { const page = clamp(Number(asciiDigits(pageJump)) || 1, 1, 604); const start = pages[page - 1]; if (start) openReader(start.surah, start.ayah, screen); setMenuOpen(false); }} style={styles.jumpButton}><Text style={styles.jumpButtonText}>{tr("Go", "اذهب")}</Text></Pressable>
+                </View></View>
+                <Pressable accessibilityRole="button" onPress={() => { setMenuOpen(false); onBackHome(); }} style={styles.returnWopt}><Text style={styles.returnWoptText}>⌂ {tr("Return to Hassoun Home", "العودة إلى الرئيسية")}</Text></Pressable>
+              </ScrollView>
+            </>
+          )}
         </Pressable>
       </Pressable>
     </Modal>
@@ -1412,6 +1528,32 @@ const styles = StyleSheet.create({
   memoryWrap: { paddingBottom: 22 }, memoryControls: { flexDirection: "row", gap: 8, margin: 12 }, memoryButton: { flex: 1, minHeight: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#edf5f1" }, memoryButtonText: { color: "#31564b", fontSize: 9, fontWeight: "900" }, memoryCard: { backgroundColor: "#fff", borderRadius: 19, borderWidth: 1, borderColor: "#e0ddd4", padding: 15, marginHorizontal: 12, marginBottom: 8 }, memoryArabic: { color: "#183e34", fontSize: 28, lineHeight: 48, textAlign: "right", writingDirection: "rtl", marginTop: 7 }, hidden: { color: "#9ca6a1", textAlign: "center", letterSpacing: 3 },
   miniPlayer: { position: "absolute", left: 70, right: 70, bottom: 8, minHeight: 48, borderRadius: 28, backgroundColor: "rgba(16,63,53,.96)", paddingHorizontal: 9, paddingVertical: 6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1, borderColor: "rgba(255,255,255,.12)", shadowColor: "#000", shadowOpacity: .22, shadowRadius: 9, shadowOffset: { width: 0, height: 4 }, elevation: 12, zIndex: 50 }, playerHeader: { flexDirection: "row", alignItems: "center", gap: 9 }, playerBadge: { width: 36, height: 36, borderRadius: 13, backgroundColor: "rgba(255,255,255,.1)", alignItems: "center", justifyContent: "center" }, playerBadgeText: { fontSize: 17 }, miniCopy: { flex: 1 }, miniEyebrow: { color: "#b8d7ce", fontSize: 7, fontWeight: "900" }, miniTitle: { color: "#fff", fontSize: 11, fontWeight: "900", marginTop: 2 }, miniMeta: { color: "#a9c7be", fontSize: 7, marginTop: 2 }, playerMore: { width: 34, height: 34, borderRadius: 12, backgroundColor: "rgba(255,255,255,.08)", alignItems: "center", justifyContent: "center" }, playerMoreText: { color: "#d5e5df", fontSize: 13, fontWeight: "900" }, playerTransport: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 }, playerControl: { width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(255,255,255,.09)", alignItems: "center", justifyContent: "center" }, playerControlDisabled: { opacity: .35 }, playerControlText: { color: "#e4efeb", fontSize: 9, fontWeight: "900" }, playerControlArrow: { color: "#fff", fontSize: 25, lineHeight: 27, fontWeight: "700" }, playerMain: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" }, playerMainText: { color: "#0b654f", fontSize: 17, fontWeight: "900" }, playerSpeedPill: { minWidth: 42, height: 38, borderRadius: 19, backgroundColor: "#dcebe5", alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }, playerSpeedText: { color: "#17483c", fontSize: 8, fontWeight: "900" },
   quranDock: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: "#ddd9d0" }, quranDockIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: "#0b654f", alignItems: "center", justifyContent: "center" }, quranDockIconText: { color: "#fff", fontSize: 17, fontWeight: "900" }, quranDockText: { flex: 1, color: "#173f35", fontSize: 12, fontWeight: "900" }, quranDockArrow: { color: "#0b654f", fontSize: 25 },
+  compactMenuHero: { minHeight: 68 },
+  compactMenuContent: { paddingHorizontal: 16, paddingTop: 17, paddingBottom: 30 },
+  compactMenuShortcuts: { flexDirection: "row", gap: 6, marginTop: 8, marginBottom: 17 },
+  compactMenuShortcut: { flex: 1, minWidth: 0, minHeight: 55, paddingHorizontal: 2, borderRadius: 13, borderWidth: 1, borderColor: "#dedfd7", backgroundColor: "#fffdf8", alignItems: "center", justifyContent: "center", gap: 3 },
+  menuIconCanvas: { width: 22, height: 20, alignItems: "center", justifyContent: "center" },
+  menuIconSearchRing: { position: "absolute", top: 2, left: 4, width: 11, height: 11, borderRadius: 6, borderWidth: 1.5, borderColor: "#0b654f" },
+  menuIconSearchHandle: { position: "absolute", top: 13, left: 13, width: 6, height: 1.5, borderRadius: 1, backgroundColor: "#0b654f", transform: [{ rotate: "45deg" }] },
+  menuIconBookmark: { position: "absolute", top: 2, width: 11, height: 14, borderTopLeftRadius: 2, borderTopRightRadius: 2, borderTopWidth: 1.5, borderLeftWidth: 1.5, borderRightWidth: 1.5, borderColor: "#0b654f" },
+  menuIconBookmarkNotch: { position: "absolute", top: 13, width: 7, height: 7, borderLeftWidth: 1.5, borderTopWidth: 1.5, borderColor: "#0b654f", transform: [{ rotate: "45deg" }] },
+  menuIconAntenna: { position: "absolute", top: 3, left: 5, width: 11, height: 1, backgroundColor: "#0b654f", transform: [{ rotate: "-21deg" }] },
+  menuIconRadio: { top: 1, width: 17, height: 11, borderRadius: 2, borderWidth: 1.5, borderColor: "#0b654f", flexDirection: "row", alignItems: "center", justifyContent: "space-around" },
+  menuIconRadioDial: { width: 5, height: 5, borderWidth: 1, borderRadius: 3, borderColor: "#0b654f" },
+  menuIconRadioSpeaker: { width: 4, height: 4, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#0b654f" },
+  compactMenuLabel: { color: "#173f35", fontSize: 10, fontWeight: "800" },
+  compactMenuCard: { borderRadius: 17, borderWidth: 1, borderColor: "#dedfd7", backgroundColor: "#fffdf8", marginTop: 7, marginBottom: 16, paddingHorizontal: 12, paddingBottom: 3 },
+  menuReciterSelect: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 7 },
+  compactMenuDivider: { borderTopWidth: 1, borderTopColor: "#dedfd7", paddingTop: 7 },
+  compactPageCard: { paddingBottom: 9 },
+  reciterPicker: { backgroundColor: "#fffdf8", padding: 17, paddingBottom: 22 },
+  pickerHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
+  pickerClose: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
+  reciterSearch: { minHeight: 45, borderRadius: 12, paddingHorizontal: 13, backgroundColor: "#e8f2ed", color: "#173f35", fontSize: 16, marginBottom: 9 },
+  reciterResults: { maxHeight: 390, flexShrink: 1 },
+  reciterOption: { minHeight: 49, paddingHorizontal: 12, paddingVertical: 7, alignItems: "center", flexDirection: "row", gap: 8, borderBottomWidth: 1, borderBottomColor: "#e7e5db" },
+  reciterOptionSelected: { backgroundColor: "#e4f1e9", borderRadius: 12, borderBottomColor: "transparent" },
+  reciterCheck: { color: "#0b654f", fontSize: 17, fontWeight: "900" },
   menuBackdrop: { flex: 1, backgroundColor: "rgba(20,29,26,.48)", justifyContent: "flex-end" }, menuSheet: { maxHeight: "90%", backgroundColor: "#f8f6f0", borderTopLeftRadius: 30, borderTopRightRadius: 30, overflow: "hidden" }, menuHero: { minHeight: 82, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, backgroundColor: "#0b654f" }, menuMoon: { width: 48, height: 48, borderRadius: 17, backgroundColor: "rgba(255,255,255,.12)", alignItems: "center", justifyContent: "center" }, menuMoonText: { color: "#f1d58d", fontSize: 29 }, menuTitle: { color: "#fff", fontSize: 21, fontWeight: "900" }, menuSubtitle: { color: "#c8e0d8", fontSize: 9, marginTop: 3 }, menuClose: { width: 40, height: 40, borderRadius: 14, backgroundColor: "rgba(255,255,255,.12)", alignItems: "center", justifyContent: "center" }, menuCloseText: { color: "#fff", fontSize: 24, lineHeight: 26 }, menuContent: { padding: 15, paddingBottom: 28 }, menuSectionLabel: { color: "#997b43", fontSize: 8, fontWeight: "900", letterSpacing: 1, marginBottom: 8 }, menuQuickGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 }, menuQuickCard: { width: "48%", minHeight: 78, borderRadius: 18, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e1ddd4", padding: 12, justifyContent: "center" }, menuQuickRadio: { backgroundColor: "#f4efe2", borderColor: "#e1d5bd" }, menuQuickIcon: { fontSize: 21 }, menuQuickTitle: { color: "#173f35", fontSize: 11, fontWeight: "900", marginTop: 5 }, menuElegantCard: { marginTop: 10, borderRadius: 21, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e1ddd4", padding: 13 }, menuCardHeader: { flexDirection: "row", alignItems: "center", gap: 10 }, menuCardIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: "#edf5f1", alignItems: "center", justifyContent: "center" }, menuCardTitle: { color: "#173f35", fontSize: 13, fontWeight: "900" }, menuCardSubtitle: { color: "#83908a", fontSize: 8, marginTop: 2 }, speedRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 11 }, speedLabel: { flex: 1, color: "#53645e", fontSize: 9, fontWeight: "900" }, speedButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: "#edf5f1", alignItems: "center", justifyContent: "center" }, speedButtonText: { color: "#0b654f", fontSize: 20, fontWeight: "900" }, speedValue: { minWidth: 46, textAlign: "center", color: "#173f35", fontSize: 10, fontWeight: "900" }, transport: { flexDirection: "row", gap: 6, marginTop: 10 }, transportButton: { flex: 1, minHeight: 41, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#edf5f1" }, transportMain: { width: 50, minHeight: 41, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#0b654f" }, menuSettingRow: { minHeight: 64, marginTop: 10, borderRadius: 16, backgroundColor: "#f5f5f1", flexDirection: "row", alignItems: "center", gap: 10, padding: 10 }, settingGlyph: { width: 41, height: 41, borderRadius: 13, backgroundColor: "#0b654f", alignItems: "center", justifyContent: "center" }, settingGlyphText: { color: "#fff", fontSize: 13, fontWeight: "900" }, menuSettingTitle: { color: "#173f35", fontSize: 10, fontWeight: "900" }, menuSettingMeta: { color: "#84908b", fontSize: 8, marginTop: 2 }, menuChevron: { color: "#0b654f", fontSize: 23 }, readerModeRow: { flexDirection: "row", gap: 7, marginTop: 9 }, readerModeButton: { flex: 1, minHeight: 42, borderRadius: 13, backgroundColor: "#f4f4f0", alignItems: "center", justifyContent: "center" }, readerModeButtonActive: { backgroundColor: "#0b654f" }, readerModeText: { color: "#53645e", fontSize: 9, fontWeight: "900" }, readerModeTextActive: { color: "#fff" }, highlightRow: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#ece8df" }, highlightTitle: { color: "#244b40", fontSize: 9, fontWeight: "900" }, highlightMeta: { color: "#84908b", fontSize: 7, marginTop: 2 }, jumpRow: { flexDirection: "row", gap: 8, marginTop: 9 }, pageInput: { flex: 1, height: 45, borderRadius: 13, borderWidth: 1, borderColor: "#ded9cf", backgroundColor: "#f9f8f5", paddingHorizontal: 12 }, jumpButton: { width: 80, height: 45, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#0b654f" }, jumpButtonText: { color: "#fff", fontWeight: "900" }, returnWopt: { minHeight: 48, marginTop: 12, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "#ebe7dd" }, returnWoptText: { color: "#53645e", fontSize: 10, fontWeight: "900" },
   disabled: { opacity: .35 }
 });
