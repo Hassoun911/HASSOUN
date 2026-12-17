@@ -31,7 +31,8 @@ jobs:
           node - "$RUNNER_TEMP/build.json" <<'JS'
           const b = JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8'));
           (async () => {
-            const files = b.logFiles ?? [];
+            const files = b.logFileUrls ?? b.logFiles ?? [];
+            if(!files.length) console.log('Build metadata keys:',Object.keys(b).join(', '));
             console.log("Expo log count:",files.length);
             for (const file of files) {
               try {
@@ -49,6 +50,7 @@ jobs:
           JS
 
       - name: Reproduce production bundle without Expo build charges
+        if: ${{ false }}
         working-directory: mobile
         env:
           CI: '1'
