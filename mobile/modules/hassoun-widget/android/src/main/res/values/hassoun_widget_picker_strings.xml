@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="hassoun_picker_wide_description">Next prayer, Adhan time and countdown. Dates and all five prayers when there’s room.</string>
+  <string name="hassoun_picker_square_description">Next prayer, Adhan time and countdown. Date when there’s room.</string>
+  <string name="hassoun_picker_vertical_description">Next prayer, Adhan time and countdown. Dates and a five-prayer list when there’s room.</string>
+  <string name="hassoun_picker_slim_description">Next prayer, Adhan time and countdown only.</string>
+</resources>

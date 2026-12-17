@@ -8,7 +8,8 @@
   android:targetCellHeight="1"
   android:updatePeriodMillis="1800000"
   android:initialLayout="@layout/hassoun_widget_preview_slim"
-  android:previewLayout="@layout/hassoun_widget_preview_slim"
+  android:previewLayout="@layout/hassoun_picker_slim"
+  android:previewImage="@drawable/hassoun_picker_slim"
   android:resizeMode="horizontal|vertical"
   android:widgetCategory="home_screen"
-  android:description="@string/hassoun_widget_description" />
+  android:description="@string/hassoun_picker_slim_description" />
