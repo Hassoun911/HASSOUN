@@ -1,8 +1,11 @@
 import type { Env } from "./types";
+import { TRIVIA_BANK } from "./gamesTriviaBank";
+import { EXTRA_IMPOSTER, EXTRA_CLUE, EXTRA_PUZZLES } from "./gamesExtraBank";
 
 type GameType = "trivia" | "imposter" | "clue" | "wordrace" | "wordpuzzle";
 type GameCategory = "islamic" | "sports" | "general";
 type Localized = { en: string; ar: string };
+type Difficulty = "easy" | "hard";
 type RoomStatus = "lobby" | "playing" | "finished";
 
 type RoomRow = {
@@ -28,7 +31,10 @@ type PlayerRow = {
 
 type WordRaceEntry = Record<string, string>;
 type GameState = {
-  phase?: "lobby" | "question" | "discussion" | "clue" | "wordrace" | "puzzle" | "results";
+  phase?: "lobby" | "question" | "discussion" | "clue" | "wordrace" | "puzzle" | "review" | "results";
+  difficulty?: Difficulty;
+  usedIndices?: number[];
+  firstIndex?: number;
   round?: number;
   maxRounds?: number;
   index?: number;
@@ -98,7 +104,7 @@ const LETTERS: Localized[] = [
   { en: "K", ar: "ك" }, { en: "M", ar: "م" }, { en: "N", ar: "ن" }, { en: "H", ar: "ه" }
 ];
 
-const WORD_PUZZLES: Array<{ clue: Localized; answer: Localized }> = [
+const LEGACY_PUZZLES: Array<{ clue: Localized; answer: Localized }> = [
   { clue: { en: "The direction Muslims face in prayer", ar: "الجهة التي يتوجه إليها المسلم في الصلاة" }, answer: { en: "QIBLA", ar: "قبلة" } },
   { clue: { en: "Month of fasting", ar: "شهر الصيام" }, answer: { en: "RAMADAN", ar: "رمضان" } },
   { clue: { en: "Call to prayer", ar: "النداء إلى الصلاة" }, answer: { en: "ADHAN", ar: "أذان" } },
@@ -108,6 +114,34 @@ const WORD_PUZZLES: Array<{ clue: Localized; answer: Localized }> = [
   { clue: { en: "Breaking the fast at sunset", ar: "كسر الصيام عند المغرب" }, answer: { en: "IFTAR", ar: "إفطار" } },
   { clue: { en: "Purification before Salah", ar: "الطهارة قبل الصلاة" }, answer: { en: "WUDU", ar: "وضوء" } }
 ];
+
+const WORD_PUZZLES = [...LEGACY_PUZZLES, ...EXTRA_PUZZLES];
+for (const category of ["islamic", "sports"] as const) {
+  IMPOSTER_WORDS[category] = [...IMPOSTER_WORDS[category], ...EXTRA_IMPOSTER[category]];
+  CLUE_WORDS[category] = [...CLUE_WORDS[category], ...EXTRA_CLUE[category]];
+}
+function triviaFor(room: RoomRow, state: GameState) {
+  const category = room.category === "sports" ? "sports" : "islamic";
+  const bank = state.difficulty ? TRIVIA_BANK[category][state.difficulty] : TRIVIA[category];
+  return bank[(state.index ?? 0) % bank.length]!;
+}
+function chooseIndex(length: number, previous: GameState, recent: number[]) {
+  const all = Array.from({ length }, (_, i) => i);
+  let choices = all.filter(i => !previous.usedIndices?.includes(i));
+  if (!choices.length) choices = all.filter(i => length === 1 || i !== previous.index);
+  const fresh = choices.filter(i => !recent.includes(i));
+  if (fresh.length) choices = fresh;
+  const index = choices[randomIndex(choices.length)]!;
+  const usedIndices = (previous.usedIndices?.length ?? 0) < length ? [...(previous.usedIndices ?? []), index] : [index];
+  return { index, usedIndices, firstIndex: previous.firstIndex ?? index };
+}
+async function recentRoomIndices(env: Env, room: RoomRow, difficulty: Difficulty) {
+  const rows = await env.DB.prepare("SELECT state_json FROM game_rooms WHERE host_player_id=? AND game_type=? AND category=? AND code<>? ORDER BY updated_at DESC LIMIT 8")
+    .bind(room.host_player_id, room.game_type, room.category, room.code).all<{ state_json: string }>();
+  return (rows.results ?? []).map(row => parseState(row.state_json))
+    .filter(state => room.game_type !== "trivia" || state.difficulty === difficulty)
+    .flatMap(state => typeof state.firstIndex === "number" ? [state.firstIndex] : []).slice(0, 3);
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -147,13 +181,16 @@ function startsWithLetter(value: string, letter: Localized) {
   const n = normalize(value); if (!n) return false;
   return n.startsWith(normalize(letter.en)) || n.startsWith(normalize(letter.ar));
 }
-function shuffleWord(value: string) {
+function shuffleWord(value: string, seed: string) {
+  let hash = 2166136261;
+  for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   const chars = [...value];
   for (let i = chars.length - 1; i > 0; i--) {
-    const j = randomIndex(i + 1); [chars[i], chars[j]] = [chars[j]!, chars[i]!];
+    hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+    const j = (hash >>> 0) % (i + 1); [chars[i], chars[j]] = [chars[j]!, chars[i]!];
   }
   const mixed = chars.join("");
-  return normalize(mixed) === normalize(value) && chars.length > 2 ? [...chars.slice(1), chars[0]!].join("") : mixed;
+  return normalize(mixed) === normalize(value) && chars.length > 1 ? [...chars.slice(1), chars[0]!].join("") : mixed;
 }
 
 async function roomByCode(env: Env, code: string) {
@@ -172,25 +209,30 @@ async function settingFor(env: Env, gameType: GameType) {
     ?? { enabled: 1, max_rounds: DEFAULT_ROUNDS };
 }
 
-function newRound(room: RoomRow, players: PlayerRow[], round: number, maxRounds: number): GameState {
+function newRound(room: RoomRow, players: PlayerRow[], round: number, maxRounds: number, recent: number[] = []): GameState {
+  const stored = parseState(room.state_json);
+  const previous = round === 1 ? {} : stored;
+  const difficulty = stored.difficulty ?? "easy";
+  const category = room.category === "sports" ? "sports" : "islamic";
   if (room.game_type === "trivia") {
-    const bank = TRIVIA[room.category === "sports" ? "sports" : "islamic"];
-    return { phase: "question", round, maxRounds, index: roundIndex(round, bank.length), answers: {}, endsAt: Date.now() + 20_000 };
+    const pick = chooseIndex(TRIVIA_BANK[category][difficulty].length, stored.difficulty ? previous : {}, recent);
+    return { phase: "question", round, maxRounds, difficulty, ...pick, answers: {}, endsAt: Date.now() + 20_000 };
   }
   if (room.game_type === "imposter") {
-    const bank = IMPOSTER_WORDS[room.category === "sports" ? "sports" : "islamic"];
+    const pick = chooseIndex(IMPOSTER_WORDS[category].length, previous, recent);
     const imposter = players[randomIndex(players.length)]!;
-    return { phase: "discussion", round, maxRounds, index: roundIndex(round, bank.length), votes: {}, imposterId: imposter.player_id, endsAt: Date.now() + 60_000 };
+    return { phase: "discussion", round, maxRounds, ...pick, votes: {}, imposterId: imposter.player_id, endsAt: Date.now() + 60_000 };
   }
   if (room.game_type === "clue") {
-    const bank = CLUE_WORDS[room.category === "sports" ? "sports" : "islamic"];
+    const pick = chooseIndex(CLUE_WORDS[category].length, previous, recent);
     const active = players[roundIndex(round, players.length)]!;
-    return { phase: "clue", round, maxRounds, index: roundIndex(round, bank.length), activePlayerId: active.player_id, endsAt: Date.now() + 60_000 };
+    return { phase: "clue", round, maxRounds, ...pick, activePlayerId: active.player_id, endsAt: Date.now() + 60_000 };
   }
   if (room.game_type === "wordrace") {
-    return { phase: "wordrace", round, maxRounds, letter: LETTERS[roundIndex(round + randomIndex(LETTERS.length), LETTERS.length)]!, wordRaceAnswers: {}, endsAt: Date.now() + 90_000 };
+    const pick = chooseIndex(LETTERS.length, previous, recent);
+    return { phase: "wordrace", round, maxRounds, ...pick, letter: LETTERS[pick.index]!, wordRaceAnswers: {}, endsAt: Date.now() + 90_000 };
   }
-  return { phase: "puzzle", round, maxRounds, index: roundIndex(round + randomIndex(WORD_PUZZLES.length), WORD_PUZZLES.length), textAnswers: {}, endsAt: Date.now() + 30_000 };
+  return { phase: "puzzle", round, maxRounds, ...chooseIndex(WORD_PUZZLES.length, previous, recent), textAnswers: {}, endsAt: Date.now() + 30_000 };
 }
 
 async function finishRoom(env: Env, room: RoomRow, state: GameState, reason = "completed") {
@@ -240,21 +282,32 @@ async function closeClue(env: Env, room: RoomRow, state: GameState) {
   else await saveState(env, room.code, "playing", state);
 }
 
-async function closeWordRace(env: Env, room: RoomRow, state: GameState, players: PlayerRow[]) {
-  if (state.phase !== "wordrace" || !state.letter) return;
+async function beginWordRaceReview(env: Env, room: RoomRow, state: GameState) {
+  if (state.phase !== "wordrace") return;
+  state.phase = "review";
+  state.endsAt = undefined;
+  await saveState(env, room.code, "playing", state);
+}
+
+async function closeWordRace(env: Env, room: RoomRow, state: GameState, players: PlayerRow[], rejected: Record<string, unknown>) {
+  if (state.phase !== "review" || !state.letter) return;
+  const eligible = (id: string, category: string, answer: string) => {
+    const fields = rejected[id];
+    return Boolean(answer && startsWithLetter(answer, state.letter!) && !(Array.isArray(fields) && fields.includes(category)));
+  };
   const submissions = state.wordRaceAnswers ?? {};
   const scores: Record<string, Record<string, number>> = {};
   const increments: Record<string, number> = {};
   for (const category of WORD_RACE_CATEGORIES) {
     const valid = players.map((p) => ({ id: p.player_id, answer: String(submissions[p.player_id]?.[category] ?? "").trim() }))
-      .filter((x) => x.answer && startsWithLetter(x.answer, state.letter!));
+      .filter((x) => eligible(x.id, category, x.answer));
     const counts: Record<string, number> = {};
     valid.forEach((x) => { const key = normalize(x.answer); counts[key] = (counts[key] ?? 0) + 1; });
     for (const p of players) {
       scores[p.player_id] ??= {};
       const answer = String(submissions[p.player_id]?.[category] ?? "").trim();
       let points = 0;
-      if (answer && startsWithLetter(answer, state.letter)) {
+      if (eligible(p.player_id, category, answer)) {
         const same = counts[normalize(answer)] ?? 0;
         if (valid.length === 1) points = 20;
         else if (same > 1) points = 5;
@@ -286,7 +339,7 @@ async function maybeExpireRoom(env: Env, room: RoomRow) {
   if (room.game_type === "trivia") await closeTrivia(env, room, state, players);
   else if (room.game_type === "imposter") await closeImposter(env, room, state, players);
   else if (room.game_type === "clue") await closeClue(env, room, state);
-  else if (room.game_type === "wordrace") await closeWordRace(env, room, state, players);
+  else if (room.game_type === "wordrace") await beginWordRaceReview(env, room, state);
   else if (room.game_type === "wordpuzzle") await closePuzzle(env, room, state);
   return (await roomByCode(env, room.code)) ?? room;
 }
@@ -300,8 +353,7 @@ function publicRoom(room: RoomRow, players: PlayerRow[], playerId: string) {
   };
   const privateState: Record<string, unknown> = {};
   if (room.game_type === "trivia" && typeof state.index === "number") {
-    const bank = TRIVIA[room.category === "sports" ? "sports" : "islamic"];
-    const q = bank[state.index % bank.length]!;
+    const q = triviaFor(room, state);
     baseState.question = { prompt: q.prompt, choices: q.choices };
     baseState.answeredPlayerIds = Object.keys(state.answers ?? {});
     if (state.phase === "results") baseState.correctIndex = q.answer;
@@ -325,11 +377,14 @@ function publicRoom(room: RoomRow, players: PlayerRow[], playerId: string) {
     baseState.letter = state.letter ?? null;
     baseState.submittedPlayerIds = Object.keys(state.wordRaceAnswers ?? {});
     if (state.phase === "results") baseState.wordRaceScores = state.wordRaceScores ?? {};
+    if (state.phase === "review" && room.host_player_id === playerId && state.letter) {
+      baseState.wordRaceReview = Object.fromEntries(Object.entries(state.wordRaceAnswers ?? {}).map(([id, fields]) => [id, Object.fromEntries(WORD_RACE_CATEGORIES.filter(key => startsWithLetter(fields[key] ?? "", state.letter!)).map(key => [key, fields[key]]))]));
+    }
     privateState.wordRaceAnswers = state.wordRaceAnswers?.[playerId] ?? null;
   }
   if (room.game_type === "wordpuzzle" && typeof state.index === "number") {
     const puzzle = WORD_PUZZLES[state.index % WORD_PUZZLES.length]!;
-    baseState.puzzle = { clue: puzzle.clue, scrambled: { en: shuffleWord(puzzle.answer.en), ar: shuffleWord(puzzle.answer.ar) } };
+    baseState.puzzle = { clue: puzzle.clue, scrambled: { en: shuffleWord(puzzle.answer.en, room.code + ":" + state.round + ":en"), ar: shuffleWord(puzzle.answer.ar, room.code + ":" + state.round + ":ar") } };
     baseState.answeredPlayerIds = Object.keys(state.textAnswers ?? {});
     if (state.phase === "results") baseState.puzzleAnswer = puzzle.answer;
     privateState.textAnswer = state.textAnswers?.[playerId] ?? null;
@@ -337,6 +392,7 @@ function publicRoom(room: RoomRow, players: PlayerRow[], playerId: string) {
   const max = players.length ? Math.max(...players.map((p) => p.score)) : 0;
   return { room: {
     code: room.code, gameType: room.game_type, category: room.category, status: room.status, hostPlayerId: room.host_player_id,
+    difficulty: room.game_type === "trivia" ? state.difficulty ?? "easy" : undefined,
     state: baseState, private: privateState,
     players: players.map((p) => ({ id: p.player_id, name: p.name, score: p.score, isHost: p.is_host === 1 })),
     winners: room.status === "finished" ? players.filter((p) => p.score === max).map((p) => ({ id: p.player_id, name: p.name, score: p.score })) : []
@@ -354,7 +410,7 @@ async function createRoom(request: Request, env: Env) {
   if (!setting.enabled) return json({ error: "This game is currently disabled" }, 403);
   const name = cleanName(body.playerName); if (name.length < 2) return json({ error: "Enter your name" }, 400);
   let code = randomCode(); for (let i = 0; i < 5 && await roomByCode(env, code); i++) code = randomCode();
-  const state: GameState = { phase: "lobby", round: 0, maxRounds: Math.max(1, Math.min(20, setting.max_rounds || DEFAULT_ROUNDS)) };
+  const state: GameState = { difficulty: body.gameType === "trivia" ? (body.difficulty === "hard" ? "hard" : "easy") : undefined, phase: "lobby", round: 0, maxRounds: Math.max(1, Math.min(20, setting.max_rounds || DEFAULT_ROUNDS)) };
   await env.DB.batch([
     env.DB.prepare("INSERT INTO game_rooms (code,game_type,category,status,host_player_id,state_json) VALUES (?,?,?,'lobby',?,?)").bind(code, body.gameType, category, body.playerId, JSON.stringify(state)),
     env.DB.prepare("INSERT INTO game_players (room_code,player_id,name,score,is_host) VALUES (?,?,?,0,1)").bind(code, body.playerId, name)
@@ -400,8 +456,10 @@ async function action(request: Request, env: Env, code: string) {
 
   if (actionType === "start") {
     if (!isHost) return json({ error: "Only the host can start" }, 403);
-    if (players.length < 2) return json({ error: "At least 2 players are required" }, 409);
-    state = newRound(room, players, 1, state.maxRounds ?? DEFAULT_ROUNDS); await saveState(env, code, "playing", state);
+    if (room.status !== "lobby") return json({ error: "Game already started" }, 409);
+    const minimum = room.game_type === "imposter" ? 3 : 2;
+    if (players.length < minimum) return json({ error: `At least ${minimum} players are required` }, 409);
+    state = newRound(room, players, 1, state.maxRounds ?? DEFAULT_ROUNDS, await recentRoomIndices(env, room, state.difficulty ?? "easy")); await saveState(env, code, "playing", state);
   } else if (actionType === "next") {
     if (!isHost) return json({ error: "Only the host can continue" }, 403);
     if (state.phase !== "results") return json({ error: "Round is not finished" }, 409);
@@ -416,7 +474,7 @@ async function action(request: Request, env: Env, code: string) {
     const answers = { ...(state.answers ?? {}) };
     if (answers[player.player_id] === undefined) {
       answers[player.player_id] = answer;
-      const bank = TRIVIA[room.category === "sports" ? "sports" : "islamic"]; const q = bank[state.index % bank.length]!;
+      const q = triviaFor(room, state);
       if (answer === q.answer) await env.DB.prepare("UPDATE game_players SET score=score+1 WHERE room_code=? AND player_id=?").bind(code, player.player_id).run();
     }
     state.answers = answers;
@@ -444,7 +502,13 @@ async function action(request: Request, env: Env, code: string) {
     const entry: WordRaceEntry = {};
     WORD_RACE_CATEGORIES.forEach((key) => { entry[key] = typeof raw[key] === "string" ? String(raw[key]).trim().slice(0, 50) : ""; });
     state.wordRaceAnswers = { ...(state.wordRaceAnswers ?? {}), [player.player_id]: entry };
-    if (Object.keys(state.wordRaceAnswers).length >= players.length) await closeWordRace(env, room, state, players); else await saveState(env, code, "playing", state);
+    if (Object.keys(state.wordRaceAnswers).length >= players.length) await beginWordRaceReview(env, room, state); else await saveState(env, code, "playing", state);
+  } else if (actionType === "wordrace_review" && room.game_type === "wordrace") {
+    if (!isHost) return json({ error: "Only the host can review answers" }, 403);
+    if (state.phase !== "review") return json({ error: "Answers are not ready for review" }, 409);
+    const rejected = body.rejected && typeof body.rejected === "object" && !Array.isArray(body.rejected)
+      ? body.rejected as Record<string, unknown> : {};
+    await closeWordRace(env, room, state, players, rejected);
   } else if (actionType === "puzzle_answer" && room.game_type === "wordpuzzle") {
     if (state.phase !== "puzzle" || typeof state.index !== "number") return json({ error: "Puzzle is closed" }, 409);
     const text = typeof body.answer === "string" ? body.answer.trim().slice(0, 60) : ""; if (!text) return json({ error: "Enter an answer" }, 400);
