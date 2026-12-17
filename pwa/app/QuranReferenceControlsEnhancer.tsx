@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { readSharedReadingLayout, writeSharedReadingLayout } from "./quran/sharedReadingPreference";
 
 const SETTINGS_KEY = "wopt-quran-reference-reader-v2";
 
@@ -132,6 +133,7 @@ export default function QuranReferenceControlsEnhancer() {
         <section class="wopt-ref-settings" role="dialog" aria-modal="true" aria-label="Qur’an reader settings">
           <div class="wopt-ref-settings-head"><strong>Reader settings</strong><button type="button" data-setting-close>×</button></div>
           <div class="wopt-settings-grid">
+            <div class="wopt-ref-setting full"><label for="wopt-shared-layout">Shared Surah pages</label><select id="wopt-shared-layout" data-shared-reading-layout><option value="mushaf">Open original Mushaf page</option><option value="single">Open selected Surah only</option></select><small>Applies when a Surah starts on a shared page in the index. The Shared button still offers both choices.</small></div>
             <div class="wopt-ref-setting full"><label>Arabic font</label><select data-setting="font">${FONTS.map((font) => `<option value="${font}">${font}</option>`).join("")}</select></div>
             <div class="wopt-ref-setting full"><div class="wopt-ref-setting-row"><label>Arabic size</label><span data-value="size"></span></div><input data-setting="size" type="range" min="20" max="46" step="1"></div>
             <div class="wopt-ref-setting full"><div class="wopt-ref-setting-row"><label>Line spacing</label><span data-value="lineHeight"></span></div><input data-setting="lineHeight" type="range" min="1.35" max="2.6" step="0.05"></div>
@@ -148,6 +150,8 @@ export default function QuranReferenceControlsEnhancer() {
       document.body.appendChild(settingsBackdrop);
 
       const refreshForm = () => {
+        const layoutControl=settingsBackdrop?.querySelector<HTMLSelectElement>("[data-shared-reading-layout]");
+        if(layoutControl)layoutControl.value=readSharedReadingLayout();
         settingsBackdrop?.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-setting]").forEach((control) => {
           const key = control.dataset.setting as keyof ReaderPrefs;
           control.value = String(prefs[key]);
@@ -177,6 +181,7 @@ export default function QuranReferenceControlsEnhancer() {
       });
       settingsBackdrop.addEventListener("change", (event) => {
         const target = event.target as HTMLInputElement | HTMLSelectElement;
+        if(target.matches("[data-shared-reading-layout]")) {writeSharedReadingLayout(target.value==="single"?"single":"mushaf");return;}
         const key = target.dataset.setting as keyof ReaderPrefs | undefined;
         if (!key) return;
         (prefs as any)[key] = key === "size" || key === "translationSize" || key === "transliterationSize" || key === "lineHeight" ? Number(target.value) : target.value;
@@ -191,7 +196,7 @@ export default function QuranReferenceControlsEnhancer() {
           const group = choice.closest<HTMLElement>("[data-choice]")?.dataset.choice as "align" | "width" | undefined;
           if (group) { (prefs as any)[group] = choice.dataset.valueChoice; applyPrefs(); refreshForm(); }
         }
-        if (target.closest("[data-setting-reset]")) { prefs = { ...DEFAULT_PREFS }; applyPrefs(); refreshForm(); }
+        if (target.closest("[data-setting-reset]")) { prefs = { ...DEFAULT_PREFS }; writeSharedReadingLayout("mushaf"); applyPrefs(); refreshForm(); }
       });
       refreshForm();
     };
