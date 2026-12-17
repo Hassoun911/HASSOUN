@@ -583,8 +583,9 @@ export default function Home() {
       <style>{`
 .mobile-prayer-shortcuts{display:none}
 @media(max-width:820px){
- .hassoun-home-apk.app-shell{padding-inline:max(12px,env(safe-area-inset-left))!important;box-sizing:border-box!important;max-inline-size:100%;min-inline-size:0;overflow-x:clip}
+ .hassoun-home-apk.app-shell{padding-inline:max(12px,env(safe-area-inset-left))!important;box-sizing:border-box!important;max-inline-size:100%;min-inline-size:0;overflow-x:clip!important;overflow-y:visible!important}
  .hassoun-home-apk>.ambient{pointer-events:none;max-inline-size:100%;contain:paint}
+ .hassoun-home-apk>.ambient-one{right:0!important}.hassoun-home-apk>.ambient-two{left:0!important}
  .hassoun-home-apk>.daily-collection,.hassoun-home-apk>.daily-light-section,.hassoun-home-apk .daily-collection{max-inline-size:100%!important;min-inline-size:0!important;box-sizing:border-box!important}
  .hassoun-home-apk .daily-collection{overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory}
  .hassoun-home-apk .daily-collection article{max-inline-size:100%;min-inline-size:0;box-sizing:border-box;scroll-snap-align:start;overflow-wrap:anywhere}
@@ -656,6 +657,8 @@ export default function Home() {
  .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-number{width:20px!important;height:20px!important}
  .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-name h3{font-size:clamp(8px,2.65vw,14px)!important}
  .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-name span{font-size:clamp(8px,2.4vw,12px)!important}
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-card:not(.wopt-prayer-muted)::after,.hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-card::before{content:none!important;display:none!important}
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-card.wopt-prayer-muted::after{inline-size:auto!important;block-size:auto!important;inset:3px 3px auto auto!important;border:0!important;box-shadow:none!important;font-size:10px!important}
  .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-card time{font-size:clamp(13px,4.1vw,20px)!important}
 }`}</style>
       <div className="ambient ambient-one" />
