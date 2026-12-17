@@ -37,7 +37,10 @@ export function NextPrayerSlider({ locale, arabicName, englishName, prayerTime, 
     Math.max(0, fontScale - 1) * 80 + (dayLabel ? 14 : 0));
   const remaining = Math.max(0, Math.ceil(secondsRemaining));
   const numbers = [Math.floor(remaining / 3600), Math.floor(remaining / 60) % 60, remaining % 60].map(value => String(value).padStart(2, "0"));
-  const units = ar ? ["س", "د", "ث"] : ["HRS", "MIN", "SEC"];
+  const [hours, minutes, seconds] = numbers.map(Number);
+  const spokenCountdown = ar
+    ? `${hours} ساعة، ${minutes} دقيقة، ${seconds} ثانية`
+    : `${hours} hours, ${minutes} minutes, ${seconds} seconds`;
 
   useLayoutEffect(() => {
     if (width > 0) pager.current?.scrollTo({ x: width * active.current, animated: false });
@@ -64,21 +67,19 @@ export function NextPrayerSlider({ locale, arabicName, englishName, prayerTime, 
     const size = split ? splitSize : tiles ? tileSize : fullSize;
     return (
       <View style={split ? [styles.inset, { width: boxWidth }] : styles.fullTimer}>
-        {tiles ? null : <Text style={[styles.timerHeading, split && { fontSize: Math.min(18, Math.max(11, size * .44)) }]}>
+        <Text style={[styles.timerHeading, split && { fontSize: Math.min(18, Math.max(11, size * .44)) }]}>
           {ar ? "الوقت المتبقي" : "TIME LEFT"}
-        </Text>}
-        <View style={[styles.numbers, tiles && styles.tiles]}>
+        </Text>
+        <View accessible accessibilityLabel={spokenCountdown} style={[styles.numbers, tiles && styles.tiles]}>
           {numbers.map((value, index) => (
-            <View key={units[index]} style={styles.unitWrap}>
+            <View key={index} style={styles.unitWrap}>
               {!tiles && index > 0 ? <Text allowFontScaling={false} style={[styles.separator, { fontSize: size * .73 }]}>:</Text> : null}
               <View style={[styles.unit, tiles && styles.tile]}>
                 <Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={[styles.number, tiles && styles.tileNumber, { fontSize: size }]}>{value}</Text>
-                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.75} style={[styles.unitLabel, tiles && styles.tileLabel, { fontSize: Math.min(16, Math.max(9, size * .34)) }]}>{units[index]}</Text>
               </View>
             </View>
           ))}
         </View>
-        {tiles ? <Text style={styles.tileHeading}>{ar ? "الوقت المتبقي" : "TIME LEFT"}</Text> : null}
       </View>
     );
   }
@@ -159,18 +160,15 @@ const styles = StyleSheet.create({
   compactTime: { fontSize: 22 },
   dayLabel: { color: "#f6dda3", fontWeight: "700", fontSize: 11 },
   inset: { borderRadius: 20, borderWidth: 1, borderColor: "#527c66", backgroundColor: "#064838", paddingHorizontal: 6, paddingVertical: 9, justifyContent: "center", gap: 5 },
-  fullTimer: { flex: 1, minHeight: 0, justifyContent: "center", paddingTop: 3 },
+  fullTimer: { flex: 1, minHeight: 0, justifyContent: "center", paddingTop: 4, gap: 4 },
   timerHeading: { color: "#f3da93", fontWeight: "900", fontSize: 11, textAlign: "center" },
-  tileHeading: { color: "#f3da93", fontWeight: "900", fontSize: 10, textAlign: "center", marginTop: 3 },
   numbers: { direction: "ltr", flexDirection: "row", alignItems: "center", justifyContent: "center" },
   tiles: { gap: 6 },
   unitWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start" },
   unit: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
-  tile: { backgroundColor: "#f7ecd2", borderRadius: 12, paddingVertical: 3 },
+  tile: { backgroundColor: "#f7ecd2", borderRadius: 12, paddingVertical: 6 },
   number: { fontVariant: ["tabular-nums"], fontWeight: "900", color: "#fffdf4", includeFontPadding: false },
   tileNumber: { color: "#164437" },
-  unitLabel: { fontWeight: "900", color: "#d5e9df", includeFontPadding: false },
-  tileLabel: { color: "#36574b" },
   separator: { color: "#f3da93", fontWeight: "900", includeFontPadding: false, marginTop: 1 },
   dots: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   dotTarget: { width: 44, height: 26, alignItems: "center", justifyContent: "center" },

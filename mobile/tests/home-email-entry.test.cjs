@@ -361,15 +361,23 @@ test("Gallery starts on Today, peeks Verse then Hadith, and can rotate, pause or
   pager.props.ref.current={scrollTo: props => scrolls.push(props.x)};
   assert.equal(pager.props.pagingEnabled,true);
   assert.deepEqual(scrolls,[]);
+  // A longer Hadith slide must not add blank space above and below Today.
+  [96, 128, 175].forEach((height,index)=>{
+    find(tree,`home-daily-measure-${index}`).props.onLayout({ nativeEvent:{ layout:{height} } });
+  });
+  const pagerHeight = current => find(current,"home-daily-pager").props.style.find(item=>item?.height)?.height;
+  assert.equal(pagerHeight(render()),106);
   find(tree,"home-daily-next").props.onPress();
   assert.deepEqual(scrolls,[285]);
   tree=render();
   assert.equal(find(tree,"home-daily-next").props.accessibilityLabel,"Show Hadith");
   assert.equal(find(tree,"home-daily-slide-0").props.accessibilityElementsHidden,true);
   assert.equal(find(tree,"home-daily-slide-1").props.accessibilityElementsHidden,false);
+  assert.equal(pagerHeight(tree),128);
   find(tree,"home-daily-pager").props.onMomentumScrollEnd({ nativeEvent:{ contentOffset:{x:570} } });
   tree=render("ar");
   assert.equal(find(tree,"home-daily-dot-2").props.accessibilityState.selected,true);
+  assert.equal(pagerHeight(tree),175);
   assert.equal(find(tree,"home-daily-next").props.accessibilityLabel,"عرض اليوم");
   find(tree,"home-daily-dot-0").props.onPress();
   assert.deepEqual(scrolls,[285,0]);

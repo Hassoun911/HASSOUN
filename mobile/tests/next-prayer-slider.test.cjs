@@ -70,6 +70,10 @@ test("Three layouts have equal height and share prayer data across narrow, norma
     const heights=pages.map(p=>p.props.style.find(x=>x?.height)?.height);
     assert.ok(heights[0]&&heights.every(h=>h===heights[0]));
     for(const p of pages)for(const live of ["Dhuhr","12:28 p.m.","Tomorrow","04","05","01"])assert.ok(strings(p).includes(live),live);
-    if(locale==="ar")assert.ok(strings(pages[0]).includes("الوقت المتبقي"));
+    for(const p of pages){
+      const visible=strings(p);
+      for(const unit of ["HRS","MIN","SEC","س","د","ث"])assert.ok(!visible.includes(unit),unit);
+      assert.ok(visible.includes(locale==="ar"?"الوقت المتبقي":"TIME LEFT"));
+    }
   }
 });

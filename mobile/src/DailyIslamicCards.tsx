@@ -3,6 +3,7 @@ import { AccessibilityInfo, AppState, Linking, Pressable, ScrollView, StyleSheet
 import { dailyIslamicContentForDate } from "./dailyIslamicContent";
 
 type Props = { locale: "en" | "ar"; date: Date; timeZone: string; todayCard: ReactNode };
+const COMPACT_HEIGHT = 106;
 const AUTO_ADVANCE_MS = [10_000, 16_000, 16_000] as const;
 const labels = { en: ["Today", "Verse", "Hadith"], ar: ["اليوم", "الآية", "الحديث"] };
 
@@ -11,6 +12,18 @@ export default function DailyIslamicCards({ locale, date, timeZone, todayCard }:
   const daily = dailyIslamicContentForDate(date, timeZone);
   const [page, setPage] = useState(0);
   const [width, setWidth] = useState(0);
+  const [measurements, setMeasurements] = useState<{ width: number; heights: Record<number, number> }>({ width: 0, heights: {} });
+  const measuredHeight = measurements.width === width ? measurements.heights[page] : undefined;
+  const galleryHeight = Math.max(COMPACT_HEIGHT, measuredHeight ?? COMPACT_HEIGHT);
+
+  function recordHeight(index: number, height: number) {
+    const measured = Math.ceil(height);
+    if (measured <= 0) return;
+    setMeasurements(previous => {
+      const heights = previous.width === width ? previous.heights : {};
+      return heights[index] === measured ? previous : { width, heights: { ...heights, [index]: measured } };
+    });
+  }
   const [paused, setPaused] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [interaction, setInteraction] = useState(0);
@@ -65,31 +78,32 @@ export default function DailyIslamicCards({ locale, date, timeZone, todayCard }:
     const content = daily[kind];
     return (
       <View style={styles.card}>
-        <Text style={styles.eyebrow}>{verse ? (ar ? "نور القرآن اليومي" : "DAILY QUR’AN") : (ar ? "من السنة" : "DAILY SUNNAH")}</Text>
         <Text style={styles.title}>{verse ? (ar ? "آية اليوم" : "Qur’an verse of the day") : (ar ? "حديث اليوم" : "Hadith of the day")}</Text>
         <Text style={styles.arabic}>{content.ar}</Text>
         <Text style={styles.english}>{content.en}</Text>
-        <Text style={styles.reference}>{content.ref}</Text>
         <Pressable accessibilityRole="link" onPress={() => {
           const url = ar && !verse ? content.source.replace("/en/", "/ar/") : content.source;
           void Linking.openURL(url).catch(() => undefined);
         }}>
           <Text style={[styles.reference, { textDecorationLine: "underline" }]}>
-            {verse ? content.sourceLabel : (ar ? "اقرأ الحديث كاملاً" : "Read full Hadith") + " · " + content.sourceLabel}
+            {content.ref + " · " + content.sourceLabel}{verse ? "" : (ar ? " · اقرأ الحديث كاملاً" : " · Read full Hadith")}
           </Text>
         </Pressable>
       </View>
     );
   };
 
+  const slides = [todayCard, scripture("ayah"), scripture("hadith")];
   const next = (page + 1) % 3;
   return (
     <View testID="home-daily-gallery" style={styles.wrap}>
       <View style={[styles.row, { direction: ar ? "rtl" : "ltr" }]}>
         <View testID="home-daily-viewport" style={styles.viewport} onLayout={event => setWidth(Math.floor(event.nativeEvent.layout.width))}>
           {width <= 0 ? todayCard : (
+            <>
             <ScrollView testID="home-daily-pager" ref={scroll} horizontal pagingEnabled directionalLockEnabled showsHorizontalScrollIndicator={false}
-              style={[styles.physicalLTR, ar && styles.mirror]}
+              style={[styles.physicalLTR, { height: galleryHeight }, ar && styles.mirror]}
+              contentContainerStyle={styles.track}
               onScrollBeginDrag={() => setDragging(true)}
               onScrollEndDrag={() => { setDragging(false); setInteraction(value => value + 1); }}
               onMomentumScrollEnd={event => {
@@ -97,12 +111,21 @@ export default function DailyIslamicCards({ locale, date, timeZone, todayCard }:
                 currentPage.current = index;
                 setPage(index);
               }}>
-              {[todayCard, scripture("ayah"), scripture("hadith")].map((content, index) => (
+              {slides.map((content, index) => (
                 <View key={index} testID={`home-daily-slide-${index}`}
                   accessibilityElementsHidden={page !== index} importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
                   style={[styles.slide, { width }, ar && styles.mirror]}>{content}</View>
               ))}
             </ScrollView>
+            {/* Measure each slide independently, without letting the tallest one set the viewport height. */}
+            <View style={styles.measureLayer} pointerEvents="none" accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants" aria-hidden>
+              {slides.map((content, index) => (
+                <View key={index} testID={`home-daily-measure-${index}`} style={{ width }}
+                  onLayout={event => recordHeight(index, event.nativeEvent.layout.height)}>{content}</View>
+              ))}
+            </View>
+            </>
           )}
         </View>
         <Pressable testID="home-daily-next" onPress={() => showPage(next)} disabled={width <= 0}
@@ -136,15 +159,16 @@ const styles = StyleSheet.create({
   wrap: { marginTop: 9 },
   row: { flexDirection: "row", gap: 8, alignItems: "stretch" },
   viewport: { flex: 1, minWidth: 0, overflow: "hidden" },
+  track: { alignItems: "flex-start" },
+  measureLayer: { position: "absolute", top: 0, start: 0, opacity: 0 },
   physicalLTR: { direction: "ltr" },
   mirror: { transform: [{ scaleX: -1 }] },
   slide: { minWidth: 0 },
-  card: { flex: 1, borderRadius: 21, backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#dedfd9", padding: 13 },
-  eyebrow: { color: "#8a6b27", fontSize: 9, fontWeight: "900", letterSpacing: 0.6 },
-  title: { color: "#163f35", fontSize: 15, fontWeight: "900", marginTop: 3 },
-  arabic: { color: "#123f34", fontSize: 20, lineHeight: 31, fontWeight: "700", writingDirection: "rtl", textAlign: "right", marginTop: 7 },
-  english: { color: "#566b64", fontSize: 12, lineHeight: 18, marginTop: 6 },
-  reference: { color: "#8a6b27", fontSize: 10, fontWeight: "900", marginTop: 7 },
+  card: { minHeight: COMPACT_HEIGHT, justifyContent: "center", borderRadius: 21, backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#dedfd9", paddingHorizontal: 12, paddingVertical: 8 },
+  title: { color: "#163f35", fontSize: 13, fontWeight: "900" },
+  arabic: { color: "#123f34", fontSize: 18, lineHeight: 25, fontWeight: "700", writingDirection: "rtl", textAlign: "right", marginTop: 2 },
+  english: { color: "#566b64", fontSize: 12, lineHeight: 15, marginTop: 2 },
+  reference: { color: "#795c20", fontSize: 10, fontWeight: "800", marginTop: 3 },
   peek: { width: 56, borderRadius: 16, backgroundColor: "#e3eee3", borderColor: "#c9dcce", borderWidth: 1, alignItems: "center", justifyContent: "space-evenly", paddingVertical: 6, paddingHorizontal: 3 },
   peekMeta: { color: "#205744", fontSize: 8, fontWeight: "900" },
   peekText: { color: "#173f35", fontSize: 10, textAlign: "center", fontWeight: "800" },
