@@ -1,7 +1,7 @@
 "use client";
 
 import { nextScheduleDay, upcomingPrayer } from "./homePrayerDisplay";
-import { publishNearbyMosques, requestNearbyMosquesEvent, type NearbyMosque } from "./homeNearbyMosques";
+import { publishNearbyMosques, requestNearbyMosquesEvent, savedMosquesNear, type NearbyMosque } from "./homeNearbyMosques";
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
@@ -189,23 +189,29 @@ async function windsorTimes(): Promise<PrayerTimes> {
 }
 
 async function nearbyMosques(location: CachedLocation): Promise<NearbyMosque[] | null> {
-  try {
-    const radiusM = 15000;
-    const query = `[out:json][timeout:8];(node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:${radiusM},${location.latitude},${location.longitude});way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:${radiusM},${location.latitude},${location.longitude});relation[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:${radiusM},${location.latitude},${location.longitude}););out center tags 25;`;
-    const response = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
-    if (!response.ok) return null;
-    const payload = await response.json() as { elements?: OverpassElement[] };
-    const found = (payload.elements ?? []).flatMap((element) => {
-      const lat = Number(element.lat ?? element.center?.lat);
-      const lon = Number(element.lon ?? element.center?.lon);
-      const name = element.tags?.name || element.tags?.["name:en"] || element.tags?.["name:ar"];
-      if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
-      return [{ id: `${element.type}:${element.id}`, latitude: lat, longitude: lon, name, distance: distanceKm(location.latitude, location.longitude, lat, lon), city: element.tags?.["addr:city"] }];
-    }).sort((a, b) => a.distance - b.distance);
-    return found.filter((row, i) => found.findIndex(earlier => earlier.name === row.name && distanceKm(earlier.latitude, earlier.longitude, row.latitude, row.longitude) < .15) === i);
-  } catch {
-    return null;
+  const area=`${location.latitude.toFixed(3)},${location.longitude.toFixed(3)}`;
+  const query=`[out:json][timeout:5];nwr["amenity"="place_of_worship"]["religion"="muslim"](around:15000,${area});out tags center 40;`;
+  for(const endpoint of ["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"]) {
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>controller.abort(),7000);
+    try {
+      const response=await fetch(`${endpoint}?data=${encodeURIComponent(query)}`,{headers:{Accept:"application/json"},signal:controller.signal});
+      if(!response.ok)continue;
+      const payload=await response.json() as {elements?:OverpassElement[];remark?:string};
+      if(!Array.isArray(payload.elements)||payload.remark)continue;
+      const found=payload.elements.flatMap(element=>{
+        const latitude=element.lat??element.center?.lat,longitude=element.lon??element.center?.lon;
+        const name=(element.tags?.name||element.tags?.["name:en"]||element.tags?.["name:ar"])?.trim();
+        if(!name||typeof latitude!=="number"||typeof longitude!=="number"||!Number.isFinite(latitude)||!Number.isFinite(longitude))return [];
+        const distance=distanceKm(location.latitude,location.longitude,latitude,longitude);
+        if(distance>15.25)return [];
+        return [{id:`${element.type}:${element.id}`,name,latitude,longitude,distance,city:element.tags?.["addr:city"]}];
+      }).sort((a,b)=>a.distance-b.distance);
+      return found.filter((row,i)=>found.findIndex(x=>x.name.toLowerCase()===row.name.toLowerCase()&&distanceKm(x.latitude,x.longitude,row.latitude,row.longitude)<.15)===i);
+    }catch {/* Try the next public directory. */}
+    finally {window.clearTimeout(timeout);}
   }
+  return null;
 }
 
 async function reversePlace(location: CachedLocation) {
@@ -387,7 +393,11 @@ export default function LocationPrayerTimesEnhancer() {
     const refresh = async (forceLocation = false) => {
       if (!navigator.onLine) {
         paint();
-        if (forceLocation) publishNearbyMosques({ status: "error" });
+        if (forceLocation) {
+          const previous=readLocation();
+          const saved=previous?savedMosquesNear(previous.latitude,previous.longitude):[];
+          publishNearbyMosques(saved.length?{status:"ready",rows:saved,source:"windsor"}:{status:"error"});
+        }
         return;
       }
       const sequence = ++refreshSequence;
@@ -397,11 +407,13 @@ export default function LocationPrayerTimesEnhancer() {
         const location = await browserLocation(forceLocation);
         locationObtained = true;
         if (cancelled || sequence !== refreshSequence) return;
+        const savedRows=savedMosquesNear(location.latitude,location.longitude);
+        if(savedRows.length)publishNearbyMosques({status:"ready",rows:savedRows,source:"windsor"});
         const mosques = nearbyMosques(location).then(rows => {
-          if (!cancelled && sequence === refreshSequence) {
-            publishNearbyMosques(rows ? { status: "ready", rows } : { status: "error" });
+          if (!cancelled && sequence === refreshSequence && (rows?.length || !savedRows.length)) {
+            publishNearbyMosques(rows ? { status: "ready", rows, source:"live" } : { status: "error" });
           }
-          return rows;
+          return rows?.length ? rows : savedRows;
         });
         const next = await buildLocalCache(location, mosques);
         if (cancelled || sequence !== refreshSequence) return;

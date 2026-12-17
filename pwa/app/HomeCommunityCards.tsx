@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { directionsUrl, readNearbyMosques, nearbyMosquesEvent, requestNearbyMosquesEvent, type NearbyMosquesState } from "./homeNearbyMosques";
+import { directionsUrl, readNearbyMosques, savedWindsorDirectory, nearbyMosquesEvent, requestNearbyMosquesEvent, type NearbyMosquesState } from "./homeNearbyMosques";
 import { emailSignupEvent } from "./CompactEmailAdhanSignup";
 
 export default function HomeCommunityCards({ locale }: { locale: "en" | "ar" }) {
@@ -9,6 +9,7 @@ export default function HomeCommunityCards({ locale }: { locale: "en" | "ar" }) 
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [state, setState] = useState<NearbyMosquesState>({ status: "loading" });
   const [search, setSearch] = useState("");
+  const [browseWindsor,setBrowseWindsor]=useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const refresh = () => setState(readNearbyMosques());
@@ -20,7 +21,8 @@ export default function HomeCommunityCards({ locale }: { locale: "en" | "ar" }) 
   const rows = state.status === "ready" ? state.rows : [];
   const nearest = rows[0];
   const normalized = search.trim().toLocaleLowerCase();
-  const matches = rows.filter(row => `${row.name} ${row.city || ""}`.toLocaleLowerCase().includes(normalized));
+  const displayRows=browseWindsor && !rows.length?savedWindsorDirectory():rows;
+  const matches = displayRows.filter(row => `${row.name} ${row.city || ""}`.toLocaleLowerCase().includes(normalized));
   const dist = (km: number) => km < 1 ? `${Math.round(km * 1000)} ${t("m", "م")}` : `${km.toFixed(1)} ${t("km", "كم")}`;
   const title = t("Nearby Mosques", "المساجد القريبة");
   const noResult = state.status === "loading" ? t("Finding nearby mosques…", "جارٍ البحث عن المساجد…")
@@ -49,7 +51,7 @@ export default function HomeCommunityCards({ locale }: { locale: "en" | "ar" }) 
  .hassoun-home-community .community-actions .community-primary span{background:#0d5b48;color:#fffcf0;padding:5px 6px;border-radius:7px;display:inline-block}
  .hassoun-home-community [data-hassoun-home-email-card] .community-actions button{width:100%}
  .hassoun-home-community dialog button,.hassoun-home-community dialog a.community-action{border:1px solid var(--line,#dae6de);border-radius:10px;color:var(--ink,#075f4a);background:var(--paper,#fff);font:inherit;font-size:.78rem;font-weight:750;min-height:44px;padding:6px;cursor:pointer;display:grid;text-align:center;place-items:center;text-decoration:none}
- .hassoun-home-community dialog{width:min(92vw,36rem);max-height:85dvh;overflow:auto;border:1px solid var(--line,#dae6de);border-radius:18px;padding:16px;background:var(--paper,#fff);color:var(--ink,#163f35)}
+ .hassoun-home-community dialog{width:min(92vw,36rem);max-height:85dvh;margin:auto;inset:0;overflow:auto;border:1px solid var(--line,#dae6de);border-radius:18px;padding:16px;background:var(--paper,#fff);color:var(--ink,#163f35)}
  .hassoun-home-community dialog::backdrop,.hassoun-email-signup-dialog::backdrop{background:#032a2299}
  .hassoun-home-community :is(a,button,input):focus-visible{outline:2px solid #168066;outline-offset:2px}
  .hassoun-home-community dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -87,11 +89,12 @@ export default function HomeCommunityCards({ locale }: { locale: "en" | "ar" }) 
           <button type="button" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new CustomEvent(emailSignupEvent, { detail: locale }))}>{t("Set up alerts", "إعداد التنبيهات")} <b aria-hidden="true">{ar ? "←" : "→"}</b></button>
         </div>
       </article>
-      <dialog ref={dialog} aria-labelledby="home-nearby-title" onClose={() => setSearch("")}>
+      <dialog ref={dialog} aria-labelledby="home-nearby-title" onClose={() => {setSearch("");setBrowseWindsor(false);}}>
         <header><h2 id="home-nearby-title">{t("Nearby Mosques", "المساجد القريبة")}</h2><button type="button" onClick={() => dialog.current?.close()} aria-label={t("Close", "إغلاق")}>×</button></header>
-        {rows.length ? <><input type="search" aria-label={t("Filter nearby mosques", "البحث ضمن المساجد القريبة")} placeholder={t("Filter nearby mosques…", "ابحث ضمن المساجد القريبة…")} value={search} onChange={event => setSearch(event.currentTarget.value)} />
-          {matches.length ? <ul>{matches.map(row => <li key={row.id}><div><strong>{row.name}</strong><p>{[row.city, dist(row.distance)].filter(Boolean).join(" · ")}</p></div>
-            <a className="community-action" href={directionsUrl(row)} target="_blank" rel="noreferrer" aria-label={t(`Directions to ${row.name}`, `الاتجاهات إلى ${row.name}`)}>{t("Directions", "الاتجاهات")}</a></li>)}</ul> : <p>{t("No mosques match your search.", "لا توجد مساجد مطابقة للبحث.")}</p>}</> : <><p aria-live="polite">{noResult}</p>{state.status === "location" || state.status === "error" ? <button type="button" onClick={() => window.dispatchEvent(new Event(requestNearbyMosquesEvent))}>{t("Use my location", "استخدم موقعي")}</button> : null}</>}
+        {state.status==="ready"&&state.source==="windsor" || browseWindsor&&!rows.length ? <p>{t("Saved Windsor-area directory","دليل المساجد المحفوظ لمنطقة وندسور")}</p>:null}
+        {displayRows.length ? <><input type="search" aria-label={t("Filter nearby mosques", "البحث ضمن المساجد القريبة")} placeholder={t("Filter nearby mosques…", "ابحث ضمن المساجد القريبة…")} value={search} onChange={event => setSearch(event.currentTarget.value)} />
+          {matches.length ? <ul>{matches.map(row => <li key={row.id}><div><strong>{row.name}</strong><p>{[row.city, "distance" in row ? dist(row.distance) : ""].filter(Boolean).join(" · ")}</p></div>
+            <a className="community-action" href={directionsUrl(row)} target="_blank" rel="noreferrer" aria-label={t(`Directions to ${row.name}`, `الاتجاهات إلى ${row.name}`)}>{t("Directions", "الاتجاهات")}</a></li>)}</ul> : <p>{t("No mosques match your search.", "لا توجد مساجد مطابقة للبحث.")}</p>}</> : <><p aria-live="polite">{noResult}</p>{state.status === "location" || state.status === "error" ? <button type="button" onClick={() => window.dispatchEvent(new Event(requestNearbyMosquesEvent))}>{t("Use my location", "استخدم موقعي")}</button> : null}{state.status !== "loading" ? <button type="button" onClick={()=>setBrowseWindsor(true)}>{t("Browse Windsor mosques", "تصفح مساجد وندسور")}</button>:null}{state.status==="error" ? <a className="community-action" href="https://www.google.com/maps/search/?api=1&query=mosque" target="_blank" rel="noreferrer">{t("Search in Maps","ابحث في الخرائط")}</a>:null}</>}
       </dialog>
     </section>
   );
