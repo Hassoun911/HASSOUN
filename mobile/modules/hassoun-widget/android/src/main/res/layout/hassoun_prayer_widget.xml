@@ -1,277 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-  android:id="@+id/widget_root"
-  android:layout_width="match_parent"
-  android:layout_height="match_parent"
-  android:orientation="vertical"
-  android:paddingLeft="12dp"
-  android:paddingRight="12dp"
-  android:paddingTop="10dp"
-  android:paddingBottom="10dp"
-  android:background="@drawable/hassoun_widget_bg">
-
-  <LinearLayout
-    android:layout_width="match_parent"
-    android:layout_height="64dp"
-    android:orientation="horizontal"
-    android:gravity="center_vertical">
-
-    <ImageView
-      android:id="@+id/widget_logo"
-      android:layout_width="56dp"
-      android:layout_height="56dp"
-      android:src="@drawable/hassoun_widget_logo"
-      android:scaleType="fitCenter"
-      android:contentDescription="Hassoun" />
-
-    <LinearLayout
-      android:layout_width="0dp"
-      android:layout_height="wrap_content"
-      android:layout_weight="1"
-      android:layout_marginStart="10dp"
-      android:orientation="vertical">
-      <TextView
-        android:id="@+id/widget_header"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="HASSOUN"
-        android:fontFamily="serif"
-        android:textStyle="bold"
-        android:textSize="23sp"
-        android:letterSpacing="0.10"
-        android:maxLines="1"
-        android:includeFontPadding="false" />
-      <TextView
-        android:id="@+id/widget_brand_subtitle"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textStyle="bold"
-        android:textSize="10sp"
-        android:letterSpacing="0.05"
-        android:maxLines="1"
-        android:includeFontPadding="false" />
-    </LinearLayout>
-
-    <LinearLayout
-      android:layout_width="150dp"
-      android:layout_height="wrap_content"
-      android:orientation="vertical"
-      android:gravity="end">
-      <TextView
-        android:id="@+id/widget_hijri"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="end"
-        android:textStyle="bold"
-        android:textSize="13sp"
-        android:maxLines="1"
-        android:includeFontPadding="false" />
-      <TextView
-        android:id="@+id/widget_date"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="end"
-        android:textSize="10sp"
-        android:layout_marginTop="3dp"
-        android:maxLines="1"
-        android:includeFontPadding="false" />
-    </LinearLayout>
-  </LinearLayout>
-
-  <FrameLayout
-    android:id="@+id/widget_hero"
-    android:layout_width="match_parent"
-    android:layout_height="0dp"
-    android:layout_weight="1"
-    android:layout_marginTop="4dp"
-    android:layout_marginBottom="7dp"
-    android:background="@drawable/hassoun_widget_hero_light">
-
-    <ImageView
-      android:id="@+id/widget_hero_art"
-      android:layout_width="match_parent"
-      android:layout_height="match_parent"
-      android:layout_gravity="bottom"
-      android:src="@drawable/hassoun_widget_mosque_silhouette_light"
-      android:alpha="0.24"
-      android:scaleType="fitCenter"
-      android:contentDescription="" />
-
-    <LinearLayout
-      android:layout_width="match_parent"
-      android:layout_height="match_parent"
-      android:orientation="horizontal"
-      android:gravity="center_vertical"
-      android:paddingLeft="18dp"
-      android:paddingRight="18dp">
-
-      <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1.13"
-        android:orientation="vertical"
-        android:gravity="center_vertical">
-        <TextView
-          android:id="@+id/widget_next_label"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:text="NEXT PRAYER"
-          android:textStyle="bold"
-          android:textSize="10sp"
-          android:letterSpacing="0.08"
-          android:maxLines="1"
-          android:includeFontPadding="false" />
-        <TextView
-          android:id="@+id/widget_next_name"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:fontFamily="serif"
-          android:textStyle="bold"
-          android:textSize="46sp"
-          android:maxLines="1"
-          android:includeFontPadding="false" />
-        <TextView
-          android:id="@+id/widget_next_secondary"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:layout_marginTop="3dp"
-          android:textStyle="bold"
-          android:textSize="19sp"
-          android:maxLines="1"
-          android:includeFontPadding="false" />
-      </LinearLayout>
-
-      <Chronometer
-        android:id="@+id/widget_countdown"
-        android:layout_width="106dp"
-        android:layout_height="106dp"
-        android:layout_marginHorizontal="13dp"
-        android:gravity="center"
-        android:background="@drawable/hassoun_widget_countdown_circle_light"
-        android:padding="8dp"
-        android:textStyle="bold"
-        android:textSize="20sp"
-        android:maxLines="2"
-        android:includeFontPadding="false" />
-
-      <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1.02"
-        android:orientation="vertical"
-        android:gravity="center_vertical|end">
-        <TextView
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:text="ADHAN"
-          android:textColor="#AF7E39"
-          android:textStyle="bold"
-          android:textSize="10sp"
-          android:letterSpacing="0.07"
-          android:includeFontPadding="false" />
-        <LinearLayout
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:gravity="end|bottom"
-          android:orientation="horizontal">
-          <TextView
-            android:id="@+id/widget_next_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="serif"
-            android:textStyle="bold"
-            android:textSize="46sp"
-            android:maxLines="1"
-            android:includeFontPadding="false"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="30sp"
-            android:autoSizeMaxTextSize="46sp"
-            android:autoSizeStepGranularity="1sp" />
-          <TextView
-            android:id="@+id/widget_next_suffix"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_marginBottom="6dp"
-            android:fontFamily="serif"
-            android:textStyle="bold"
-            android:textSize="14sp"
-            android:maxLines="1"
-            android:includeFontPadding="false" />
-        </LinearLayout>
-      </LinearLayout>
-    </LinearLayout>
-  </FrameLayout>
-
-  <LinearLayout
-    android:id="@+id/widget_prayer_strip"
-    android:layout_width="match_parent"
-    android:layout_height="72dp"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingLeft="12dp"
-    android:paddingRight="12dp"
-    android:background="@drawable/hassoun_widget_hero_light">
-
-    <ImageView
-      android:id="@+id/widget_following_icon"
-      android:layout_width="42dp"
-      android:layout_height="42dp"
-      android:scaleType="fitCenter"
-      android:contentDescription="Next prayer" />
-
-    <LinearLayout
-      android:layout_width="0dp"
-      android:layout_height="wrap_content"
-      android:layout_weight="1"
-      android:layout_marginStart="10dp"
-      android:orientation="vertical">
-      <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="NEXT PRAYER • الصلاة القادمة"
-        android:textStyle="bold"
-        android:textSize="9sp"
-        android:letterSpacing="0.04"
-        android:maxLines="1"
-        android:includeFontPadding="false" />
-      <TextView
-        android:id="@+id/widget_following_name"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textStyle="bold"
-        android:textSize="18sp"
-        android:maxLines="1"
-        android:includeFontPadding="false" />
-    </LinearLayout>
-
-    <TextView
-      android:id="@+id/widget_following_time"
-      android:layout_width="105dp"
-      android:layout_height="wrap_content"
-      android:gravity="center"
-      android:textStyle="bold"
-      android:textSize="18sp"
-      android:maxLines="1"
-      android:includeFontPadding="false" />
-
-    <Chronometer
-      android:id="@+id/widget_following_countdown"
-      android:layout_width="105dp"
-      android:layout_height="wrap_content"
-      android:gravity="end"
-      android:textStyle="bold"
-      android:textSize="14sp"
-      android:maxLines="1"
-      android:includeFontPadding="false" />
-
-    <!-- Keep legacy ids available because shared theme code can address them. -->
-    <TextView android:id="@+id/widget_prayer_fajr" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
-    <TextView android:id="@+id/widget_prayer_dhuhr" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
-    <TextView android:id="@+id/widget_prayer_asr" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
-    <TextView android:id="@+id/widget_prayer_maghrib" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
-    <TextView android:id="@+id/widget_prayer_isha" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />
-  </LinearLayout>
-
-  <TextView android:id="@+id/widget_location" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:textSize="1sp" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="6dp" android:background="@drawable/hassoun_widget_bg_ivory">
+<LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:id="@+id/widget_brand_row" android:orientation="horizontal" android:gravity="center_vertical">
+<ImageView android:id="@+id/widget_logo" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="5dp" android:src="@drawable/hassoun_widget_logo" android:scaleType="fitCenter" android:contentDescription="Hassoun" />
+<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+<TextView android:id="@+id/widget_header" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="serif" android:textStyle="bold" android:textSize="12sp" android:maxLines="1" /><TextView android:id="@+id/widget_brand_subtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="7sp" android:maxLines="1" />
+</LinearLayout>
+<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="end">
+<TextView android:id="@+id/widget_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="9sp" android:maxLines="1" /><TextView android:id="@+id/widget_hijri" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="8sp" android:maxLines="1" />
+</LinearLayout>
+</LinearLayout>
+<FrameLayout android:id="@+id/widget_hero" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="3dp" android:layout_marginBottom="3dp" android:background="@drawable/hassoun_widget_hero_light">
+<ImageView android:id="@+id/widget_hero_art" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/hassoun_widget_mosque_silhouette_light" android:scaleType="fitCenter" android:alpha="0.18" android:contentDescription="" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="4dp">
+<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+<TextView android:id="@+id/widget_next_label" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="8sp" android:textStyle="bold" android:maxLines="1" /><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+<TextView android:id="@+id/widget_next_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="24sp" android:maxLines="1" android:fontFamily="sans-serif" android:textStyle="bold" /><TextView android:id="@+id/widget_next_secondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="9sp" android:maxLines="1" />
+</LinearLayout><LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom|end">
+<TextView android:id="@+id/widget_next_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="23sp" android:maxLines="1" android:fontFamily="sans-serif" android:textStyle="bold" android:textDirection="ltr" /><TextView android:id="@+id/widget_next_suffix" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="9sp" android:maxLines="1" android:layout_marginStart="2dp" android:textDirection="ltr" />
+</LinearLayout>
+</LinearLayout>
+</LinearLayout><LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingStart="5dp">
+<Chronometer android:id="@+id/widget_countdown" android:layout_width="62dp" android:layout_height="62dp" android:layout_gravity="center_vertical" android:gravity="center" android:paddingHorizontal="2dp" android:paddingVertical="2dp" android:background="@drawable/hassoun_widget_countdown_circle_light" android:includeFontPadding="false" android:textStyle="bold" android:textSize="11sp" android:maxLines="2" />
+</LinearLayout>
+</LinearLayout>
+</FrameLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="47dp" android:id="@+id/widget_prayer_strip" android:orientation="horizontal" android:visibility="gone">
+<TextView android:id="@+id/widget_prayer_fajr" android:layout_width="0dp" android:layout_height="match_parent" android:includeFontPadding="false" android:layout_weight="1" android:gravity="center" android:paddingHorizontal="3dp" android:textSize="9sp" android:textStyle="bold" android:maxLines="3" />
+<TextView android:id="@+id/widget_prayer_dhuhr" android:layout_width="0dp" android:layout_height="match_parent" android:includeFontPadding="false" android:layout_weight="1" android:layout_marginStart="2dp" android:gravity="center" android:paddingHorizontal="3dp" android:textSize="9sp" android:textStyle="bold" android:maxLines="3" />
+<TextView android:id="@+id/widget_prayer_asr" android:layout_width="0dp" android:layout_height="match_parent" android:includeFontPadding="false" android:layout_weight="1" android:layout_marginStart="2dp" android:gravity="center" android:paddingHorizontal="3dp" android:textSize="9sp" android:textStyle="bold" android:maxLines="3" />
+<TextView android:id="@+id/widget_prayer_maghrib" android:layout_width="0dp" android:layout_height="match_parent" android:includeFontPadding="false" android:layout_weight="1" android:layout_marginStart="2dp" android:gravity="center" android:paddingHorizontal="3dp" android:textSize="9sp" android:textStyle="bold" android:maxLines="3" />
+<TextView android:id="@+id/widget_prayer_isha" android:layout_width="0dp" android:layout_height="match_parent" android:includeFontPadding="false" android:layout_weight="1" android:layout_marginStart="2dp" android:gravity="center" android:paddingHorizontal="3dp" android:textSize="9sp" android:textStyle="bold" android:maxLines="3" />
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:id="@+id/widget_following_row" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone" android:paddingHorizontal="3dp">
+<TextView android:id="@+id/widget_following_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="8sp" android:textStyle="bold" android:maxLines="1" android:layout_marginEnd="6dp" /><TextView android:id="@+id/widget_following_name" android:layout_width="0dp" android:layout_height="wrap_content" android:includeFontPadding="false" android:layout_weight="1" android:textSize="11sp" android:maxLines="1" /><TextView android:id="@+id/widget_following_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="11sp" android:maxLines="1" android:textDirection="ltr" />
+</LinearLayout>
+<TextView android:id="@+id/widget_location" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="8sp" android:maxLines="1" android:visibility="gone" />
 </LinearLayout>

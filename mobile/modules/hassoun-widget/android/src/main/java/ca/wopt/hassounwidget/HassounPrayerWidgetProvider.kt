@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
+import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -110,16 +111,37 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         providerClassName.endsWith("HassounPrayerWidgetProvider") -> "full"
         else -> null
       }
-      val minWidth = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-      val minHeight = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-      val layout = if (isLockScreen) requestedLayout else providerLayout ?: when {
-        minHeight >= minWidth * 1.35 -> "vertical"
-        minWidth <= 220 && minHeight >= 150 -> "square"
-        minHeight <= 80 || minWidth >= minHeight * 3.20 -> "slim"
-        requestedLayout == "square" -> "square"
-        requestedLayout == "slim" || requestedLayout == "compact" || requestedLayout == "next" -> "slim"
-        else -> "full"
-      }
+      val locale = prefs.getString("locale", "en") ?: "en"
+      val schedule = loadSchedule(context)
+      val next = schedule?.let { findNextPrayer(it, locale) }
+      val desired = if (isLockScreen) requestedLayout else providerLayout ?: requestedLayout
+      val scale = context.resources.configuration.fontScale
+      val width = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+      val height = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+      val fallback = widgetFit(desired, width, height, scale)
+      @Suppress("DEPRECATION")
+      val actualSizes = if (!isLockScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        widgetOptions.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+          .orEmpty().filter { it.width > 0 && it.height > 0 }.distinct().take(16)
+      } else emptyList()
+      val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && actualSizes.isNotEmpty()) {
+        RemoteViews(actualSizes.associateWith { size ->
+          buildViews(context, false, widgetFit(desired, size.width.toInt(), size.height.toInt(), scale), schedule, next)
+        })
+      } else buildViews(context, isLockScreen, fallback, schedule, next)
+      manager.updateAppWidget(appWidgetId, views)
+      next?.let { scheduleNextRefresh(context, it.targetMillis + 15_000L) }
+    }
+
+    private fun buildViews(
+      context: Context,
+      isLockScreen: Boolean,
+      fit: WidgetFit,
+      schedule: JSONObject?,
+      next: PrayerMoment?
+    ): RemoteViews {
+      val layout = fit.layout
+      val prefs = context.getSharedPreferences(HassounWidgetStore.PREFS, Context.MODE_PRIVATE)
       val views = RemoteViews(
         context.packageName,
         if (isLockScreen) R.layout.hassoun_prayer_widget_lockscreen
@@ -158,88 +180,95 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
           .putBoolean("countdownStyleV061Migrated", true)
           .apply()
       }
-      val schedule = loadSchedule(context)
-      val next = schedule?.let { findNextPrayer(it, locale) }
+      val compact = !isLockScreen && layout == "slim"
+      val focusScale = if (isLockScreen) 1f else when (prefs.getString("focus", "next")) {
+        "all" -> .85f
+        "balanced" -> .93f
+        else -> 1f
+      }
+      val effectiveCountdown = if ((compact || layout == "square") && !isLockScreen && countdownStyle == "circle") "pill" else countdownStyle
+      val showBrand = isLockScreen || (!compact && fit.width >= 200 && fit.height >= 145)
 
       bindLaunchIntent(context, views)
       if (!isLockScreen) applyTheme(views, theme)
-      views.setViewVisibility(R.id.widget_logo, if (showLogo) View.VISIBLE else View.GONE)
+      views.setViewVisibility(R.id.widget_logo, if (showLogo && showBrand) View.VISIBLE else View.GONE)
       views.setTextViewText(R.id.widget_header, "HASSOUN")
       views.setTextViewText(R.id.widget_brand_subtitle, if (locale == "ar") "وندسور • كندا" else "WINDSOR • CANADA")
-      if (!isLockScreen && layout == "full") {
-        views.setTextViewTextSize(R.id.widget_header, TypedValue.COMPLEX_UNIT_SP, 23f)
-        views.setTextViewTextSize(R.id.widget_brand_subtitle, TypedValue.COMPLEX_UNIT_SP, 10f)
-        views.setTextViewTextSize(R.id.widget_hijri, TypedValue.COMPLEX_UNIT_SP, 13f)
-        views.setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, 10f)
+      if (!isLockScreen) {
+        views.setViewVisibility(R.id.widget_brand_row, if (showBrand) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_brand_subtitle, if (fit.width >= 280) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_following_row, View.GONE)
       }
 
       if (next == null) {
         views.setTextViewText(R.id.widget_next_label, if (locale == "ar") "مواقيت الصلاة" else "PRAYER TIMES")
         views.setTextViewText(R.id.widget_next_name, if (locale == "ar") "افتح Hassoun" else "Open Hassoun")
         views.setTextViewText(R.id.widget_next_secondary, if (locale == "ar") "للمزامنة" else "to sync prayer times")
+        views.setViewVisibility(R.id.widget_next_secondary, if (compact) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.widget_next_time, "")
         if (!isLockScreen) views.setTextViewText(R.id.widget_next_suffix, "")
         views.setViewVisibility(R.id.widget_countdown, View.GONE)
         views.setViewVisibility(R.id.widget_prayer_strip, View.GONE)
       } else {
         views.setTextViewText(R.id.widget_next_label, if (locale == "ar") "الصلاة القادمة" else "NEXT PRAYER")
+        if (!isLockScreen) views.setViewVisibility(R.id.widget_next_label, if (fit.tiny) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.widget_next_name, next.name)
         val secondaryName = if (locale == "ar") englishNames[next.key] ?: next.key else arabicNames[next.key] ?: next.key
-        views.setTextViewText(R.id.widget_next_secondary, if (showArabicNames) secondaryName else "")
-        views.setViewVisibility(R.id.widget_next_secondary, if (showArabicNames) View.VISIBLE else View.GONE)
+        val showSecondName = showArabicNames && !compact && fit.height >= 145
+        views.setTextViewText(R.id.widget_next_secondary, if (showSecondName) secondaryName else "")
+        views.setViewVisibility(R.id.widget_next_secondary, if (showSecondName) View.VISIBLE else View.GONE)
         if (isLockScreen) {
           views.setTextViewText(R.id.widget_next_time, formatClock(next.timeText, locale))
         } else {
-          views.setTextViewText(R.id.widget_next_time, formatClockMain(next.timeText))
-          views.setTextViewText(R.id.widget_next_suffix, formatClockSuffix(next.timeText))
+          views.setTextViewText(R.id.widget_next_time, if (compact) formatClock(next.timeText, locale) else formatClockMain(next.timeText))
+          views.setTextViewText(R.id.widget_next_suffix, if (compact) "" else formatClockSuffix(next.timeText))
         }
 
-        val timeSp = when (layout) {
-          "vertical" -> when (timeSize) { "small" -> 25f; "medium" -> 28f; "xlarge" -> 34f; else -> 31f }
-          "square" -> when (timeSize) { "small" -> 21f; "medium" -> 24f; "xlarge" -> 30f; else -> 27f }
-          "slim", "compact", "next" -> when (timeSize) { "small" -> 16f; "medium" -> 18f; "xlarge" -> 22f; else -> 20f }
-          else -> when (timeSize) { "small" -> 34f; "medium" -> 38f; "xlarge" -> 46f; else -> 42f }
+        val sizeScale = when (timeSize) { "small" -> .82f; "medium" -> .91f; "xlarge" -> 1.12f; else -> 1f }
+        val timeSp = when {
+          isLockScreen -> 24f
+          compact -> if (fit.tiny) 14f else 17f
+          layout == "square" -> 23f
+          layout == "vertical" -> 26f
+          else -> 29f
         }
-        val prayerNameSp = when (layout) {
-          "vertical" -> when (timeSize) { "small" -> 27f; "medium" -> 30f; "xlarge" -> 36f; else -> 33f }
-          "square" -> when (timeSize) { "small" -> 23f; "medium" -> 26f; "xlarge" -> 32f; else -> 29f }
-          "slim", "compact", "next" -> when (timeSize) { "small" -> 13f; "medium" -> 15f; "xlarge" -> 19f; else -> 17f }
-          else -> when (timeSize) { "small" -> 36f; "medium" -> 40f; "xlarge" -> 48f; else -> 44f }
+        val prayerNameSp = when {
+          isLockScreen -> 24f
+          compact -> if (fit.tiny) 15f else 18f
+          layout == "square" -> 24f
+          layout == "vertical" -> 26f
+          else -> 29f
         }
-        views.setTextViewTextSize(R.id.widget_next_time, TypedValue.COMPLEX_UNIT_SP, timeSp)
-        views.setTextViewTextSize(R.id.widget_next_name, TypedValue.COMPLEX_UNIT_SP, prayerNameSp)
-        if (!isLockScreen) {
-          val suffixSp = when (layout) {
-            "vertical" -> 9f
-            "square" -> 7.5f
-            "slim", "compact", "next" -> 6.5f
-            else -> 11f
-          }
-          views.setTextViewTextSize(R.id.widget_next_suffix, TypedValue.COMPLEX_UNIT_SP, suffixSp)
-        }
+        views.setTextViewTextSize(R.id.widget_next_time, TypedValue.COMPLEX_UNIT_SP, timeSp * sizeScale * focusScale)
+        views.setTextViewTextSize(R.id.widget_next_name, TypedValue.COMPLEX_UNIT_SP, prayerNameSp * sizeScale * focusScale)
+        if (!isLockScreen) views.setTextViewTextSize(R.id.widget_next_suffix, TypedValue.COMPLEX_UNIT_SP, if (compact) 8f else 9f)
 
         val delay = (next.targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
         val countdownTextColor = if (theme == "ivory") Color.rgb(181, 126, 42) else Color.rgb(242, 201, 111)
         if (showCountdown) {
           views.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
-          val countFormat = when (countdownStyle) {
+          val countFormat = when {
+            (compact || layout == "square") && !isLockScreen -> if (locale == "ar") "%s متبقي" else "%s left"
+            else -> when (effectiveCountdown) {
             "minimal" -> if (locale == "ar") "%s متبقي" else "%s left"
             "pill" -> if (locale == "ar") "⏳ %s متبقي" else "⏳ %s left"
             else -> if (locale == "ar") "%s\nمتبقي" else "%s\nLEFT"
+            }
           }
           views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + delay, countFormat, true)
-          val countdownBackground = when (countdownStyle) {
+          val countdownBackground = when (effectiveCountdown) {
             "minimal" -> R.drawable.hassoun_widget_countdown_minimal
             "pill" -> R.drawable.hassoun_widget_countdown
             else -> if (theme == "ivory") R.drawable.hassoun_widget_countdown_circle_light else R.drawable.hassoun_widget_countdown_circle_dark
           }
           views.setInt(R.id.widget_countdown, "setBackgroundResource", countdownBackground)
-          val countdownSp = if (countdownStyle != "circle") 10f else when {
+          val countdownSp = when {
+            fit.tiny && !isLockScreen -> 9f
+            compact -> 11f
+            effectiveCountdown != "circle" -> 10f
             isLockScreen -> 15f
-            layout == "slim" || layout == "compact" -> 9f
-            layout == "square" -> 11f
-            layout == "vertical" -> 12f
-            else -> when (timeSize) { "small" -> 16f; "medium" -> 18f; "xlarge" -> 24f; else -> 20f }
+            layout == "square" || layout == "vertical" -> 10f
+            else -> 12f
           }
           views.setTextViewTextSize(R.id.widget_countdown, TypedValue.COMPLEX_UNIT_SP, countdownSp)
           views.setTextColor(R.id.widget_countdown, countdownTextColor)
@@ -250,35 +279,26 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
           views.setViewVisibility(R.id.widget_countdown, View.GONE)
         }
 
-        val supportsPrayerStrip = isLockScreen || layout in setOf("full", "vertical", "square", "slim", "compact", "next")
-        if (!isLockScreen && layout == "full") {
+        val showStrip = (fit.allPrayers && showAllPrayers) || isLockScreen
+        views.setViewVisibility(R.id.widget_prayer_strip, if (showStrip) View.VISIBLE else View.GONE)
+        if (showStrip) {
+          bindPrayerStrip(views, next.day, locale, next.key, isLockScreen, theme, showArabicNames, highlightNext, if (isLockScreen) "lock" else layout)
+        } else if (!isLockScreen && layout == "full") {
           val following = schedule?.let { findFollowingPrayer(it, next, locale) }
           if (following != null) {
-            views.setViewVisibility(R.id.widget_prayer_strip, View.VISIBLE)
-            views.setImageViewResource(R.id.widget_following_icon, prayerIcons[following.key] ?: R.drawable.ic_widget_asr)
-            val followingName = "${englishNames[following.key] ?: following.key} • ${arabicNames[following.key] ?: following.key}"
-            views.setTextViewText(R.id.widget_following_name, followingName)
-            views.setTextViewText(R.id.widget_following_time, "${formatClockMain(following.timeText)} ${formatClockSuffix(following.timeText)}")
-            val followingDelay = (following.targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
-            views.setChronometer(R.id.widget_following_countdown, SystemClock.elapsedRealtime() + followingDelay, if (locale == "ar") "بعد %s" else "in %s", true)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) views.setChronometerCountDown(R.id.widget_following_countdown, true)
+            views.setViewVisibility(R.id.widget_following_row, View.VISIBLE)
+            views.setTextViewText(R.id.widget_following_label, if (locale == "ar") "الصلاة التي تليها" else "AFTER NEXT")
+            views.setTextViewText(R.id.widget_following_name, following.name)
+            views.setTextViewText(R.id.widget_following_time, formatClock(following.timeText, locale))
             val followingColor = if (theme == "ivory") Color.rgb(13, 83, 66) else Color.rgb(239, 207, 132)
-            views.setTextColor(R.id.widget_following_name, followingColor)
-            views.setTextColor(R.id.widget_following_time, followingColor)
-            views.setTextColor(R.id.widget_following_countdown, countdownTextColor)
-          } else {
-            views.setViewVisibility(R.id.widget_prayer_strip, View.GONE)
+            for(id in listOf(R.id.widget_following_label, R.id.widget_following_name, R.id.widget_following_time)) {
+              views.setTextColor(id, followingColor)
+            }
           }
-        } else if (supportsPrayerStrip && (showAllPrayers || isLockScreen)) {
-          views.setViewVisibility(R.id.widget_prayer_strip, View.VISIBLE)
-          bindPrayerStrip(views, next.day, locale, next.key, isLockScreen, theme, showArabicNames, highlightNext, timeSize, layout)
-        } else {
-          views.setViewVisibility(R.id.widget_prayer_strip, View.GONE)
         }
-        scheduleNextRefresh(context, next.targetMillis + 15_000L)
       }
 
-      val hideDates = !isLockScreen && layout in setOf("square", "slim", "compact", "next")
+      val hideDates = !isLockScreen && !fit.metadata
       val now = Date()
       if (!hideDates && showGregorian) {
         views.setViewVisibility(R.id.widget_date, View.VISIBLE)
@@ -295,7 +315,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       views.setViewVisibility(R.id.widget_location, if (!hideDates && showLocation) View.VISIBLE else View.GONE)
       views.setTextViewText(R.id.widget_location, if (locale == "ar") "وندسور، كندا" else "Windsor, Canada")
 
-      manager.updateAppWidget(appWidgetId, views)
+      return views
     }
 
     private fun findFollowingPrayer(schedule: JSONObject, current: PrayerMoment, locale: String): PrayerMoment? {
@@ -336,7 +356,6 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       theme: String,
       showArabic: Boolean,
       highlightNext: Boolean,
-      timeSize: String,
       layout: String
     ) {
       val ids = listOf(R.id.widget_prayer_fajr, R.id.widget_prayer_dhuhr, R.id.widget_prayer_asr, R.id.widget_prayer_maghrib, R.id.widget_prayer_isha)
@@ -347,24 +366,17 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         val name = englishNames[key] ?: key
         val arabic = arabicNames[key] ?: ""
         val time = formatClock(day.optString(key, "--:--"), locale)
-        val title = when (layout) {
-          "vertical" -> when {
-            locale == "ar" && showArabic -> "$arabic  •  $name\n$time"
-            locale == "ar" -> "$name\n$time"
-            showArabic -> "$name  •  $arabic\n$time"
-            else -> "$name\n$time"
-          }
-          "slim", "compact", "next" -> "$name\n$time"
-          "square" -> if (showArabic) "$name\n$arabic\n$time" else "$name\n$time"
-          else -> if (showArabic) "$name\n$arabic\n$time" else "$name\n$time"
+        val mainName = if (locale == "ar") arabic else name
+        val companion = if (locale == "ar") name else arabic
+        val title = when {
+          layout == "vertical" && showArabic -> "$mainName  •  $companion  ·  $time"
+          layout == "vertical" -> "$mainName  ·  $time"
+          !lockScreen && showArabic -> "$mainName\n$companion\n$time"
+          else -> "$mainName\n$time"
         }
         views.setTextViewText(id, title)
-        val icon = prayerIcons[key] ?: 0
-        if (layout == "vertical") {
-          views.setTextViewCompoundDrawables(id, icon, 0, 0, 0)
-          views.setInt(id, "setCompoundDrawablePadding", 8)
-        } else {
-          views.setTextViewCompoundDrawables(id, 0, icon, 0, 0)
+        if (lockScreen) {
+          views.setTextViewCompoundDrawables(id, 0, prayerIcons[key] ?: 0, 0, 0)
           views.setInt(id, "setCompoundDrawablePadding", 3)
         }
 
@@ -377,12 +389,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
           else -> R.drawable.hassoun_widget_prayer_chip_dark
         }
         views.setInt(id, "setBackgroundResource", chipBackground)
-        val stripSp = if (lockScreen) 9.5f else when (layout) {
-          "vertical" -> when (timeSize) { "small" -> 8.4f; "medium" -> 9.2f; "xlarge" -> 10.4f; else -> 9.8f }
-          "square" -> when (timeSize) { "small" -> 5.0f; "medium" -> 5.6f; "xlarge" -> 6.6f; else -> 6.1f }
-          "slim", "compact", "next" -> when (timeSize) { "small" -> 4.0f; "medium" -> 4.5f; "xlarge" -> 5.4f; else -> 5.0f }
-          else -> when (timeSize) { "small" -> 7.2f; "medium" -> 8.0f; "xlarge" -> 9.2f; else -> 8.6f }
-        }
+        val stripSp = if (lockScreen) 8.5f else if (layout == "vertical") 10f else 9f
         views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, stripSp)
       }
     }
