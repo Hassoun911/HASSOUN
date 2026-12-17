@@ -63,6 +63,8 @@ test("Five game types complete through the normal room API", async () => {
  assert.equal(room.state.phase,"results");
  assert.equal(room.state.wordRaceScores[a].insan,5);
  assert.equal(room.state.wordRaceScores[a].jamad,0);
+ await act("wordrace_review",a,{},409);
+ assert.equal((await get()).players.find(p=>p.id===a).score,5);
  await create("wordrace");
  room=await act("start");
  await act("wordrace_submit",a,{answers:{}});
