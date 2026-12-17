@@ -224,7 +224,7 @@ export default function MultiplayerGames({ locale, initialGame, onBack }: Props)
   const createRoom = async () => {
     if (!game || !playerId) return;
     const name = await rememberName(); if (name.length < 2) { setError(t("Enter your name first.", "اكتب اسمك أولاً.")); return; }
-    await withBusy(() => api("/games/rooms", { method: "POST", body: JSON.stringify({ playerId, playerName: name, gameType: game, category: META[game].general ? "general" : category, ...(game === "trivia" ? { difficulty } : {}) }) }));
+    await withBusy(() => api("/games/rooms", { method: "POST", body: JSON.stringify({ playerId, playerName: name, gameType: game, category: META[game].general ? "general" : category, ...(game === "trivia" ? { difficulty } : {}), ...(game === "wordrace" ? { supportsWordRaceReview: true } : {}) }) }));
   };
   const joinRoom = async () => {
     if (!playerId) return;
