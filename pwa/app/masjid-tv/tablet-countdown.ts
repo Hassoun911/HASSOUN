@@ -27,3 +27,10 @@ export function tabletFinalCountdown(now: Date, remote: RemoteDays | undefined, 
   }
   return null;
 }
+
+export function webDisplayViewportMode(mode: string | null, width: number, height: number) {
+  if (mode !== "tablet" && mode !== "tv") return mode;
+  if (height > width) return "tablet";
+  if (width >= 1000 && width >= 1.4 * height) return "tv";
+  return mode;
+}

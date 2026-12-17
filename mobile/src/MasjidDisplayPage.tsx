@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import TabletQuickControls, { TabletSettingsGear, useTabletQuickControls } from "./TabletQuickControls";
-import TabletCountdownCard, { nextTabletCountdown, tabletClock12 } from "./TabletCountdownCard";
+import TabletCountdownCard, { nextTabletCountdown, tabletClock12, displayViewportMode, tabletDisplayBands } from "./TabletCountdownCard";
 import { LinearGradient } from "expo-linear-gradient";
 import { useKeepAwake } from "expo-keep-awake";
 import * as NavigationBar from "expo-navigation-bar";
@@ -14,6 +14,8 @@ import { schedulePrayerNotifications } from "./notifications";
 import { scheduleAndroidPrayerAudio } from "./prayerAudio";
 import { openExactAlarmSettings } from "./prayerAudio";
 import { loadPhonePrayerAlertPreferences, savePhonePrayerAlertPreferences, type PrayerAlertPreferences } from "./alertPreferences";
+import MasjidTvDisplay from "./MasjidTvDisplay";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PRAYER_KEYS, type PrayerDay, type PrayerTimes } from "./types";
 
 type Props = { locale: "en" | "ar"; onBack: () => void };
@@ -137,6 +139,9 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
   }, []);
 
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [displayHeight, setDisplayHeight] = useState(0);
+  const wideDisplay = height <= width && displayViewportMode(width, height, Boolean(Platform.isTV)) === "tv";
   const landscape = width > height;
   const ar = locale === "ar";
   const t = (en: string, a: string) => ar ? a : en;
@@ -440,14 +445,12 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
   const requestedClockBand = Math.max(.05, Number(remoteTheme.clockBandScale) || clockScale || 1);
   const requestedMiniBand = Math.max(.05, Number(remoteTheme.lowerCardScale) || 1, ...PRAYER_KEYS.map(p => Number(remoteTheme[`mini_${p}_height`]) || 1));
   const requestedHeroBand = Math.max(.05, (Number(remoteTheme.mainCardScale) || 1) * (Number(remoteTheme.mainCardHeightScale) || 1));
-  const contentHeight = Math.max(320, height - Math.round(height * .045));
-  const clockWeight = .12 * requestedClockBand;
-  const heroWeight = .76 * requestedHeroBand;
-  const miniWeight = .12 * requestedMiniBand;
-  const totalWeight = Math.max(.01, clockWeight + heroWeight + miniWeight);
-  const clockBandHeight = Math.max(42, Math.round(contentHeight * clockWeight / totalWeight));
-  const miniBandHeight = Math.max(42, Math.round(contentHeight * miniWeight / totalWeight));
-  const heroAvailableHeight = Math.max(120, contentHeight - clockBandHeight - miniBandHeight);
+  const bottomPadding = Math.max(8, insets.bottom);
+  const topPadding = Math.max(10, insets.top);
+  const bands = tabletDisplayBands(width, (displayHeight || height) - (topPadding - 10), bottomPadding, requestedMiniBand, requestedClockBand);
+  const clockBandHeight = bands.clock;
+  const miniBandHeight = bands.strip;
+  const heroAvailableHeight = bands.hero; // height:heroAvailableHeight remains the canonical tablet band.
   const backgroundMode = remoteTheme.backgroundMode === "image" || remoteTheme.backgroundMode === "video" ? remoteTheme.backgroundMode : "color";
   const backgroundImageUrl = typeof remoteTheme.backgroundImageUrl === "string" ? remoteTheme.backgroundImageUrl.trim() : "";
   const backgroundVideoUrl = typeof remoteTheme.backgroundVideoUrl === "string" ? remoteTheme.backgroundVideoUrl.trim() : "";
@@ -505,9 +508,23 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
 
 
 
+  if (wideDisplay) {
+    const tomorrowKey = new Date(new Date(`${key}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10);
+    const isTomorrow = (minutes(day?.[next]) ?? -1) <= cur;
+    const wideNextTime = isTomorrow ? times[tomorrowKey]?.[next] : day?.[next];
+    return (
+      <Modal visible presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onBack}>
+        <MasjidTvDisplay locale={locale} now={now} dateKey={key} shortDate={date} hijriDate=""
+          locationLabel={location.label} today={day}
+          next={wideNextTime ? { prayer: next, time: wideNextTime, secondsRemaining: secondsUntilPrayer(now, location.timezone, wideNextTime), isTomorrow } : null}
+          onRefreshPrayers={() => void refresh()} followViewport onExitDisplay={onBack}/>
+      </Modal>
+    );
+  }
+
   return (
     <Modal visible animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onBack}>
-      <LinearGradient colors={[pageA, pageB]} start={pageGradientStart} end={pageGradientEnd} style={styles.root}>
+      <LinearGradient colors={[pageA, pageB]} start={pageGradientStart} end={pageGradientEnd} onLayout={event=>setDisplayHeight(Math.floor(event.nativeEvent.layout.height))} style={[styles.root,{paddingBottom:bottomPadding,paddingTop:topPadding}]}>
         <StatusBar hidden translucent backgroundColor="transparent" />
         {backgroundMode === "video" && backgroundYouTubeUrl ? <WebView source={{ uri: backgroundYouTubeUrl }} style={StyleSheet.absoluteFill} javaScriptEnabled allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} scrollEnabled={false} bounces={false} pointerEvents="none" /> : null}
         {backgroundMode === "video" && backgroundVideoUrl && !backgroundYouTubeId ? <VideoView player={backgroundPlayer} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} /> : null}
@@ -519,7 +536,13 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
         </View>
 
         <Pressable onPress={() => setSetup(true)} style={[styles.clockButton,{width:"100%",alignSelf:"stretch",justifyContent:"center",alignItems:"center",overflow:"hidden",paddingHorizontal:2,height:clockBandHeight,flexShrink:0}]}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.clock, { width:"100%", maxWidth:"100%", height:"100%", textAlign:"center", textAlignVertical:"center", alignSelf:"stretch", fontSize: Math.max(72,width*.19*clockScale), color: clockColor, fontFamily: clockFont, includeFontPadding:true, letterSpacing:-1 }]}>{tabletClock12(forcedClockPartsV1033.hour, forcedClockPartsV1033.minute, forcedClockPartsV1033.second, forcedClockShowSecondsV1035)}</Text>{/* HASSOUN_TABLET_FIXED_12H_CLOCK */}
+          <View testID="tablet-full-width-clock" accessible accessibilityLabel={tabletClock12(forcedClockPartsV1033.hour, forcedClockPartsV1033.minute, forcedClockPartsV1033.second, forcedClockShowSecondsV1035)}
+            style={{width:"100%",flexDirection:"row",direction:"ltr",alignItems:"center",justifyContent:"space-between"}}>
+            {tabletClock12(forcedClockPartsV1033.hour, forcedClockPartsV1033.minute, forcedClockPartsV1033.second, forcedClockShowSecondsV1035).split(/(:)/).map((part,index) => (
+              <Text key={index} accessible={false} numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false} minimumFontScale={0.4}
+                style={[styles.clock,{flex:part === ":" ? 0.26 : 1,textAlign:"center",fontVariant:["tabular-nums"],includeFontPadding:false,fontSize:Math.min(clockBandHeight * 1.08, width * (forcedClockShowSecondsV1035 ? .25 : .37)),color:clockColor,fontFamily:clockFont}]}>{part}</Text>
+            ))}
+          </View>{/* HASSOUN_TABLET_FIXED_12H_CLOCK */}
         </Pressable>
 
         <Animated.View style={{width:"100%",height:heroAvailableHeight,alignItems:"center",justifyContent:"center",transform:[{scale:beatAnim}]}}><LinearGradient colors={[cardA, cardB]} style={[styles.hero, { borderColor: cardBorder, width: `${Math.min(100,Math.max(1,Math.round(mainCardWidthScale*100)))}%`, alignSelf:"center", flexShrink:1, minHeight:100 }, { flex:0, height:heroAvailableHeight }]}>
@@ -554,12 +577,12 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
             const miniFont = typeof remoteTheme[`${miniPrefix}font`] === "string" ? remoteTheme[`${miniPrefix}font`] : undefined;
             const miniEmoji = typeof remoteTheme[`${miniPrefix}emoji`] === "string" && remoteTheme[`${miniPrefix}emoji`].trim() ? remoteTheme[`${miniPrefix}emoji`].trim() : p.icon;
             return (
-              <Pressable key={p.key} onPress={() => { setSlide(i); void toggleTabletPrayerAthan(p.key); }} style={[styles.miniWrap, { flex: miniWidth, height: Math.max(34, Math.round(miniBandHeight * (miniHeight / requestedMiniBand))), alignSelf: "flex-end" }]}>
-                <LinearGradient colors={[miniA, miniB]} style={[styles.mini, active && styles.miniActive]}>
-                  <Text style={[styles.miniAr, { color: miniTextColor, fontSize: 13 * miniArabicScale, fontFamily: miniFont }]}>{p.ar}</Text>
-                  <Text style={[styles.miniEn, { color: miniTextColor, fontSize: 14 * miniEnglishScale, fontFamily: miniFont }]}>{p.en}</Text>
-                  <Text style={[styles.miniIcon, { color: miniTextColor, fontFamily: miniFont }]}>{miniEmoji}</Text>
-                  <Text style={[styles.miniTime, { color: miniTextColor, fontSize: 16 * miniTimeScale, fontFamily: miniFont }]}>{m.main}</Text><Text style={{fontSize:13,fontWeight:"900",marginTop:2,color:active?(remoteTheme.miniNextText||"#ffffff"):(remoteTheme.miniTextColor||"#27312f")}}>{tabletPrayerPrefs?.[p.key]?.athan===false?"🔇 MUTED":"🔊 ADHAN"}</Text>
+              <Pressable key={p.key} onPress={() => { setSlide(i); void toggleTabletPrayerAthan(p.key); }} style={[styles.miniWrap, { flex: miniWidth, height: miniBandHeight, alignSelf: "flex-end" }]}>
+                <LinearGradient colors={[miniA, miniB]} style={[styles.mini, { paddingVertical: Math.min(3,bands.miniText * 3) }, active && styles.miniActive]}>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.miniAr, { color: miniTextColor, fontSize: 13 * Math.min(1.22,miniArabicScale) * bands.miniText, fontFamily: miniFont }]}>{p.ar}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.miniEn, { color: miniTextColor, fontSize: 14 * Math.min(1.22,miniEnglishScale) * bands.miniText, fontFamily: miniFont }]}>{p.en}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.miniIcon, { color: miniTextColor, fontFamily: miniFont, fontSize:13 * bands.miniText }]}>{miniEmoji}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.miniTime, { color: miniTextColor, fontSize: 16 * Math.min(1.22,miniTimeScale) * bands.miniText, fontFamily: miniFont }]}>{m.main}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={{fontSize:12*bands.miniText,fontWeight:"900",marginTop:1,color:active?(remoteTheme.miniNextText||"#ffffff"):(remoteTheme.miniTextColor||"#27312f")}}>{tabletPrayerPrefs?.[p.key]?.athan===false?"🔇 MUTED":"🔊 ADHAN"}</Text>
                 </LinearGradient>
               </Pressable>
             );
@@ -583,7 +606,7 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
                   <View style={styles.pairCopy}><Text style={styles.codeLabel}>PAIRING CODE</Text><Text style={styles.code}>{device?.code || "------"}</Text><Text style={styles.pairHelp}>{t("Use Hassoun → Settings → Displays → Connect Display.", "استخدم حسّون ← الإعدادات ← الشاشات ← ربط شاشة.")}</Text><Text style={[styles.status, paired && styles.statusOn]}>{paired ? "● CONNECTED · LIVE" : "○ WAITING FOR APP"}</Text></View>
                 </View>
                 <TabletQuickControls locale={locale} theme={remoteTheme} onChange={quickControls.update}/>
-                <Pressable onPress={onBack} style={styles.exit}><Text style={styles.exitText}>{t("Exit tablet display", "الخروج من وضع الشاشة")}</Text></Pressable>
+                <Pressable onPress={onBack} style={styles.exit}><Text style={styles.exitText}>{t("Return to app mode", "العودة إلى التطبيق")}</Text></Pressable>
               </ScrollView>
             </View>
           </View>

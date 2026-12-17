@@ -1,3 +1,4 @@
+import { TabletSettingsGear } from "./TabletQuickControls";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useKeepAwake } from "expo-keep-awake";
 import * as ScreenOrientation from "expo-screen-orientation";
@@ -78,6 +79,8 @@ type Props = {
   onTestAdhan?: () => void;
   onEnableAlerts?: () => void;
   onRefreshPrayers?: () => void;
+  onExitDisplay?: () => void;
+  followViewport?: boolean;
 };
 
 const STORAGE_KEY = "hassoun:masjid-tv:settings:v2";
@@ -195,7 +198,7 @@ export default function MasjidTvDisplay(props: Props) {
   const { width, height } = useWindowDimensions();
   const [settings, setSettings] = useState<MasjidSettings>(DEFAULTS);
   const physicalLandscape = width >= height;
-  const landscape = settings.orientationMode === "landscape" ? true : settings.orientationMode === "portrait" ? false : physicalLandscape;
+  const landscape = props.followViewport ? physicalLandscape : settings.orientationMode === "landscape" ? true : settings.orientationMode === "portrait" ? false : physicalLandscape;
   const displayLocationLabel = settings.mosqueLocationLabel.trim() || "Mosque location not set";
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -210,7 +213,8 @@ export default function MasjidTvDisplay(props: Props) {
   useEffect(() => {
     const applyOrientation = async () => {
       try {
-        if (settings.orientationMode === "landscape") await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+        if (props.followViewport) await ScreenOrientation.unlockAsync();
+        else if (settings.orientationMode === "landscape") await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
         else if (settings.orientationMode === "portrait") await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT);
         else await ScreenOrientation.unlockAsync();
       } catch {
@@ -218,7 +222,7 @@ export default function MasjidTvDisplay(props: Props) {
       }
     };
     void applyOrientation();
-  }, [settings.orientationMode]);
+  }, [props.followViewport, settings.orientationMode]);
 
   useEffect(() => {
     void AsyncStorage.getItem(STORAGE_KEY)
@@ -498,6 +502,7 @@ export default function MasjidTvDisplay(props: Props) {
   return (
     <View style={[styles.screen, themeStyle]}>
       {settings.backgroundMode === "kaabaVideo" && settings.backgroundVideoUrl.trim() ? <MasjidVideoBackground uri={settings.backgroundVideoUrl.trim()} dim={settings.backgroundDim} /> : null}
+      <TabletSettingsGear locale={props.locale} color="#e3bb69" onPress={() => setAdminOpen(true)}/>
       <View style={styles.layoutFill}>{body}</View>
       <View style={styles.footer}><Text style={styles.footerText}>{settings.mosqueSubtitle}</Text><Text style={styles.footerCopyright}>© Hassoun</Text><Text style={styles.footerStatus}>{remoteOnline ? "● Connected" : "○ Offline-safe"}</Text></View>
       <Modal visible={adminOpen} animationType="slide" transparent onRequestClose={() => setAdminOpen(false)}>
@@ -506,9 +511,13 @@ export default function MasjidTvDisplay(props: Props) {
           <View style={styles.tabs}>{(["display", "schedule", "jumuah", "announcements", "remote"] as const).map((item) => <Pressable key={item} onPress={() => setTab(item)} style={[styles.tab, tab === item && styles.tabActive]}><Text style={[styles.tabText, tab === item && styles.tabTextActive]}>{item.toUpperCase()}</Text></Pressable>)}</View>
           <ScrollView contentContainerStyle={styles.adminContent}>
             {tab === "display" ? <>
+              {props.onExitDisplay ? <Pressable testID="tv-settings-exit-display" accessibilityRole="button" style={styles.smallButton} onPress={() => { setAdminOpen(false); props.onExitDisplay?.(); }}>
+                <Text style={styles.smallButtonText}>{props.locale === "ar" ? "العودة إلى التطبيق" : "Return to app mode"}</Text>
+              </Pressable> : null}
               <Text style={styles.adminLabel}>Mosque name</Text><TextInput value={settings.mosqueName} onChangeText={(mosqueName) => update({ mosqueName })} style={styles.input} /><Text style={styles.adminLabel}>Masjid logo</Text><View style={styles.logoAdminRow}>{settings.masjidLogoUri ? <Image source={{ uri: settings.masjidLogoUri }} style={styles.logoPreview} resizeMode="contain" /> : <Text style={styles.help}>No logo uploaded</Text>}<Pressable style={styles.smallButton} onPress={() => void chooseMasjidLogo()}><Text style={styles.smallButtonText}>Choose Logo</Text></Pressable>{settings.masjidLogoUri ? <Pressable style={styles.smallButton} onPress={() => update({ masjidLogoUri: "" })}><Text style={styles.smallButtonText}>Remove</Text></Pressable> : null}</View><Text style={styles.adminLabel}>Or logo image URL</Text><TextInput value={settings.masjidLogoUri.startsWith("http") ? settings.masjidLogoUri : ""} onChangeText={(masjidLogoUri) => update({ masjidLogoUri })} placeholder="https://.../logo.png" autoCapitalize="none" style={styles.input} />
               <Text style={styles.adminLabel}>Footer / subtitle</Text><TextInput value={settings.mosqueSubtitle} onChangeText={(mosqueSubtitle) => update({ mosqueSubtitle })} style={styles.input} />
-              <Text style={styles.adminSection}>TV orientation</Text><View style={styles.choiceRow}>{(["auto", "landscape", "portrait"] as OrientationMode[]).map((item) => <Pressable key={item} onPress={() => update({ orientationMode: item })} style={[styles.choice, settings.orientationMode === item && styles.choiceActive]}><Text style={styles.choiceText}>{item}</Text></Pressable>)}</View>
+              {props.followViewport ? null : <><Text style={styles.adminSection}>TV orientation</Text><View style={styles.choiceRow}>{(["auto", "landscape", "portrait"] as OrientationMode[]).map((item) => <Pressable key={item} onPress={() => update({ orientationMode: item })} style={[styles.choice, settings.orientationMode === item && styles.choiceActive]}><Text style={styles.choiceText}>{item}</Text></Pressable>)}</View>
+              </>}
               <Text style={styles.adminSection}>Mosque location (saved; TV GPS not required)</Text>
               <Text style={styles.adminLabel}>City / location label</Text><TextInput value={settings.mosqueLocationLabel} onChangeText={(mosqueLocationLabel) => update({ mosqueLocationLabel })} placeholder="Windsor, Ontario" style={styles.input} />
               <Text style={styles.adminLabel}>Latitude</Text><TextInput value={settings.mosqueLatitude} onChangeText={(mosqueLatitude) => update({ mosqueLatitude })} placeholder="42.3149" style={styles.input} />

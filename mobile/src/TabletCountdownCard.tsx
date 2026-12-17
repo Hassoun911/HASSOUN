@@ -3,6 +3,22 @@ import { AccessibilityInfo, Animated, StyleSheet, Text, View } from "react-nativ
 import { addDateDays, localToDateInZone } from "./time";
 import { PRAYER_KEYS, type PrayerTimes } from "./types";
 
+export function displayViewportMode(width: number, height: number, tvDevice = false) {
+  if (height > width) return tvDevice || width >= 600 ? "tablet" : "app";
+  return tvDevice || (width >= 1000 && height >= 500 && width >= height * 1.4) ? "tv" : height >= 600 ? "tablet" : "app";
+}
+
+// Reserve the complete prayer strip before giving the rest to the hero.
+export function tabletDisplayBands(width: number, height: number, bottomPadding = 8, miniScale = 1, clockScale = 1) {
+  const available = Math.max(0, Math.floor(height) - 10 - bottomPadding - 34 - 7);
+  const stripMin = Math.min(108, Math.ceil(available * 0.29));
+  const strip = Math.min(Math.floor(available * 0.34), Math.max(stripMin, Math.round(available * 0.15 * Math.min(2, miniScale))));
+  const clock = Math.min(Math.floor((available - strip) * 0.43), Math.max(30, Math.round(width * 0.24 * Math.min(1.35, Math.max(0.8, clockScale)))));
+  const hero = available - strip - clock;
+  const miniText = Math.max(0.46, Math.min(1.2, strip / 99, width / 367));
+  return { clock, strip, hero, miniText };
+}
+
 export function tabletClock12(hour: number, minute: number, second: number, showSeconds: boolean) {
   const pad = (value: number) => String(value).padStart(2, "0");
   const base = `${pad(hour % 12 || 12)}:${pad(minute)}`;

@@ -25,7 +25,8 @@ import SettingsHub from "./src/SettingsHub";
 import HomePrayerPage from "./src/HomePrayerPage";
 import { subscribePrayerCalculationChanges } from "./src/prayerCalculationSettings";
 import { loadInitialPrayerTimes, loadPrayerTimes, type LoadedPrayerTimes, type PrayerLocation } from "./src/prayerData";
-import TabletWallPrayerDisplay from "./src/TabletWallPrayerDisplay";
+import MasjidDisplayPage from "./src/MasjidDisplayPage";
+import { displayViewportMode } from "./src/TabletCountdownCard";
 import WallRemoteController from "./src/WallRemoteController";
 import MasjidTvDisplay from "./src/MasjidTvDisplay";
 import QiblaDirectionScreen from "./src/QiblaDirectionScreen";
@@ -136,8 +137,12 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
   const [wallLocationLabel, setWallLocationLabel] = useState(CITY_LABEL);
   const [remoteControllerOpen, setRemoteControllerOpen] = useState(false);
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
-  const isPortraitWallTablet = activeTab === "home" && viewportWidth >= 600 && viewportHeight > viewportWidth && !Platform.isTV;
-  const isMasjidTv = Boolean(Platform.isTV);
+  const [displayDismissed, setDisplayDismissed] = useState(false);
+  const displayMode = displayViewportMode(viewportWidth, viewportHeight, Boolean(Platform.isTV));
+  const autoDisplay = activeTab === "home" && !displayDismissed;
+  const isPortraitWallTablet = autoDisplay && displayMode === "tablet";
+  const isMasjidTv = autoDisplay && displayMode === "tv";
+  const exitDisplay = () => { setDisplayDismissed(true); setActiveTab("home"); };
 
   const todayKey = windsorDateKey(now);
   const today = prayerTimes[todayKey];
@@ -596,27 +601,11 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
   );
 
 
-  const tabletWallScreen = isPortraitWallTablet ? (
-    <TabletWallPrayerDisplay
-      locale={locale}
-      now={now}
-      shortDate={shortDate}
-      hijriDate={hijriDate}
-      locationLabel={wallLocationLabel}
-      today={today}
-      next={next}
-      preferences={phoneAlertPreferences}
-      alertsEnabled={alertsEnabled}
-      onTogglePrayer={(prayer) => void togglePrayerAudio(prayer)}
-      onOpenQibla={() => setActiveTab("qibla")}
-      onTestNotification={() => void testNotification()}
-      onTestAdhan={() => void testAdhan()}
-      onEnableAlerts={() => void toggleAlerts(true)}
-      onRefreshPrayers={() => void refreshHome()}
-    />
-  ) : null;
+  const tabletWallScreen = isPortraitWallTablet ? <MasjidDisplayPage locale={locale} onBack={exitDisplay} /> : null;
   const masjidTvScreen = (
     <MasjidTvDisplay
+      followViewport
+      onExitDisplay={exitDisplay}
       locale={locale}
       now={now}
       dateKey={todayKey}

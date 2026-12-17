@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { tabletFinalCountdown, tabletWebClock } from "./tablet-countdown";
+import { tabletFinalCountdown, tabletWebClock, webDisplayViewportMode } from "./tablet-countdown";
 
 const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
 const STORAGE="hassoun:web-masjid-tv:v2";
@@ -40,6 +40,27 @@ export default function TabletWallDisplayMode(){
   const [tablet,setTablet]=useState(false),[now,setNow]=useState(new Date()),[today,setToday]=useState<Day>(FALLBACK),[settings,setSettings]=useState<Record<string,any>>({}),[slide,setSlide]=useState(0),[menu,setMenu]=useState(false),[device,setDevice]=useState<Device|null>(null),[paired,setPaired]=useState(false);
   const [officialDays,setOfficialDays]=useState<Record<string,Day>>({});
   useEffect(()=>{
+    const current = new URLSearchParams(location.search).get("mode");
+    if (current !== "tablet" && current !== "tv") return;
+    let pending: number | undefined;
+    function syncViewport() {
+      const next = webDisplayViewportMode(current, window.innerWidth, window.innerHeight);
+      if (!next || next === current) return;
+      const url = new URL(location.href);
+      url.searchParams.set("mode", next);
+      if (next === "tv") url.searchParams.set("activate", "1");
+      else url.searchParams.delete("activate");
+      location.replace(url.href);
+    }
+    function onResize() {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(syncViewport, 160);
+    }
+    syncViewport();
+    window.addEventListener("resize", onResize);
+    return () => { window.clearTimeout(pending); window.removeEventListener("resize", onResize); };
+  }, []);
+  useEffect(()=>{
     const enabled=new URLSearchParams(location.search).get("mode")==="tablet";setTablet(enabled);if(!enabled)return;
     document.documentElement.dataset.hassounTabletWall="1";document.body.dataset.hassounTabletWall="1";
     const initial=localSettings();setSettings(initial);const schedule=initial.prayerSchedule&&typeof initial.prayerSchedule==="object"?initial.prayerSchedule:{};const row=schedule[dayKey(new Date())]?.adhan;
@@ -70,6 +91,18 @@ export default function TabletWallDisplayMode(){
       html[data-hassoun-tablet-wall='1'],html[data-hassoun-tablet-wall='1'] body{margin:0!important;overflow:hidden!important;background:#0b9a83!important}html[data-hassoun-tablet-wall='1'] body>*:not(.ht-old-root){visibility:hidden!important}
       .ht-old-root{position:fixed;inset:0;z-index:2147483646;color:#fff;display:flex;flex-direction:column;padding:1.3vh 2.2vw 1.2vh;box-sizing:border-box;font-family:Arial,sans-serif;overflow:hidden}.ht-old-meta{height:4.5vh;text-align:center;font-size:clamp(14px,2.2vw,22px);font-weight:900;display:flex;justify-content:center;align-items:center;gap:13px;text-shadow:0 2px 2px rgba(0,0,0,.35)}.ht-old-clock{height:17vh;border:0;background:transparent;color:var(--clock);cursor:pointer;display:flex;justify-content:center;align-items:center;gap:.2em;line-height:.88;font-weight:1000;letter-spacing:-.055em;text-shadow:-2px -2px 0 var(--outline),2px -2px 0 var(--outline),-2px 2px 0 var(--outline),2px 2px 0 var(--outline),0 7px 0 rgba(98,72,42,.45)}.ht-old-clock-main{font-size:clamp(88px,18vw,188px)}.ht-old-clock-period{font-size:clamp(40px,7vw,76px);letter-spacing:0}.ht-old-hero{flex:1;min-height:0;border:3px solid var(--gold);border-radius:var(--radius);margin:.8vh 0 1vh;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}.ht-old-label{position:absolute;top:4%;border:2px solid var(--gold);border-radius:999px;padding:7px 23px;font-size:clamp(11px,1.5vw,17px);font-weight:1000;letter-spacing:.08em;color:#f6d27e}.ht-old-ar{font-weight:1000;line-height:1;font-size:clamp(76px,14vw,145px);margin-top:4vh}.ht-old-en{font-weight:1000;font-size:clamp(52px,9vw,96px);line-height:1.05;margin-top:2vh}.ht-old-rule{width:72%;height:3px;background:linear-gradient(90deg,transparent,var(--gold) 14%,var(--gold) 86%,transparent);margin:4vh 0 2.5vh}.ht-old-prayer-time{font-size:clamp(72px,13vw,142px);font-weight:1000;line-height:1;display:flex;align-items:baseline;gap:.15em}.ht-old-prayer-period{font-size:.48em}.ht-old-adhan{position:absolute;bottom:4%;border:2px solid var(--gold);border-radius:999px;padding:7px 18px;color:#fff;font-size:clamp(12px,1.8vw,18px);font-weight:1000}.ht-old-mini{height:12.5vh;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.ht-old-mini button{border:2px solid rgba(100,75,92,.35);border-radius:13px;padding:5px 2px;font-weight:900;overflow:hidden}.ht-old-mini-ar{font-size:clamp(13px,2.1vw,21px)}.ht-old-mini-en{font-size:clamp(12px,1.8vw,18px)}.ht-old-mini-time{font-size:clamp(16px,2.4vw,24px);font-weight:1000;margin-top:3px}.ht-old-mini-next{font-size:8px;letter-spacing:.16em;margin-top:2px}.ht-menu-bg{position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.66);display:flex;align-items:center;justify-content:center;padding:18px}.ht-menu{width:min(94vw,720px);max-height:91vh;overflow:auto;background:#073f35;border:1px solid #70a99b;border-radius:23px;padding:20px;box-sizing:border-box;color:white}.ht-menu-head{display:flex;justify-content:space-between;gap:15px}.ht-menu h2{margin:0}.ht-menu p{margin:5px 0;color:#b8d0c9}.ht-close{width:42px;height:42px;border:0;border-radius:50%;font-size:25px;background:#20584d;color:white}.ht-section{font-size:11px;letter-spacing:.15em;color:#f2cf72;font-weight:1000;margin:18px 0 8px}.ht-pair{display:grid;grid-template-columns:130px 1fr;gap:15px;align-items:center;border:1px solid #58877b;border-radius:16px;padding:13px;background:#093329}.ht-pair img{width:130px;height:130px;border-radius:10px}.ht-code{font-size:38px;font-weight:1000;letter-spacing:.12em;color:#f5cf70}.ht-status{display:inline-block;margin-top:6px;padding:5px 9px;border-radius:999px;background:#15594b;font-size:11px;font-weight:900}.ht-row{display:grid;grid-template-columns:1fr 100px;align-items:center;gap:10px;margin:8px 0}.ht-row input[type=color]{width:100%;height:38px;border:1px solid #82a79d;border-radius:9px;background:transparent}.ht-row input[type=range]{width:100%}.ht-check{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #315e53;font-weight:800}.ht-action{width:100%;padding:13px;margin-top:8px;border:1px solid #699489;border-radius:12px;background:#0d5447;color:white;font-weight:900;text-align:left}
 
+      .ht-old-root{height:100dvh;padding-top:max(1.3dvh,env(safe-area-inset-top));padding-bottom:max(1.2dvh,env(safe-area-inset-bottom));--clock-band:clamp(40px,min(25vw,24dvh),30dvh);--mini-band:clamp(58px,17dvh,155px)}
+      .ht-old-meta{flex:0 0 auto;min-height:27px}
+      .ht-old-clock{height:var(--clock-band);min-height:0;width:100%;flex:0 0 auto;transform:none!important}
+      .ht-old-clock-main{width:100%;display:flex;align-items:center;font-size:min(25vw,var(--clock-band));font-variant-numeric:tabular-nums;direction:ltr}
+      .ht-old-clock-main[data-seconds="false"]{font-size:min(37vw,var(--clock-band))}
+      .ht-clock-digits{flex:1;min-width:0;text-align:center}.ht-clock-colon{flex:.26;text-align:center}
+      .ht-old-hero{flex:1 1 0;min-height:0;overflow:hidden}
+      .ht-old-mini{height:var(--mini-band);min-height:0;flex:0 0 var(--mini-band);grid-template-columns:repeat(5,minmax(0,1fr))}
+      .ht-old-mini button{min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}
+      .ht-old-mini-ar,.ht-old-mini-en{font-size:clamp(9px,min(2.8vw,3.1dvh),21px);white-space:nowrap}
+      .ht-old-mini-time{font-size:clamp(12px,min(3.4vw,3.85dvh),26px);white-space:nowrap;margin-top:1px}
+      .ht-old-mini-next{font-size:clamp(6px,1.15dvh,9px);margin-top:0}
       .ht-final-countdown{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(3px,1.1vh,14px);text-align:center}
       .ht-final-label{color:var(--gold);font-size:clamp(11px,2.4vh,20px);font-weight:900;letter-spacing:.08em}
       .ht-final-ar,.ht-final-en{font-size:clamp(19px,5vh,54px);line-height:1.12;font-weight:900}
@@ -83,7 +116,9 @@ export default function TabletWallDisplayMode(){
     `}</style>
     {th.showLocation!==false||th.showDate!==false?<div className="ht-old-meta" style={{color:th.metaColor,fontSize:`calc(clamp(14px,2.2vw,22px) * ${Number(th.metaSize)||1})`}}>{th.showLocation!==false?<span>✦ {locationLabel}</span>:null}{th.showLocation!==false&&th.showDate!==false?<span>|</span>:null}{th.showDate!==false?<span>▣ {date}</span>:null}</div>:null}
     <button type="button" className="ht-wall-settings" aria-label="Open display settings — فتح الإعدادات" title="Display settings • الإعدادات" onClick={()=>setMenu(true)} style={{color:th.cardBorder,borderColor:th.cardBorder}}>⚙</button>
-    <button aria-label="Open display settings" title="Tap clock for settings" className="ht-old-clock" onClick={()=>setMenu(true)} style={{["--clock" as any]:th.clockColor,["--outline" as any]:th.clockOutline,fontFamily:th.clockFont,transform:`scale(${Number(th.clockSize)||1})`}}><span className="ht-old-clock-main">{clockMain}</span></button>
+    <button aria-label="Open display settings" title="Tap clock for settings" className="ht-old-clock" onClick={()=>setMenu(true)} style={{["--clock" as any]:th.clockColor,["--outline" as any]:th.clockOutline,fontFamily:th.clockFont,transform:`scale(${Number(th.clockSize)||1})`}}><span className="ht-old-clock-main" aria-label={clockMain} data-seconds={th.showSeconds!==false}>
+      {clockMain.split(/(:)/).map((part,index)=><span aria-hidden="true" key={index} className={part===":"?"ht-clock-colon":"ht-clock-digits"}>{part}</span>)}
+    </span></button>
     <div className="ht-old-hero" style={{["--gold" as any]:th.cardBorder,["--radius" as any]:`${Number(th.cardRadius)||28}px`,background:gradient(th.cardGradientA,th.cardGradientB,th.cardGradientAngle)}}>
       {finalCountdown ? <div className="ht-final-countdown" data-testid="tablet-web-final-countdown">
         <div className="ht-final-label">NEXT PRAYER</div>

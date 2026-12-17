@@ -25,7 +25,7 @@ test("Tablet countdown takes over exactly at ten minutes, including tomorrow's p
 });
 
 test("The portrait tablet route uses the countdown card without replacing the wall clock or bottom strip", () => {
-  assert.match(read("App.tsx"), /tabletWallScreen = isPortraitWallTablet \? \(\s*<TabletWallPrayerDisplay/);
+  assert.match(read("App.tsx"), /tabletWallScreen = isPortraitWallTablet \? <MasjidDisplayPage/);
   assert.match(read("App.tsx"), /isMasjidTv \? masjidTvScreen : tabletWallScreen \?\?/);
   const wall = source.slice(source.indexOf('testID="wall-final-countdown"'), source.indexOf(") : <><View style={styles.cardOrnamentTop}"));
   assert.match(wall,/finalCountdownLabel\(countdownSeconds, locale\)/);
@@ -98,7 +98,35 @@ test("Both native tablet routes use 12-hour clock digits with no AM/PM",()=>{
   assert.equal(f(12,3,9,false),"12:03");
   assert.equal(f(14,8,7,true),"02:08:07");
   assert.equal(f(23,59,59,false),"11:59");
-  assert.match(read("src/MasjidDisplayPage.tsx"),/\{tabletClock12\(forcedClockPartsV1033.hour/);
+  assert.match(read("src/MasjidDisplayPage.tsx"),/tabletClock12\(forcedClockPartsV1033.hour/);
   assert.match(source,/return tabletClock12\(now.getHours\(\)/);
   assert.doesNotMatch(read("src/TabletQuickControls.tsx"),/clock24Hour/);
+});
+
+
+test("Portrait TVs use Tablet Mode, wide screens use TV Mode, and bands fit",()=>{
+  const card=read("src/TabletCountdownCard.tsx");
+  const src=card.slice(card.indexOf("export function displayViewportMode"),card.indexOf("export function tabletClock12"));
+  const {code}=transformSync(src,{filename:"display.ts",configFile:false,babelrc:false,plugins:["@babel/plugin-transform-typescript"]});
+  const {displayViewportMode,tabletDisplayBands}=new Function(code.replaceAll("export ","")+";return {displayViewportMode,tabletDisplayBands};")();
+  assert.equal(displayViewportMode(393,850),"app");
+  assert.equal(displayViewportMode(820,1180),"tablet");
+  assert.equal(displayViewportMode(1080,1920,true),"tablet");
+  assert.equal(displayViewportMode(540,960,true),"tablet");
+  assert.equal(displayViewportMode(1920,1080,true),"tv");
+  assert.equal(displayViewportMode(1280,720),"tv");
+  assert.equal(displayViewportMode(800,600),"tablet");
+  for(const [w,h,bottom] of [[320,490,24],[820,1180,20],[1050,1240,30],[500,320,20]]) {
+    const b=tabletDisplayBands(w,h,bottom,4,5);
+    assert.equal(b.clock+b.strip+b.hero+10+bottom+34+7,h);
+    assert.ok(b.hero>0 && b.strip>40);
+  }
+  const display=read("src/MasjidDisplayPage.tsx");
+  assert.match(display,/testID="tablet-full-width-clock"/);
+  assert.match(display,/height: miniBandHeight, alignSelf/);
+  assert.match(display,/followViewport onExitDisplay=\{onBack\}/);
+  const tv=read("src/MasjidTvDisplay.tsx");
+  assert.match(tv,/TabletSettingsGear[\s\S]*?setAdminOpen\(true\)/);
+  assert.match(tv,/adminOpen[\s\S]*?tv-settings-exit-display/);
+  assert.match(read("App.tsx"),/autoDisplay = activeTab === "home" && !displayDismissed/);
 });
