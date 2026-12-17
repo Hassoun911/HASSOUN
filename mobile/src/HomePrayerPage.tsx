@@ -132,7 +132,7 @@ function nextPrayer(context: LoadedPrayerTimes, now: Date) {
     for (const prayer of PRAYER_KEYS) {
       const target = localToDateInZone(key, day[prayer], zone);
       const deltaMs = target.getTime() - now.getTime();
-      if (deltaMs > 0) return { prayer, time: day[prayer], secondsRemaining: Math.ceil(deltaMs / 1000), tomorrow: key !== currentKey };
+      if (deltaMs > 0) return { prayer, time: day[prayer], secondsRemaining: Math.ceil(deltaMs / 1000), tomorrow: key !== currentKey, dayOffset: offset, dateKey: key };
     }
   }
   return null;
@@ -184,6 +184,13 @@ export default function HomePrayerPage({
   const todayKey = dateKeyInZone(now, zone);
   const today = context?.prayerTimes[todayKey];
   const next = useMemo(() => context ? nextPrayer(context, now) : null, [context, todayKey, Math.floor(now.getTime() / 1000)]);
+  const nextDayLabel = next?.tomorrow
+    ? next.dayOffset === 1 ? (locale === "ar" ? "غداً" : "Tomorrow")
+      : new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", {
+          timeZone: "UTC", month: "short", day: "numeric"
+        }).format(new Date(`${next.dateKey}T12:00:00Z`))
+    : null;
+  const displayPrayers = today ? PRAYER_KEYS : next ? [next.prayer] : [];
   const countdown = next ? countdownParts(next.secondsRemaining) : null;
   const { layout, select } = usePrayerLayout();
   const { width, fontScale } = useWindowDimensions();
@@ -374,7 +381,7 @@ ${distance}`;
             <Text style={styles.eyebrow}>{locale === "ar" ? "الصلاة القادمة" : "NEXT PRAYER"}</Text>
             <View style={styles.nameRow}><Text style={styles.nextArabic}>{NAMES[next.prayer].ar}</Text><Text style={styles.nextEnglish}>{NAMES[next.prayer].en}</Text></View>
             <Text style={styles.nextTime}>{formatPrayerTime(next.time, locale)}</Text>
-            {next.tomorrow ? <Text style={styles.tomorrow}>{locale === "ar" ? "غداً" : "Tomorrow"}</Text> : null}
+            {nextDayLabel ? <Text style={styles.tomorrow}>{nextDayLabel}</Text> : null}
           </View>
           <View style={styles.countdownCard}>
             <Text style={styles.countdownTitle}>{locale === "ar" ? "الوقت المتبقي" : "TIME LEFT"}</Text>
@@ -386,12 +393,13 @@ ${distance}`;
               <View style={styles.countdownUnit}><Text style={styles.countdownNumber}>{countdown?.s}</Text><Text style={styles.countdownLabel}>SEC</Text></View>
             </View>
           </View>
-          {urgent && next.tomorrow ? <UrgentPrayerBorder opacity={pulse} radius={28} /> : null}
         </View>
       ) : null}
 
       <View style={styles.prayerSectionHeader}>
-        <Text style={styles.sectionTitle}>{locale === "ar" ? "مواقيت الصلاة اليوم" : "Today’s Prayer Times"}</Text>
+        <Text style={styles.sectionTitle}>{nextDayLabel
+          ? (locale === "ar" ? "مواقيت الصلاة" : "Prayer Times")
+          : (locale === "ar" ? "مواقيت الصلاة اليوم" : "Today’s Prayer Times")}</Text>
         <View style={styles.prayerShortcuts}>
           {(["layout", "week", "month"] as const).map(kind => (
             <Pressable key={kind} accessibilityRole="button"
@@ -407,19 +415,22 @@ ${distance}`;
           ))}
         </View>
       </View>
-      <Text style={styles.sectionHint}>{next?.tomorrow
-        ? (locale === "ar" ? "صلاة الغد القادمة معروضة أعلاه" : "Tomorrow’s next prayer is shown above")
-        : (locale === "ar" ? "جميع الصلوات الخمس ظاهرة، والصلاة القادمة مميزة" : "All five prayers are shown; the next prayer is highlighted")}</Text>
+      <Text style={styles.sectionHint}>{nextDayLabel
+        ? (locale === "ar" ? "بطاقة الصلاة القادمة تعرض وقتها في اليوم المحدد." : "The highlighted card shows the next prayer’s time. The other times are for today.")
+        : (locale === "ar" ? "الصلاة القادمة مميزة" : "The next prayer is highlighted.")}</Text>
       {layout === "five-across" && !fitsAcross ? (
         <Text style={styles.sectionHint}>{locale === "ar" ? "يظهر الصف الواحد عند توفر مساحة كافية." : "Five across is saved. Showing stacked cards to fit your screen."}</Text>
       ) : null}
 
       <View testID="home-prayer-list" style={across ? [styles.prayerAcross, { direction: locale === "ar" ? "rtl" : "ltr" }] : styles.prayerList}>
-        {today ? PRAYER_KEYS.map(prayer => {
-          const active = next?.prayer === prayer && !next.tomorrow;
+        {displayPrayers.length ? displayPrayers.map(prayer => {
+          const upcoming = next?.prayer === prayer ? next : null;
+          const active = upcoming !== null;
           const urgentRow = active && urgent;
           const muted = !preferences[prayer].athan;
-          const time = formatPrayerTime(today[prayer], locale);
+          const rawTime = upcoming?.time ?? today?.[prayer];
+          const time = rawTime ? formatPrayerTime(rawTime, locale) : "—";
+          const cardDay = active ? nextDayLabel : null;
           const audioLabel = muted ? (locale === "ar" ? "مكتوم" : "MUTED") : (locale === "ar" ? "الأذان" : "ADHAN");
           const nextLabel = locale === "ar" ? "التالي" : "NEXT";
           if (across) {
@@ -427,7 +438,7 @@ ${distance}`;
             const minutes = parts.shift();
             return (
               <Pressable key={prayer} testID={`home-prayer-tile-${prayer}`} accessibilityRole="button"
-                accessibilityLabel={`${NAMES[prayer][locale]}, ${time}${active ? `, ${nextLabel}` : ""}, ${audioLabel}`}
+                accessibilityLabel={`${NAMES[prayer][locale]}, ${time}${active ? `, ${nextLabel}` : ""}${cardDay ? `, ${cardDay}` : ""}, ${audioLabel}`}
                 accessibilityHint={locale === "ar" ? "يفتح خيارات الأذان" : "Opens Adhan options"}
                 onPress={() => Alert.alert(NAMES[prayer][locale], time, [
                   { text: locale === "ar" ? "إلغاء" : "Cancel", style: "cancel" },
@@ -441,6 +452,7 @@ ${distance}`;
                 <Text style={[styles.tileTime, active && styles.activeWhite]}>{minutes}</Text>
                 <Text style={[styles.tilePeriod, active && styles.activeSub]}>{parts.join(" ")}</Text>
                 {active ? <Text style={styles.tileNext}>{nextLabel}</Text> : null}
+                {cardDay ? <Text style={styles.tileDay}>{cardDay}</Text> : null}
                 {urgentRow ? <UrgentPrayerBorder opacity={pulse} radius={13} /> : null}
               </Pressable>
             );
@@ -454,6 +466,7 @@ ${distance}`;
                   {active ? <View style={styles.nextBadge}><Text style={styles.nextBadgeText}>{nextLabel}</Text></View> : null}
                 </View>
                 <Text style={[styles.prayerArabic, active && styles.activeSub]}>{NAMES[prayer].ar}</Text>
+                {cardDay ? <Text style={styles.tileDay}>{cardDay}</Text> : null}
               </View>
               <Text style={[styles.prayerTime, active && styles.activeWhite]}>{time}</Text>
               <Pressable onPress={() => onTogglePrayerAudio(prayer)} style={[styles.audioButton, muted && styles.audioButtonMuted, active && !muted && styles.audioButtonActive]}>
@@ -685,6 +698,7 @@ const styles = StyleSheet.create({
   tileArabic: { color: "#426257", fontSize: 11, textAlign: "center", fontWeight: "700" },
   tileTime: { color: "#173f35", fontSize: 15, textAlign: "center", fontWeight: "900", fontVariant: ["tabular-nums"] },
   tilePeriod: { color: "#526a60", fontSize: 9, textAlign: "center" },
+  tileDay: { color: "#ffe1a1", fontSize: 9, fontWeight: "800" },
   tileNext: { color: "#ffe1a1", fontSize: 8, fontWeight: "900" },
   prayerUrgent: { borderColor: "#a34849" },
   urgentBorder: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderWidth: 2, borderColor: "#f05254" },

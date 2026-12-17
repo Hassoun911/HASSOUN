@@ -67,7 +67,7 @@ test("Shared signup only reports success when the backend accepts it", async () 
   }
 });
 
-test("After Isha only the hero marks tomorrow’s Fajr; daytime still marks the next row", () => {
+test("After Isha the matching Fajr card uses tomorrow’s actual time; daytime still marks the next row", () => {
   const jsx = (type, props) => ({ type, props });
   const { default: Home } = load("src/HomePrayerPage.tsx", {
     react: { useEffect() {}, useMemo: f => f(), useRef: current => ({ current }), useState: v => [v, () => {}] },
@@ -95,9 +95,8 @@ test("After Isha only the hero marks tomorrow’s Fajr; daytime still marks the 
     } }));
   }
   const evening = screen("12:29");
-  assert.ok(evening.includes("06:22") && evening.includes("06:23") && evening.includes("Tomorrow"));
-  assert.equal(evening.includes("NEXT"), false);
-  assert.equal(evening.includes("NEXT • TOMORROW"), false);
+  assert.ok(!evening.includes("06:22") && evening.includes("06:23") && evening.includes("Tomorrow"));
+  assert.equal(evening.filter(x=>x==="NEXT").length,1);
   const daytime = screen("12:28");
   assert.equal(daytime.filter(s => s === "NEXT").length, 1);
   assert.equal(daytime.includes("Tomorrow"), false);
@@ -287,8 +286,9 @@ test("Home remembers the last layout, falls back for larger text and pulses only
   alert[2][1].onPress();
   assert.deepEqual(toggles,["asr"]);
   screen=render("en",true);
-  assert.equal(urgent(find(screen,"home-prayer-tile-fajr")),false);
-  assert.equal(urgent(find(screen,"home-next-prayer-hero")),true);
+  assert.equal(urgent(find(screen,"home-prayer-tile-fajr")),true);
+  assert.match(find(screen,"home-prayer-tile-fajr").props.accessibilityLabel,/Tomorrow/);
+  assert.equal(urgent(find(screen,"home-next-prayer-hero")),false);
   fontScale=1.4;
   screen=render();
   assert.ok(find(screen,"home-prayer-card-asr"));
