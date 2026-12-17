@@ -194,13 +194,14 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       bindLaunchIntent(context, views)
       if (!isLockScreen) {
         applyTheme(views, theme)
+        views.setViewVisibility(R.id.widget_hero_art, if (showLogo) View.VISIBLE else View.GONE)
         // RemoteViews backgrounds can replace the padding set in XML.
         val density = context.resources.displayMetrics.density
         val edge = ((if (fit.tiny && compact) 5 else if (compact) 8 else if (fit.width < 180) 9 else 12) * density).toInt()
         val top = ((if (fit.tiny && compact) 2 else if (compact) 4 else 10) * density).toInt()
         views.setViewPadding(R.id.widget_root, edge, top, edge, top)
       }
-      views.setViewVisibility(R.id.widget_logo, if (showLogo && showBrand && (isLockScreen || layout == "full")) View.VISIBLE else View.GONE)
+      views.setViewVisibility(R.id.widget_logo, if (showLogo && isLockScreen) View.VISIBLE else View.GONE)
       views.setTextViewText(R.id.widget_header, "HASSOUN")
       views.setTextViewText(R.id.widget_brand_subtitle, if (locale == "ar") "وندسور • كندا" else "WINDSOR • CANADA")
       if (!isLockScreen) {
@@ -459,7 +460,6 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         else -> R.drawable.hassoun_widget_bg
       }
       views.setInt(R.id.widget_root, "setBackgroundResource", background)
-      views.setImageViewResource(R.id.widget_hero_art, if (light) R.drawable.hassoun_widget_mosque_silhouette_light else R.drawable.hassoun_widget_mosque_silhouette_dark)
 
       val text = if (light) Color.rgb(20, 72, 61) else Color.rgb(250, 245, 230)
       val subtext = if (light) Color.rgb(148, 104, 45) else Color.rgb(218, 193, 132)

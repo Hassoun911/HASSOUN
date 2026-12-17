@@ -16,6 +16,7 @@ const names: Record<PrayerKey, { en: string; ar: string }> = {
   asr: { en: "Asr", ar: "العصر" }, maghrib: { en: "Maghrib", ar: "المغرب" },
   isha: { en: "Isha", ar: "العشاء" }
 };
+const watermark = require("../modules/hassoun-widget/android/src/main/res/drawable-nodpi/hassoun_widget_watermark.png");
 const SIZES = { full: [360, 200], vertical: [190, 350], square: [220, 180], slim: [360, 85] } as const;
 type Shape = keyof typeof SIZES;
 type Theme = { bg: string; fg: string; muted: string; accent: string; border: string };
@@ -125,7 +126,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
       ]}>
         {canBrand || g || h ? <View style={[styles.header, full && styles.rule, full && { borderBottomColor: theme.border }, rtl]}>
           {canBrand ? <View style={[styles.brandGroup, rtl]}>
-            {p.showLogo && (full || lockScreen) ? <Image accessibilityIgnoresInvertColors source={logo} style={styles.logo} resizeMode="contain" /> : null}
+            {p.showLogo && lockScreen ? <Image accessibilityIgnoresInvertColors source={logo} style={styles.logo} resizeMode="contain" /> : null}
             <View style={styles.brandCopy}>
               <Text adjustsFontSizeToFit minimumFontScale={0.72} numberOfLines={1} style={[styles.brand, direction, { color: fg }]}>HASSOUN</Text>
               {location && (full || lockScreen) ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.location, direction, { color: muted }]}>{location}</Text> : null}
@@ -137,6 +138,10 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
           </View> : null}
         </View> : null}
         <View accessibilityLabel={heroAccessible} style={[styles.hero, across && styles.heroAcross, across && rtl, tiny && styles.tinyHero]}>
+          {!lockScreen && p.showLogo ? (
+            <Image accessible={false} importantForAccessibility="no" source={watermark}
+              style={[styles.watermark, { width: full ? 148 : tall ? 90 : slim ? (tiny ? 48 : 73) : 79 }]} resizeMode="contain" />
+          ) : null}
           <View style={[styles.prayerGroup, across && styles.heroColumn]}>
             {!tiny ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.eyebrow, inlineDirection, { color: muted }]}>{meaningful ? t("NEXT PRAYER", "الصلاة القادمة") : t("PRAYER TIMES", "مواقيت الصلاة")}</Text> : null}
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.name, inlineDirection, { color: fg, fontSize: meaningful ? nameSize : 13 }]}>{prayerName}</Text>
@@ -200,6 +205,7 @@ const styles = StyleSheet.create({
   brandGroup: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0, gap: 5 },
   brandCopy: { flex: 1, minWidth: 0 },
   logo: { width: 22, height: 22, borderRadius: 5 },
+  watermark: { position: "absolute", right: 0, top: 0, height: "100%" },
   brand: { fontSize: 14, fontFamily: "serif", fontWeight: "900" },
   location: { fontSize: 8, fontWeight: "700" },
   dates: { flexShrink: 1, maxWidth: "46%", minWidth: 0, gap: 1 },
