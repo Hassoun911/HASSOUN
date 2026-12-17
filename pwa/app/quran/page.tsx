@@ -493,6 +493,35 @@ export default function QuranPage() {
 
   return (
     <main className={`quran-app quran-theme-${settings.theme}`}>
+      <style id="hassoun-responsive-quran-index">{`/* Fullscreen index only. Keep the reader and shared-page dialog independent. */
+.wopt-qindex.open .wopt-qindex-shell{box-sizing:border-box;width:min(1720px,calc(100% - 64px))!important;max-width:none!important}
+.wopt-qindex.open .wopt-qindex-filter{width:100%;font-size:16px!important}
+.wopt-qindex.open .wopt-qindex-surahs{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:stretch;overflow:visible;background:transparent;border:0;box-shadow:none!important}
+.wopt-qindex.open .wopt-qindex-row{display:grid;grid-template-columns:minmax(0,1fr) 74px;align-items:center;min-width:0;gap:5px;padding-inline-end:9px;border:1px solid #d9e6de;background:#fff;border-radius:16px;box-sizing:border-box}
+.wopt-qindex.open .wopt-qindex-surah{grid-template-columns:35px minmax(0,1fr) minmax(59px,auto)!important;gap:10px!important;min-height:86px!important;width:100%;min-width:0;padding:12px 0 12px 12px!important;background:transparent!important;border-radius:15px;font-family:inherit;cursor:pointer}
+.wopt-qindex.open .wopt-qindex-surah>span{min-width:0}
+.wopt-qindex.open .wopt-qindex-surah>span:nth-child(2){overflow-wrap:anywhere}
+.wopt-qindex.open .wopt-qindex-surah strong{font-size:clamp(17px,1.18vw,20px)!important;line-height:1.15}
+.wopt-qindex.open .wopt-qindex-num{display:grid;place-items:center;min-height:31px;padding:2px;border-radius:9px;color:#265848;background:#eef6f0;font-size:13px!important;font-weight:750}
+.wopt-qindex.open .wopt-qindex-meta{display:block;font-size:13px!important;line-height:1.35;color:#476359;margin-top:4px!important}
+.wopt-qindex.open .wopt-qindex-ar{font-size:clamp(23px,1.63vw,29px)!important;line-height:1.15;padding:0!important;text-align:right;white-space:normal;overflow-wrap:normal}
+.wopt-qindex.open .wopt-qindex-shared{margin:0;min-height:44px;width:100%;padding:6px 2px;border-radius:10px;font-size:12px;font-family:inherit;cursor:pointer}
+.wopt-qindex.open .wopt-qindex-row:hover{border-color:#a5c7b7;background:#f9fcfa}
+.wopt-qindex.open :is(.wopt-qindex-surah,.wopt-qindex-shared):focus-visible{outline:2px solid #16664f;outline-offset:2px}
+.wopt-qindex.open .wopt-qindex-surahs>.wopt-qindex-empty{grid-column:1 / -1}
+@media(min-width:860px){.wopt-qindex.open .wopt-qindex-surahs{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.wopt-qindex.open .wopt-qindex-row{grid-template-columns:minmax(0,1fr) 84px;gap:8px;padding-inline-end:11px}}
+@media(min-width:1450px){.wopt-qindex.open .wopt-qindex-surahs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){
+ .wopt-qindex.open .wopt-qindex-shell{width:100%!important;padding-inline:12px!important}
+ .wopt-qindex.open .wopt-qindex-surah{grid-template-columns:27px minmax(0,1fr) minmax(38px,auto)!important;min-height:77px!important;gap:6px!important;padding:10px 0 10px 6px!important}
+ .wopt-qindex.open .wopt-qindex-row{grid-template-columns:minmax(0,1fr) 62px;gap:4px;padding-inline-end:6px;border-radius:12px}
+ .wopt-qindex.open .wopt-qindex-surah strong{font-size:16px!important}
+ .wopt-qindex.open .wopt-qindex-meta{font-size:12px!important}
+ .wopt-qindex.open .wopt-qindex-ar{font-size:22px!important}
+ .wopt-qindex.open .wopt-qindex-shared{font-size:11px}
+}
+@media(max-width:350px){.wopt-qindex.open .wopt-qindex-surah{grid-template-columns:24px minmax(0,1fr) minmax(33px,auto)!important;gap:5px!important}.wopt-qindex.open .wopt-qindex-row{grid-template-columns:minmax(0,1fr) 57px}.wopt-qindex.open .wopt-qindex-ar{font-size:20px!important}}
+`}</style>
       <style>{`.quran-app .hassoun-surah-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}.quran-app .surah-list .hassoun-surah-row>button:first-child{width:100%;min-width:0}.quran-app .surah-list .hassoun-surah-row>.hassoun-shared-chip{display:flex !important;align-items:center;gap:4px;min-height:44px;width:auto;padding:5px 7px;font-size:.75rem;text-align:center}.quran-app .hassoun-shared-sheet{max-height:85dvh;overflow-y:auto}.quran-app .hassoun-shared-choices{display:grid;gap:8px;margin:8px 0}.quran-app .hassoun-shared-choices button{min-height:44px}.quran-app .hassoun-shared-text{margin:1em 0;text-align:right}.quran-app .hassoun-shared-text p{line-height:2.2;font-size:clamp(1.35rem,4vw,2.15rem);margin:.4em 0;overflow-wrap:anywhere}`}</style>
       <header className="quran-topbar">
         <a className="quran-brand" href="/" aria-label="Back to prayer times"><span>و</span><div><strong>Windsor Qur’an</strong><small>Read · Listen · Memorize</small></div></a>
