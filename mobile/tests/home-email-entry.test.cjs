@@ -109,7 +109,7 @@ test("Launch types both lines and dismisses once without waiting for a native an
   const { default: Splash } = load("src/HassounSplashAnimation.tsx", {
     react: { useRef: current => ({ current }), useState: () => [typed, value => typed = value], useEffect: effect => { if (!cleanup) cleanup = effect(); } },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Animated: { Value: class {}, timing: () => ({ start: () => faded++, stop: () => stopped++ }) }, StyleSheet: { create: s => s } },
+    "react-native": { useWindowDimensions: () => ({ width: 393 }), AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Animated: { Value: class {}, timing: () => ({ start: () => faded++, stop: () => stopped++ }) }, StyleSheet: { create: s => s } },
     "../assets/hassoun-logo.png": 1
   }, { setTimeout: (fn, delay) => { const job = { fn, delay }; timers.push(job); return job; }, clearTimeout: job => { job.cancelled = true; } });
   const onFinished = () => completed++;
@@ -117,15 +117,27 @@ test("Launch types both lines and dismisses once without waiting for a native an
   assert.equal(node.props.children[0].props.children.props.source, 1);
   assert.equal(node.props.pointerEvents, "none");
   timers[0].fn();
-  const captions = () => Splash({ onFinished }).props.children[1].props.children.map(n => n.props.children);
-  assert.deepEqual(Array.from(captions()), ["ص", "S"]);
+  const captions = () => Splash({ onFinished }).props.children[1];
+  const ar = () => captions().props.children[0].props.children;
+  const en = () => captions().props.children[1].props.children;
+  assert.equal(captions().props.accessibilityLabel, "صدقة جارية · Sadaqa Jaria");
+  assert.ok(ar().props.style[1].width > 0 && ar().props.style[1].width < 222);
+  assert.ok(en().props.style[1].width > 0 && en().props.style[1].width < 138);
+  assert.equal(ar().props.children.props.style.end, 0);
+  assert.equal(en().props.children.props.style.start, 0);
+  for (const layer of [ar(), en()]) {
+    const uri = layer.props.children.props.source.uri;
+    assert.match(uri, /^data:image\/png;base64,/);
+    assert.equal(Buffer.from(uri.split(",")[1], "base64").subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  }
   assert.ok(timers.at(-2).delay - timers.at(-3).delay >= 1500);
   for (const timer of timers.slice(1, -2)) timer.fn();
   assert.equal(completed, 0);
   assert.equal(faded, 0);
   timers.at(-2).fn();
   timers.at(-1).fn();
-  assert.deepEqual(Array.from(captions()), ["صدقة جارية", "Sadaqa Jaria"]);
+  assert.equal(ar().props.style[1].width, 222);
+  assert.equal(en().props.style[1].width, 138);
   assert.equal(faded, 1);
   assert.equal(completed, 1);
   cleanup();
@@ -142,14 +154,16 @@ test("Reduced motion shows the complete bilingual caption without a typing anima
   const { default: Splash } = load("src/HassounSplashAnimation.tsx", {
     react: { useRef: current => ({ current }), useState: () => [typed, v => typed = v], useEffect: effect => { if (!cleanup) cleanup = effect(); } },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { AccessibilityInfo: { isReduceMotionEnabled: async () => true }, Animated: { Value: class { setValue() {} }, timing: () => ({ start: () => fades++, stop() {} }) }, StyleSheet: { create: s => s } },
+    "react-native": { useWindowDimensions: () => ({ width: 393 }), AccessibilityInfo: { isReduceMotionEnabled: async () => true }, Animated: { Value: class { setValue() {} }, timing: () => ({ start: () => fades++, stop() {} }) }, StyleSheet: { create: s => s } },
     "../assets/hassoun-logo.png": 1
   }, { setTimeout: (fn, delay) => { const job = { fn, delay }; timers.push(job); return job; }, clearTimeout: job => { job.cancelled = true; } });
   const onFinished = () => completed++;
   Splash({ onFinished });
   await Promise.resolve();
-  const captions = Splash({ onFinished }).props.children[1].props.children.map(n => n.props.children);
-  assert.deepEqual(Array.from(captions), ["صدقة جارية", "Sadaqa Jaria"]);
+  const caption = Splash({ onFinished }).props.children[1];
+  assert.equal(caption.props.accessibilityLabel, "صدقة جارية · Sadaqa Jaria");
+  const widths = caption.props.children.map(n => n.props.children.props.style[1].width);
+  assert.deepEqual(Array.from(widths), [222, 138]);
   assert.ok(timers.slice(0, -1).every(t => t.cancelled));
   assert.ok(timers.at(-1).delay >= 1500);
   timers.at(-1).fn();
