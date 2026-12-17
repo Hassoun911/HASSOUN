@@ -1,4 +1,5 @@
 import bundleJson from "./generated/quran-data.json";
+import englishBundle from "./generated/quran-english-pickthall.json";
 
 export type QuranLocale = "en" | "ar";
 
@@ -126,6 +127,7 @@ export type QuranSearchResult = {
   surah: QuranSurah;
   ayah?: QuranAyah;
   kind: "ayah" | "surah";
+  englishText?: string;
 };
 
 function normalizeArabic(value: string) {
@@ -140,20 +142,46 @@ function normalizeArabic(value: string) {
     .trim();
 }
 
+const englishVerses: Readonly<Record<string, string>> = englishBundle.verses;
+
+export function quranEnglishSource() {
+  return englishBundle.source;
+}
+
+function normalizeEnglish(value: string) {
+  return value.toLowerCase()
+    .replace(/\bflesh\s+of\s+(?:a\s+)?(?:swine|pigs?)\b/g, "pork")
+    .replace(/\b(?:pigs?|swine(?:flesh)?)\b/g, "pork")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+const englishSearch = new Map(Object.entries(englishVerses).map(([key, text]) => [key, normalizeEnglish(text)]));
+
 export function searchQuran(query: string, limit = 60): QuranSearchResult[] {
   const clean = query.trim();
-  if (!clean) return [];
+  if (!clean || !Number.isFinite(limit) || limit < 1) return [];
+  limit = Math.floor(limit);
+  const ref = clean.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15)).match(/^(\d{1,3})\s*:\s*(\d{1,3})$/);
+  if (ref) {
+    const [, s, a] = ref;
+    const surah = getSurah(Number(s));
+    const verse = Number(a);
+    const ayah = surah && verse >= 1 && verse <= surah.ayahCount ? getAyah(surah.number, verse) : undefined;
+    return surah && ayah ? [{ surah, ayah, kind: "ayah", englishText: englishVerses[`${surah.number}:${verse}`] }] : [];
+  }
+  const english = /^[a-z\d\s\p{P}]+$/iu.test(clean) && /[a-z]/i.test(clean) ? normalizeEnglish(clean) : "";
   const lower = clean.toLocaleLowerCase("en");
   const arabic = normalizeArabic(clean);
   const results: QuranSearchResult[] = [];
 
   for (const surah of bundle.surahs) {
     if (
-      surah.nameArabic.includes(clean) ||
+      arabic && (surah.nameArabic.includes(clean) ||
       normalizeArabic(surah.nameArabic).includes(arabic) ||
       surah.nameTransliterated.toLocaleLowerCase("en").includes(lower) ||
       surah.nameEnglish.toLocaleLowerCase("en").includes(lower) ||
-      String(surah.number) === clean
+      String(surah.number) === clean)
     ) {
       results.push({ surah, kind: "surah" });
       if (results.length >= limit) return results;
@@ -161,11 +189,14 @@ export function searchQuran(query: string, limit = 60): QuranSearchResult[] {
   }
 
   for (const ayah of bundle.ayahs) {
-    const matches = ayah.searchText.includes(clean) || normalizeArabic(ayah.searchText).includes(arabic);
+    const key = `${ayah.surah}:${ayah.ayah}`;
+    const englishText = englishVerses[key];
+    const englishMatch = english && ` ${englishSearch.get(key) ?? ""} `.includes(` ${english} `);
+    const matches = Boolean(arabic && (ayah.searchText.includes(clean) || normalizeArabic(ayah.searchText).includes(arabic))) || englishMatch;
     if (!matches) continue;
     const surah = surahByNumber.get(ayah.surah);
     if (!surah) continue;
-    results.push({ surah, ayah, kind: "ayah" });
+    results.push({ surah, ayah, kind: "ayah", englishText: englishText || undefined });
     if (results.length >= limit) break;
   }
 

@@ -153,3 +153,31 @@ test("Reduced motion shows the complete bilingual caption without a typing anima
   assert.equal(completed, 1);
   cleanup();
 });
+
+test("Home shows the Calendar’s next event and opens the full calendar on tap", () => {
+  const events = load("src/islamicEvents.ts", {});
+  const timeline = events.islamicEventTimeline("2026-12-16");
+  assert.equal(timeline.next.id,"isra-miraj");
+  assert.equal(timeline.next.dateKey,"2027-01-05");
+  assert.equal(timeline.daysUntilNext,20);
+  const jsx = (type, props) => ({ type, props });
+  const { default: Home } = load("src/HomePrayerPage.tsx", {
+    react: { useEffect(){}, useMemo: f => f(), useRef: current => ({ current }), useState: v => [v, () => {}] },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s } },
+    "./time": { dateKeyInZone: () => "2026-12-16" },
+    "./types": { PRAYER_KEYS: [] }, "./islamicEvents": events
+  });
+  const labels = node => typeof node === "string" ? [node] : Array.isArray(node) ? node.flatMap(labels) : node?.props ? labels(node.props.children) : [];
+  let opened=0;
+  for (const locale of ["en", "ar"]) {
+    const card=find(Home({locale,context:null,preferences:{},nextIslamicEvent:timeline.next,nextIslamicDays:timeline.daysUntilNext,onOpenEvents:()=>opened++}),"home-next-islamic-event");
+    const content=labels(card).join(" ");
+    assert.ok(content.includes(timeline.next.name[locale]));
+    assert.ok(content.includes(events.islamicEventCountdown(20,locale)));
+    assert.ok(content.includes(timeline.next.note[locale]));
+    card.props.onPress();
+  }
+  assert.equal(opened,2);
+  assert.match(read("App.tsx"), /onOpenEvents=\{\(\) => setActiveTab\("events"\)\}/);
+});

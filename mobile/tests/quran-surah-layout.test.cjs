@@ -12,7 +12,7 @@ const { code } = transformSync(fs.readFileSync(nested("quranData.ts"), "utf8"), 
   plugins: ["@babel/plugin-transform-typescript", "@babel/plugin-transform-modules-commonjs"]
 });
 const exportsObject = {};
-vm.runInNewContext(code, { exports: exportsObject, require: () => require(nested("generated/quran-data.json")) });
+vm.runInNewContext(code, { exports: exportsObject, require: id => require(nested(id)) });
 const data = exportsObject;
 const compileBody = s => transformSync(s, { filename: "fixture.ts", configFile: false, babelrc: false,
   plugins: ["@babel/plugin-transform-typescript"] }).code;

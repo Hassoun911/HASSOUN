@@ -38,6 +38,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run quran:data
       - run: node --test tests/*.test.cjs
+      - run: node --test src/quran/quran-english.test.mjs
       - run: node scripts/test-islamic-quiz.mjs
       - run: node --test ../push-server/tests/game-rooms-lifecycle.node.cjs
       - run: npx --no-install tsc --noEmit
