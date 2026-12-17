@@ -37,3 +37,36 @@ test("The portrait tablet route uses the countdown card without replacing the wa
   assert.ok(source.indexOf("styles.clockArea") < source.indexOf('testID="wall-final-countdown"'));
   assert.ok(source.indexOf("styles.bottomStrip") > source.indexOf('testID="wall-final-countdown"'));
 });
+
+test("Only countdown digits pulse, and Reduce Motion keeps them steady", async () => {
+  const src = source.slice(source.indexOf("function useFinalCountdownPulse("), source.indexOf("function remainingLabel("));
+  const { code: hookCode } = transformSync(src,{ filename:"fixture.ts",configFile:false,babelrc:false,plugins:["@babel/plugin-transform-typescript"] });
+  const jobs=[], steps=[], values=[];
+  let reduced=true, calls=0, stopped=0, started=0, removed=0, onChange;
+  const opacity = { setValue: v => values.push(v) };
+  const Animated = { timing: (_, props) => { steps.push(props); return props; },
+    sequence: steps => steps, loop: () => ({start: () => started++, stop: () => stopped++}) };
+  const AccessibilityInfo = {
+    addEventListener: (_, listener) => { onChange=listener; return {remove:()=>removed++}; },
+    isReduceMotionEnabled: async () => true
+  };
+  const useState = () => calls++ % 2 === 0 ? [opacity,()=>{}] : [reduced, v=>reduced=v];
+  const useEffect = fn => jobs.push(fn);
+  const hook = new Function("useState","useEffect","Animated","AccessibilityInfo",hookCode+"; return useFinalCountdownPulse;")(useState,useEffect,Animated,AccessibilityInfo);
+  assert.equal(hook(true),opacity);
+  const cleanup=jobs[0](); jobs[1]();
+  await Promise.resolve();
+  assert.deepEqual(values,[1]);
+  assert.equal(started,0);
+  onChange(false);
+  hook(true);
+  const stop=jobs[3]();
+  assert.equal(started,1);
+  assert.deepEqual(steps.map(s=>[s.toValue,s.duration,s.useNativeDriver]),[[0.76,850,true],[1,850,true]]);
+  stop(); cleanup();
+  assert.equal(stopped,1); assert.equal(removed,1); assert.equal(values.at(-1),1);
+  hook(false); jobs[5]();
+  assert.equal(started,1);
+  assert.equal(source.match(/opacity: finalCountdownOpacity/g)?.length,1);
+  assert.match(source, /<Animated\.Text numberOfLines=\{1\}[\s\S]*?opacity: finalCountdownOpacity[\s\S]*?finalCountdownLabel/);
+});

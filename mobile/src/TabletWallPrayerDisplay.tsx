@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Alert,
   Animated,
   ImageBackground,
@@ -151,6 +152,34 @@ function finalCountdownLabel(seconds: number, locale: Locale) {
   return [format.format(Math.floor(seconds / 60)), format.format(seconds % 60)].join(":");
 }
 
+function useFinalCountdownPulse(active: boolean) {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [reduceMotion, setReduceMotion] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    let changed = false;
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", enabled => {
+      changed = true;
+      setReduceMotion(enabled);
+    });
+    void AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+      if (alive && !changed) setReduceMotion(enabled);
+    }).catch(() => {});
+    return () => { alive = false; sub.remove(); };
+  }, []);
+  useEffect(() => {
+    opacity.setValue(1);
+    if (!active || reduceMotion) return;
+    const pulse = Animated.loop(Animated.sequence([
+      Animated.timing(opacity, { toValue: 0.76, duration: 850, useNativeDriver: true, isInteraction: false }),
+      Animated.timing(opacity, { toValue: 1, duration: 850, useNativeDriver: true, isInteraction: false })
+    ]));
+    pulse.start();
+    return () => { pulse.stop(); opacity.setValue(1); };
+  }, [active, reduceMotion, opacity]);
+  return opacity;
+}
+
 function remainingLabel(seconds: number, locale: Locale) {
   const safe = Math.max(0, Math.floor(seconds)); const hours = Math.floor(safe / 3600); const minutes = Math.floor((safe % 3600) / 60);
   if (safe < 60) return locale === "ar" ? `${safe} ثانية` : `${safe}s left`;
@@ -198,6 +227,7 @@ export default function TabletWallPrayerDisplay({ locale, now, shortDate, hijriD
   useEffect(() => { if (!settings.autoBrightness) return; const applyBrightness = async () => { try { const Brightness = await import("expo-brightness"); const ishaMinutes = parsePrayerMinutes(today?.isha); const nowMinutes = now.getHours() * 60 + now.getMinutes(); const afterIsha = settings.nightDimAfterIsha && ishaMinutes !== null && nowMinutes >= ishaMinutes; const isNight = afterIsha || now.getHours() >= 21 || now.getHours() < 5; await Brightness.setBrightnessAsync(clamp((isNight ? settings.nightBrightness : settings.dayBrightness) / 100, 0.05, 1)); } catch {} }; void applyBrightness(); }, [settings.autoBrightness, settings.dayBrightness, settings.nightBrightness, settings.nightDimAfterIsha, today?.isha, now.getHours(), now.getMinutes()]);
 
   const nextIndex = next && !next.isTomorrow ? PRAYER_KEYS.indexOf(next.prayer) : -1; const adhanPrayer = useMemo(() => recentPrayer(today, now), [today, now]); const smartStage = stageFor(next, adhanPrayer, settings.smartPrayerStages); const countdownSeconds = finalCountdownSeconds(next, adhanPrayer, settings.showCountdown); const countdownOnly = countdownSeconds !== null; const locked = smartStage === "adhan" || (nextIndex >= 0 && Boolean(next && next.secondsRemaining <= settings.lockMinutes * 60));
+  const finalCountdownOpacity = useFinalCountdownPulse(countdownOnly);
   useEffect(() => { if (adhanPrayer) setVisibleIndex(PRAYER_KEYS.indexOf(adhanPrayer)); else if (locked && nextIndex >= 0) setVisibleIndex(nextIndex); }, [adhanPrayer, locked, nextIndex]);
   useEffect(() => { if (locked || !settings.autoSlide || editorOpen) return; const id = setInterval(() => setVisibleIndex((current) => (current + 1) % PRAYER_KEYS.length), clamp(settings.slideSeconds, 3, 60) * 1000); return () => clearInterval(id); }, [locked, settings.autoSlide, settings.slideSeconds, editorOpen]);
   useEffect(() => { if (previousIndex.current === visibleIndex) return; previousIndex.current = visibleIndex; transition.setValue(0); Animated.timing(transition, { toValue: 1, duration: clamp(settings.transitionMs, 120, 1800), useNativeDriver: true }).start(); }, [transition, visibleIndex, settings.transitionMs]);
@@ -223,8 +253,10 @@ export default function TabletWallPrayerDisplay({ locale, now, shortDate, hijriD
             <Text style={[styles.finalCountdownName, { color: settings.text.arabic.color }]}>{NAMES[next.prayer].ar}</Text>
             {settings.showEnglish ? <Text style={[styles.finalCountdownName, { color: settings.text.english.color }]}>{NAMES[next.prayer].en}</Text> : null}
           </View>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4}
-            style={[textStyle("prayerTime"), styles.finalCountdownDigits]}>{finalCountdownLabel(countdownSeconds, locale)}</Text>
+          <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4}
+            style={[textStyle("prayerTime"), styles.finalCountdownDigits, { opacity: finalCountdownOpacity }]}>
+            {finalCountdownLabel(countdownSeconds, locale)}
+          </Animated.Text>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.finalCountdownProgress}>
             {Array.from({ length: 10 }, (_, index) => (
               <View key={index} style={styles.finalCountdownSegment}>
