@@ -23,6 +23,7 @@ type Props = {
   preferences: PrayerAlertPreferences;
   onTogglePrayer: (prayer: PrayerKey) => void;
   onOpenQibla: () => void;
+  onOpenCalendar: () => void;
 };
 
 const NAMES: Record<PrayerKey, { en: string; ar: string }> = {
@@ -72,7 +73,7 @@ function PrayerIcon({ prayer, active }: { prayer: PrayerKey; active: boolean }) 
   );
 }
 
-export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, next, preferences, onTogglePrayer, onOpenQibla }: Props) {
+export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, next, preferences, onTogglePrayer, onOpenQibla, onOpenCalendar }: Props) {
   const [scheduleMode, setScheduleMode] = useState<"week" | "month" | null>(null);
   const [periodOffset, setPeriodOffset] = useState(0);
   const [cardLayout, setCardLayout] = useState<"stacked" | "five-across">("stacked");
@@ -276,15 +277,16 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
         }) : <Text style={styles.empty}>{locale === "ar" ? "لا يوجد جدول صلاة متاح اليوم." : "No prayer schedule is available today."}</Text>}
       </View>
 
-      <Pressable onPress={onOpenQibla} style={({ pressed }) => [styles.qiblaCard, pressed && styles.pressed]}>
-        <View style={styles.qiblaIcon}><Text style={styles.qiblaEmoji}>🕋</Text></View>
-        <View style={styles.qiblaCopy}>
-          <Text style={styles.qiblaEyebrow}>{locale === "ar" ? "اتجاه القبلة" : "QIBLA DIRECTION"}</Text>
-          <Text style={styles.qiblaTitle}>{locale === "ar" ? "افتح بوصلة القبلة" : "Open the Qibla compass"}</Text>
-        </View>
-        <View style={styles.qiblaBearing}><Text style={styles.qiblaBearingValue}>52°</Text><Text style={styles.qiblaBearingDir}>NE</Text></View>
-        <Text style={styles.chevron}>›</Text>
-      </Pressable>
+      <View style={styles.quickRow}>
+        <Pressable accessibilityRole="button" onPress={onOpenQibla} style={({ pressed }) => [styles.quickTile, pressed && styles.pressed]}>
+          <Text accessible={false} style={styles.quickGlyph}>🧭</Text>
+          <Text style={styles.quickLabel}>{locale === "ar" ? "بوصلة القبلة" : "Qibla Compass"}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={onOpenCalendar} style={({ pressed }) => [styles.quickTile, pressed && styles.pressed]}>
+          <Text accessible={false} style={styles.quickGlyph}>🗓️</Text>
+          <Text style={styles.quickLabel}>{locale === "ar" ? "التقويم الإسلامي" : "Islamic Calendar"}</Text>
+        </Pressable>
+      </View>
     </>
   );
 }
@@ -365,6 +367,10 @@ const styles = StyleSheet.create({
   audioMuted: { opacity: .4 },
   pressed: { opacity: .72, transform: [{ scale: .985 }] },
   empty: { color: "#74817c", padding: 18, textAlign: "center" },
+  quickRow: { flexDirection: "row", gap: 10, marginTop: 13 },
+  quickTile: { flex: 1, minHeight: 96, padding: 10, borderRadius: 22, backgroundColor: "#eef5f1", borderWidth: 1, borderColor: "#cedfd7", alignItems: "center", justifyContent: "center", gap: 6 },
+  quickGlyph: { fontSize: 33 },
+  quickLabel: { color: deepGreen, fontSize: 13, fontWeight: "900", textAlign: "center" },
   qiblaCard: { marginTop: 13, minHeight: 76, borderRadius: 22, backgroundColor: "#eef5f1", borderWidth: 1, borderColor: "#cedfd7", paddingHorizontal: 13, flexDirection: "row", alignItems: "center", gap: 10 },
   qiblaIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: green, alignItems: "center", justifyContent: "center" },
   qiblaEmoji: { fontSize: 23 },
