@@ -6,11 +6,11 @@ const config: ExpoConfig = {
   owner: "hassoun911",
   scheme: "windsorprayer",
   version: "1.0.2",
-  orientation: "portrait",
+  orientation: "default",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
   ios: {
-    supportsTablet: false,
+    supportsTablet: true,
     bundleIdentifier: "ca.wopt.windsorprayertimes",
     buildNumber: "20260829",
     infoPlist: {
