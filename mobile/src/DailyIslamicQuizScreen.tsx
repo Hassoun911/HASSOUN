@@ -11,6 +11,7 @@ import {
   completedToday,
   dailyQuizQuestions,
   nextBadge,
+  practiceQuizQuestions,
   recordQuizWin,
   type QuizLocale,
   type QuizMode,
@@ -28,13 +29,20 @@ type Props = {
 
 export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onBackHome }: Props) {
   const [mode, setMode] = useState<QuizMode>("kids");
+  const [practice, setPractice] = useState(false);
+  const [sessionSeed] = useState(() => Math.random().toString(36).slice(2));
+  const [practiceRounds, setPracticeRounds] = useState({ kids: 0, adults: 0 });
+  const practiceRound = practiceRounds[mode];
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
   const [resultStats, setResultStats] = useState<QuizStats | null>(null);
 
-  const questions = useMemo(() => dailyQuizQuestions(mode, dateKey), [mode, dateKey]);
+  const dailyDate = practice ? "" : dateKey;
+  const questions = useMemo(() => practice
+    ? practiceQuizQuestions(mode, practiceRound, sessionSeed)
+    : dailyQuizQuestions(mode, dailyDate), [practice, mode, practiceRound, sessionSeed, dailyDate]);
   const question = questions[index] ?? questions[0]!;
   const badge = badgeForWins(stats.totalWins);
   const upcoming = nextBadge(stats.totalWins);
@@ -46,7 +54,7 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
     setScore(0);
     setFinished(false);
     setResultStats(null);
-  }, [mode, dateKey]);
+  }, [mode, dailyDate, practice, practiceRound]);
 
   const copy = locale === "ar" ? {
     title: "مسابقة إسلامية يومية",
@@ -70,7 +78,12 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
     home: "العودة للرئيسية",
     nextBadge: "الشارة القادمة",
     moreWins: "انتصارات إضافية",
-    source: "المصدر"
+    source: "المصدر",
+    daily: "يومي",
+    practice: "تدريب",
+    practiceSubtitle: "خمسة أسئلة بلا مؤقت. التدريب لا يُحتسب في السلسلة أو الانتصارات.",
+    practiceDone: "اكتمل التدريب",
+    freshRound: "جولة تدريب جديدة"
   } : {
     title: "Daily Islamic Quiz",
     subtitle: "Three questions every day. Learn, keep your streak, and level up your badge.",
@@ -93,7 +106,12 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
     home: "Back to Home",
     nextBadge: "Next badge",
     moreWins: "more wins",
-    source: "Source"
+    source: "Source",
+    daily: "Daily",
+    practice: "Practice",
+    practiceSubtitle: "Five untimed questions. Practice doesn’t count toward wins or streaks.",
+    practiceDone: "Practice complete",
+    freshRound: "New practice round"
   };
 
   if (!questions.length) {
@@ -113,6 +131,7 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
   };
 
   const restart = () => {
+    if (practice) setPracticeRounds((rounds) => ({ ...rounds, [mode]: rounds[mode] + 1 }));
     setIndex(0);
     setSelected(null);
     setScore(0);
@@ -129,7 +148,7 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
     }
 
     setFinished(true);
-    if (score >= 2 && !alreadyDone) {
+    if (!practice && score >= 2 && !alreadyDone) {
       const updated = await recordQuizWin(stats, mode, dateKey);
       setResultStats(updated);
       onStatsChange(updated);
@@ -145,12 +164,12 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
     return (
       <ScrollView contentContainerStyle={styles.screen} showsVerticalScrollIndicator={false}>
         <View style={styles.resultHero}>
-          <Text style={styles.resultEmoji}>{won ? "🎉" : "🌱"}</Text>
-          <Text style={styles.resultTitle}>{won ? copy.passed : copy.missed}</Text>
+          <Text style={styles.resultEmoji}>{practice ? "📚" : won ? "🎉" : "🌱"}</Text>
+          <Text style={styles.resultTitle}>{practice ? copy.practiceDone : won ? copy.passed : copy.missed}</Text>
           <Text style={styles.resultScore}>{copy.score}: {score}/{questions.length}</Text>
         </View>
 
-        <View style={styles.badgeCard}>
+        {!practice ? <View style={styles.badgeCard}>
           <View style={styles.badgeIcon}><Text style={styles.badgeEmoji}>{resultBadge.emoji}</Text></View>
           <View style={styles.badgeCopy}>
             <Text style={styles.metaLabel}>{copy.badge}</Text>
@@ -160,12 +179,15 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
             <Text style={styles.statNumber}>{shownStats.totalWins}</Text>
             <Text style={styles.statTiny}>{copy.wins}</Text>
           </View>
-        </View>
+        </View> : null}
 
-        {alreadyDone ? <Text style={styles.completedNote}>{copy.completed}</Text> : null}
+        {!practice && alreadyDone ? <Text style={styles.completedNote}>{copy.completed}</Text> : null}
 
         <Pressable onPress={restart} style={styles.primaryButton}>
-          <Text style={styles.primaryButtonText}>{copy.retry}</Text>
+          <Text style={styles.primaryButtonText}>{practice ? copy.freshRound : copy.retry}</Text>
+        </Pressable>
+        <Pressable onPress={() => { setPractice(!practice); if (practice) setPracticeRounds((rounds) => ({ ...rounds, [mode]: rounds[mode] + 1 })); }} style={styles.secondaryButton}>
+          <Text style={styles.secondaryButtonText}>{practice ? copy.daily : copy.practice}</Text>
         </Pressable>
         <Pressable onPress={onBackHome} style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>{copy.home}</Text>
@@ -180,13 +202,22 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
         <BrandMark size={46} />
         <View style={styles.titleWrap}>
           <Text style={styles.eyebrow}>🧠 HASSOUN QUIZ</Text>
-          <Text style={styles.title}>{copy.title}</Text>
-          <Text style={styles.subtitle}>{copy.subtitle}</Text>
+          <Text style={styles.title}>{practice ? copy.practice : copy.title}</Text>
+          <Text style={styles.subtitle}>{practice ? copy.practiceSubtitle : copy.subtitle}</Text>
         </View>
         <View style={styles.badgeMini}>
           <Text style={styles.badgeMiniEmoji}>{badge.emoji}</Text>
           <Text style={styles.badgeMiniText}>{badge.name[locale]}</Text>
         </View>
+      </View>
+
+      <View style={styles.modeTabs}>
+        <Pressable accessibilityRole="tab" accessibilityState={{ selected: !practice }} onPress={() => setPractice(false)} style={[styles.modeButton, !practice && styles.modeButtonActive]}>
+          <Text style={[styles.modeText, !practice && styles.modeTextActive]}>{copy.daily}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="tab" accessibilityState={{ selected: practice }} onPress={() => setPractice(true)} style={[styles.modeButton, practice && styles.modeButtonActive]}>
+          <Text style={[styles.modeText, practice && styles.modeTextActive]}>{copy.practice}</Text>
+        </Pressable>
       </View>
 
       <View style={styles.modeTabs}>
@@ -198,13 +229,13 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
         </Pressable>
       </View>
 
-      <View style={styles.statsRow}>
+      {!practice ? <View style={styles.statsRow}>
         <View style={styles.statCard}><Text style={styles.statIcon}>🔥</Text><Text style={styles.statNumber}>{stats.streak}</Text><Text style={styles.statLabel}>{copy.streak}</Text></View>
         <View style={styles.statCard}><Text style={styles.statIcon}>🏆</Text><Text style={styles.statNumber}>{stats.totalWins}</Text><Text style={styles.statLabel}>{copy.wins}</Text></View>
         <View style={styles.statCard}><Text style={styles.statIcon}>{badge.emoji}</Text><Text style={styles.statNumber}>{badge.name[locale]}</Text><Text style={styles.statLabel}>{copy.badge}</Text></View>
-      </View>
+      </View> : null}
 
-      {upcoming ? (
+      {!practice && upcoming ? (
         <View style={styles.progressCard}>
           <Text style={styles.progressEmoji}>{upcoming.emoji}</Text>
           <View style={styles.progressCopy}>
@@ -214,7 +245,7 @@ export default function IslamicQuiz({ locale, dateKey, stats, onStatsChange, onB
         </View>
       ) : null}
 
-      {alreadyDone ? <Text style={styles.completedNote}>{copy.completed}</Text> : null}
+      {!practice && alreadyDone ? <Text style={styles.completedNote}>{copy.completed}</Text> : null}
 
       <View style={styles.questionCard}>
         <View style={styles.questionTop}>
