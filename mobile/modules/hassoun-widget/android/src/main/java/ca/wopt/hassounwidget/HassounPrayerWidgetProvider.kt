@@ -193,8 +193,8 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       // Only use a fixed round badge when there is room without clipping the countdown.
       val roundBadge = homeCircle && layout == "full" && fit.height >= 180 &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-      val locationInHeader = !isLockScreen && showBrand && layout == "full" && fit.width >= 280
       val showBrand = isLockScreen || (!compact && fit.width >= 155 && fit.height >= 145)
+      val locationInHeader = !isLockScreen && showBrand && layout == "full" && fit.width >= 280
 
       bindLaunchIntent(context, views)
       if (!isLockScreen) {
