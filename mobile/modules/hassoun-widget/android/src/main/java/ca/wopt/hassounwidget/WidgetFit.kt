@@ -25,6 +25,5 @@ internal fun widgetFit(preferred: String, rawWidth: Int, rawHeight: Int, fontSca
   if (width >= 300 && height >= 165) {
     return WidgetFit("full", width, height, true, height >= 180, tiny)
   }
-  if (width < 200) return WidgetFit("slim", width, height, false, false, tiny)
-  return WidgetFit("square", width, height, width >= 200 && height >= 155, false, tiny)
+  return WidgetFit("square", width, height, height >= 145, false, tiny)
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="hassoun_picker_wide_description">الصلاة القادمة ووقت الأذان والعدّ التنازلي. يظهر التاريخ ومواقيت الصلوات الخمس عند توفر مساحة كافية.</string>
+  <string name="hassoun_picker_square_description">الصلاة القادمة ووقت الأذان والعدّ التنازلي. يظهر التاريخ عند توفر مساحة كافية.</string>
+  <string name="hassoun_picker_vertical_description">الصلاة القادمة ووقت الأذان والعدّ التنازلي. يظهر التاريخ وقائمة الصلوات الخمس عند توفر مساحة كافية.</string>
+  <string name="hassoun_picker_slim_description">الصلاة القادمة ووقت الأذان والعدّ التنازلي فقط.</string>
+</resources>
