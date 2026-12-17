@@ -437,20 +437,16 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
 
   useEffect(() => {
     refreshExactAlarmPermissionState();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        setTimeout(() => {
-          const allowed = canScheduleAndroidExactAlarms();
-          setExactAlarmAllowed(allowed);
-          if (!allowed) {
-            exactAlarmPromptShownRef.current = false;
-            setTimeout(showExactAlarmPermissionPrompt, 500);
-          }
-        }, 350);
-      }
+      clearTimeout(timer);
+      if (state === "active") timer = setTimeout(refreshExactAlarmPermissionState, 350);
     });
-    return () => subscription.remove();
-  }, [refreshExactAlarmPermissionState, showExactAlarmPermissionPrompt]);
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [refreshExactAlarmPermissionState]);
 
   // Fresh installs must always get a visible prompt if Android special access is
   // missing. Do not depend on startupAudioCleared or persisted storage flags because
