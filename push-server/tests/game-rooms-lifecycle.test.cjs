@@ -26,8 +26,8 @@ test("Five game types complete through the normal room API", async () => {
  let code;
  const act=(type,playerId=a,fields={},status=200)=>api("/"+code+"/action",{type,playerId,...fields},status);
  const get=(id=a)=>api("/"+code+"?playerId="+id);
- async function create(gameType,difficulty){
-   const room=await api("",{gameType,category:"sports",difficulty,playerId:a,playerName:"Host"});
+ async function create(gameType,difficulty,supportsWordRaceReview){
+   const room=await api("",{gameType,category:"sports",difficulty,supportsWordRaceReview,playerId:a,playerName:"Host"});
    code=room.code;
    await api("/join",{code,playerId:b,playerName:"Guest"});
    return room;
@@ -50,7 +50,7 @@ test("Five game types complete through the normal room API", async () => {
  room=await act("start");
  assert.ok(room.private.word);
  assert.equal((await act("clue_correct",a,{guessedBy:b})).state.phase,"results");
- await create("wordrace");
+ await create("wordrace",undefined,true);
  room=await act("start");
  const answer=room.state.letter.en+"ample";
  await act("wordrace_submit",a,{answers:{insan:answer,jamad:answer}});
@@ -63,6 +63,10 @@ test("Five game types complete through the normal room API", async () => {
  assert.equal(room.state.phase,"results");
  assert.equal(room.state.wordRaceScores[a].insan,5);
  assert.equal(room.state.wordRaceScores[a].jamad,0);
+ await create("wordrace");
+ room=await act("start");
+ await act("wordrace_submit",a,{answers:{}});
+ assert.equal((await act("wordrace_submit",b,{answers:{}})).state.phase,"results");
  await create("wordpuzzle");
  room=await act("start"); const puzzle=room.state.puzzle;
  assert.deepEqual((await get(b)).state.puzzle,puzzle);
