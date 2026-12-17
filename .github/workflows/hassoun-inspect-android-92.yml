@@ -1,0 +1,27 @@
+name: Inspect Android 92 build without retrying
+on:
+  push:
+    branches: [fix/home-prayer-email-signup]
+    paths: ['.github/workflows/hassoun-inspect-android-92.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read Expo build failure
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          set -euo pipefail
+          npx --yes eas-cli@latest build:view 601afaaa-6e83-4f1b-82ba-2b1798f690d4 --json > "$RUNNER_TEMP/build.json"
+          node - "$RUNNER_TEMP/build.json" <<'JS'
+          const fs = require('node:fs');
+          const b = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          console.log(JSON.stringify({status:b.status,error:b.error&&{code:b.error.errorCode??b.error.code,message:b.error.message}},null,2));
+          JS
