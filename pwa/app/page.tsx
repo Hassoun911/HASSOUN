@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { dailyIslamicContentForDate } from "./dailyIslamicContent";
 import { formatHijriDate, nextScheduleDay, upcomingPrayer } from "./homePrayerDisplay";
 
 type PrayerKey = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
@@ -493,7 +494,8 @@ export default function Home() {
   const hijri = formatHijriDate(selectedDate, locale);
   const monthPrefix = selectedDate.slice(0, 7);
   const monthRows = Object.entries(prayerTimes).filter(([date]) => sheet === "week" ? date >= selectedDate && date <= addDays(selectedDate, 6) : date.startsWith(monthPrefix)).sort(([a],[b])=>a.localeCompare(b));
-  const daily = dailyContent[dailyIndex(selectedDate)];
+  const rotatedContent = dailyIslamicContentForDate(new Date(`${selectedDate}T17:00:00Z`), TIMEZONE);
+  const daily = {...rotatedContent,dua: {...dailyContent[dailyIndex(selectedDate)].dua, source:dailyContent[dailyIndex(selectedDate)].dua.url, sourceLabel:t.sourceLink}};
   const enabledAlertCount = Object.values(alertPreferences).filter(Boolean).length;
   const permissionLabel = notificationPermission === "granted"
     ? t.permissionGranted
@@ -766,7 +768,7 @@ export default function Home() {
                 <div className="daily-card-top"><span>{t[kind]}</span><b aria-hidden="true">{kind === "ayah" ? "۞" : kind === "dua" ? "🤲" : "◌"}</b></div>
                 <p className="daily-arabic" lang="ar" dir="rtl">{item.ar}</p>
                 <p className="daily-meaning">{item.en}</p>
-                <a href={item.url} target="_blank" rel="noreferrer"><strong>{item.ref}</strong><span>{t.sourceLink} ↗</span></a>
+                <a href={item.source} target="_blank" rel="noreferrer"><strong>{item.ref}</strong><span>{item.sourceLabel} ↗</span></a>
               </article>
             );
           })}
