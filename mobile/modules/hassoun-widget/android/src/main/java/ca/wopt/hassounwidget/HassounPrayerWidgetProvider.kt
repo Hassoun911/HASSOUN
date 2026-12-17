@@ -181,6 +181,8 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
           .apply()
       }
       val compact = !isLockScreen && layout == "slim"
+      val horizontal = !isLockScreen && (compact || layout == "full")
+      val micro = !isLockScreen && (fit.width < 210 || fit.height < 55)
       val focusScale = if (isLockScreen) 1f else when (prefs.getString("focus", "next")) {
         "all" -> .85f
         "balanced" -> .93f
@@ -194,15 +196,21 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         applyTheme(views, theme)
         // RemoteViews backgrounds can replace the padding set in XML.
         val density = context.resources.displayMetrics.density
-        val edge = ((if (fit.tiny) 5 else if (compact) 8 else if (fit.width < 180) 9 else 12) * density).toInt()
-        val top = ((if (fit.tiny) 2 else if (compact) 4 else 10) * density).toInt()
+        val edge = ((if (fit.tiny && compact) 5 else if (compact) 8 else if (fit.width < 180) 9 else 12) * density).toInt()
+        val top = ((if (fit.tiny && compact) 2 else if (compact) 4 else 10) * density).toInt()
         views.setViewPadding(R.id.widget_root, edge, top, edge, top)
       }
-      views.setViewVisibility(R.id.widget_logo, if (showLogo && showBrand) View.VISIBLE else View.GONE)
+      views.setViewVisibility(R.id.widget_logo, if (showLogo && showBrand && (isLockScreen || layout == "full")) View.VISIBLE else View.GONE)
       views.setTextViewText(R.id.widget_header, "HASSOUN")
       views.setTextViewText(R.id.widget_brand_subtitle, if (locale == "ar") "وندسور • كندا" else "WINDSOR • CANADA")
       if (!isLockScreen) {
         views.setViewVisibility(R.id.widget_brand_row, if (showBrand) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_header_rule, if (showBrand && layout == "full") View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_time_label, if (horizontal && !micro && next != null) View.VISIBLE else View.GONE)
+        views.setTextViewText(R.id.widget_time_label, if (locale == "ar") "الأذان" else "ADHAN")
+        views.setTextViewText(R.id.widget_countdown_label, if (locale == "ar") "الوقت المتبقي" else "TIME LEFT")
+        views.setViewVisibility(R.id.widget_countdown_label, if (horizontal && !micro) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_countdown_panel, if (next != null && showCountdown) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_brand_subtitle, if (fit.width >= 280) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_following_row, View.GONE)
       }
@@ -219,67 +227,84 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         views.setViewVisibility(R.id.widget_prayer_strip, View.GONE)
       } else {
         views.setTextViewText(R.id.widget_next_label, if (locale == "ar") "الصلاة القادمة" else "NEXT PRAYER")
-        if (!isLockScreen) views.setViewVisibility(R.id.widget_next_label, if (fit.tiny) View.GONE else View.VISIBLE)
+        if (!isLockScreen) views.setViewVisibility(R.id.widget_next_label, if (micro && compact) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.widget_next_name, next.name)
         val secondaryName = if (locale == "ar") englishNames[next.key] ?: next.key else arabicNames[next.key] ?: next.key
-        val showSecondName = showArabicNames && !compact && fit.height >= 145
+        val showSecondName = showArabicNames && !compact && (isLockScreen || (layout == "vertical" && fit.height >= 275) || (layout != "vertical" && fit.height >= 165))
         views.setTextViewText(R.id.widget_next_secondary, if (showSecondName) secondaryName else "")
         views.setViewVisibility(R.id.widget_next_secondary, if (showSecondName) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.widget_next_time, formatWidgetClock(next.timeText))
 
-        val sizeScale = (when (timeSize) { "small" -> .82f; "medium" -> .91f; "xlarge" -> 1.12f; else -> 1f }).let { if (!isLockScreen && fit.width < 215) it.coerceAtMost(1f) else it }
+        val requestedScale = when (timeSize) { "small" -> .82f; "medium" -> .91f; "xlarge" -> 1.12f; else -> 1f }
+        // Prefer readable numbers over overflowing a launcher cell at large text settings.
+        val tight = !isLockScreen && (fit.width < 205 || compact || fit.height < 160)
+        val sizeScale = if (tight) requestedScale.coerceAtMost(1f) else requestedScale
         val timeSp = when {
           isLockScreen -> 24f
-          compact -> if (fit.tiny) 14f else 17f
-          layout == "square" -> 23f
-          layout == "vertical" -> if (fit.width < 180) 17f else if (fit.width < 215) 20f else 24f
-          else -> 27f
+          compact -> when { fit.width < 155 -> 13f; micro -> 16f; fit.width < 300 -> 22f; else -> 26f }
+          layout == "full" -> if (fit.width < 340) 31f else 34f
+          layout == "vertical" -> if (fit.height < 275) 25f else if (fit.width < 180) 31f else 37f
+          fit.height < 165 -> 24f
+          fit.height < 180 -> 29f
+          else -> 37f
         }
         val prayerNameSp = when {
           isLockScreen -> 24f
-          compact -> if (fit.tiny) 15f else 18f
-          layout == "square" -> 24f
-          layout == "vertical" -> if (fit.width < 180) 17f else if (fit.width < 215) 20f else 24f
-          else -> 27f
+          compact -> when { fit.width < 155 -> 12f; micro -> 14f; fit.width < 300 -> 17f; else -> 22f }
+          layout == "full" -> if (fit.width < 340) 23f else 27f
+          layout == "vertical" -> if (fit.height < 275) 18f else if (fit.width < 180) 22f else 27f
+          fit.height < 165 -> 18f
+          fit.height < 180 -> 21f
+          else -> 26f
         }
         views.setTextViewTextSize(R.id.widget_next_time, TypedValue.COMPLEX_UNIT_SP, timeSp * sizeScale * focusScale)
         views.setTextViewTextSize(R.id.widget_next_name, TypedValue.COMPLEX_UNIT_SP, prayerNameSp * sizeScale * focusScale)
 
         val delay = (next.targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
-        val countdownTextColor = if (theme == "ivory") Color.rgb(181, 126, 42) else Color.rgb(242, 201, 111)
+        val legacyCountdownText = if (theme == "ivory") Color.rgb(181, 126, 42) else Color.rgb(242, 201, 111)
         if (showCountdown) {
           views.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
           val countFormat = when {
-            (compact || layout == "square") && !isLockScreen -> if (locale == "ar") "%s متبقي" else "%s left"
-            else -> when (effectiveCountdown) {
-            "minimal" -> if (locale == "ar") "%s متبقي" else "%s left"
-            "pill" -> if (locale == "ar") "⏳ %s متبقي" else "⏳ %s left"
+            !isLockScreen && horizontal -> "%s"
+            !isLockScreen -> if (locale == "ar") "%s متبقي" else "%s LEFT"
+            effectiveCountdown == "minimal" -> if (locale == "ar") "%s متبقي" else "%s left"
+            effectiveCountdown == "pill" -> if (locale == "ar") "⏳ %s متبقي" else "⏳ %s left"
             else -> if (locale == "ar") "%s\nمتبقي" else "%s\nLEFT"
-            }
           }
           views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + delay, countFormat, true)
-          val countdownBackground = when (effectiveCountdown) {
-            "minimal" -> R.drawable.hassoun_widget_countdown_minimal
-            "pill" -> R.drawable.hassoun_widget_countdown
-            else -> if (theme == "ivory") R.drawable.hassoun_widget_countdown_circle_light else R.drawable.hassoun_widget_countdown_circle_dark
-          }
-          views.setInt(R.id.widget_countdown, "setBackgroundResource", countdownBackground)
-          if (!isLockScreen) {
+          if (isLockScreen) {
+            val background = when (effectiveCountdown) {
+              "minimal" -> R.drawable.hassoun_widget_countdown_minimal
+              "pill" -> R.drawable.hassoun_widget_countdown
+              else -> if (theme == "ivory") R.drawable.hassoun_widget_countdown_circle_light else R.drawable.hassoun_widget_countdown_circle_dark
+            }
+            views.setInt(R.id.widget_countdown, "setBackgroundResource", background)
+          } else {
             val density = context.resources.displayMetrics.density
-            val horizontal = ((if (fit.tiny) 5 else 10) * density).toInt()
-            val vertical = ((if (fit.tiny) 2 else 4) * density).toInt()
-            views.setViewPadding(R.id.widget_countdown, horizontal, vertical, horizontal, vertical)
+            val side = (if (horizontal) 2 else 12).let { (it * density).toInt() }
+            val vertical = (if (micro) 2 else if (compact || fit.height < 160 || (layout == "vertical" && fit.height < 275)) 4 else 7).let { (it * density).toInt() }
+            views.setInt(R.id.widget_countdown_panel, "setBackgroundResource", if (effectiveCountdown == "minimal") R.drawable.hassoun_widget_countdown_minimal else R.drawable.hassoun_widget_timer_mock)
+            views.setViewPadding(R.id.widget_countdown_panel, side, vertical, side, vertical)
           }
           val countdownSp = when {
-            fit.tiny && !isLockScreen -> 9f
-            compact -> 11f
-            effectiveCountdown != "circle" -> 12f
+            isLockScreen && effectiveCountdown != "circle" -> 10f
             isLockScreen -> 15f
-            layout == "square" || layout == "vertical" -> 10f
-            else -> 12f
+            compact && fit.width < 155 -> 10f
+            compact && micro -> 12f
+            compact -> 15f
+            layout == "full" -> if (fit.width < 340) 17f else 19f
+            fit.height < 150 || (layout == "vertical" && fit.height < 275) -> 12f
+            else -> 15f
           }
           views.setTextViewTextSize(R.id.widget_countdown, TypedValue.COMPLEX_UNIT_SP, countdownSp)
-          views.setTextColor(R.id.widget_countdown, countdownTextColor)
+          views.setTextColor(R.id.widget_countdown, when {
+            isLockScreen -> legacyCountdownText
+            effectiveCountdown == "minimal" && theme == "ivory" -> Color.rgb(20, 72, 61)
+            else -> Color.rgb(255, 247, 225)
+          })
+          if (!isLockScreen && effectiveCountdown == "minimal" && theme == "ivory") {
+            views.setTextColor(R.id.widget_countdown_label, Color.rgb(112, 81, 31))
+          }
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             views.setChronometerCountDown(R.id.widget_countdown, true)
           }
@@ -290,7 +315,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         val showStrip = (fit.allPrayers && showAllPrayers) || isLockScreen
         views.setViewVisibility(R.id.widget_prayer_strip, if (showStrip) View.VISIBLE else View.GONE)
         if (showStrip) {
-          bindPrayerStrip(context, views, next.day, locale, next.key, isLockScreen, theme, showArabicNames, highlightNext, if (isLockScreen) "lock" else layout)
+          bindPrayerStrip(context, views, next.day, locale, next.key, isLockScreen, theme, showArabicNames && (layout != "vertical" || fit.height >= 255 || isLockScreen), highlightNext, if (isLockScreen) "lock" else layout)
         } else if (!isLockScreen && layout == "full") {
           val following = schedule?.let { findFollowingPrayer(it, next, locale) }
           if (following != null) {
@@ -369,6 +394,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
     ) {
       val ids = listOf(R.id.widget_prayer_fajr, R.id.widget_prayer_dhuhr, R.id.widget_prayer_asr, R.id.widget_prayer_maghrib, R.id.widget_prayer_isha)
       val verticalRows = listOf(R.id.widget_prayer_fajr_row, R.id.widget_prayer_dhuhr_row, R.id.widget_prayer_asr_row, R.id.widget_prayer_maghrib_row, R.id.widget_prayer_isha_row)
+      val verticalSecondary = listOf(R.id.widget_prayer_fajr_secondary, R.id.widget_prayer_dhuhr_secondary, R.id.widget_prayer_asr_secondary, R.id.widget_prayer_maghrib_secondary, R.id.widget_prayer_isha_secondary)
       val verticalTimes = listOf(R.id.widget_prayer_fajr_time, R.id.widget_prayer_dhuhr_time, R.id.widget_prayer_asr_time, R.id.widget_prayer_maghrib_time, R.id.widget_prayer_isha_time)
       val density = context.resources.displayMetrics.density
       val baseText = if (theme == "ivory") Color.rgb(20, 72, 61) else Color.rgb(247, 241, 222)
@@ -381,7 +407,6 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         val mainName = if (locale == "ar") arabic else name
         val companion = if (locale == "ar") name else arabic
         val title = when {
-          layout == "vertical" && showArabic -> "$mainName  \u2022  \u2068$companion\u2069"
           layout == "vertical" -> mainName
           !lockScreen && showArabic -> "$mainName\n$companion\n\u2066$time\u2069"
           else -> "$mainName\n\u2066$time\u2069"
@@ -403,6 +428,10 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         if (layout == "vertical") {
           val row = verticalRows[index]
           val timeId = verticalTimes[index]
+          val secondary = verticalSecondary[index]
+          views.setTextViewText(secondary, companion)
+          views.setTextColor(secondary, if (active) activeText else baseText)
+          views.setViewVisibility(secondary, if (showArabic) View.VISIBLE else View.GONE)
           views.setInt(row, "setBackgroundResource", chipBackground)
           val pad = (7 * density).toInt()
           views.setViewPadding(row, pad, 0, pad, 0)
@@ -415,7 +444,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
             views.setViewPadding(id, pad, pad, pad, pad)
           }
         }
-        val stripSp = if (lockScreen) 8.5f else if (layout == "vertical") 10f else 9f
+        val stripSp = if (lockScreen) 8.5f else if (layout == "vertical") 11f else 9.5f
         views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, stripSp)
       }
     }
@@ -430,7 +459,6 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         else -> R.drawable.hassoun_widget_bg
       }
       views.setInt(R.id.widget_root, "setBackgroundResource", background)
-      views.setInt(R.id.widget_hero, "setBackgroundResource", if (light) R.drawable.hassoun_widget_hero_light else R.drawable.hassoun_widget_hero_dark)
       views.setImageViewResource(R.id.widget_hero_art, if (light) R.drawable.hassoun_widget_mosque_silhouette_light else R.drawable.hassoun_widget_mosque_silhouette_dark)
 
       val text = if (light) Color.rgb(20, 72, 61) else Color.rgb(250, 245, 230)
@@ -441,6 +469,8 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         R.id.widget_hijri, R.id.widget_location
       )
       ids.forEach { views.setTextColor(it, text) }
+      views.setTextColor(R.id.widget_time_label, subtext)
+      views.setTextColor(R.id.widget_countdown_label, Color.rgb(241, 211, 146))
       views.setTextColor(R.id.widget_next_label, if (light) Color.rgb(175, 126, 57) else Color.rgb(226, 190, 112))
       views.setTextColor(R.id.widget_brand_subtitle, subtext)
       views.setTextColor(R.id.widget_next_secondary, subtext)
