@@ -4,6 +4,11 @@ on:
     branches: [fix/home-prayer-email-signup]
     paths:
       - '.github/workflows/hassoun-home-fixes-preview.yml'
+      - 'mobile/modules/hassoun-widget/android/**'
+      - 'mobile/src/SettingsHub.tsx'
+      - 'mobile/src/*Widget*'
+      - 'mobile/src/*widget*'
+      - 'mobile/tests/*widget*'
       - 'mobile/AppRoot.tsx'
       - 'mobile/AppWithEmail.tsx'
       - 'mobile/src/EmailSignupCard.tsx'
@@ -106,6 +111,10 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk" > /tmp/hassoun-preview-signature
           grep -qi 'CN=Android Debug' /tmp/hassoun-preview-signature
           unzip -Z -1 "$apk" | grep -Fx 'assets/index.android.bundle'
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/hassoun-preview-manifest
+          for provider in HassounPrayerWidgetProvider HassounSquareWidgetProvider HassounVerticalWidgetProvider HassounSlimWidgetProvider; do
+            grep -q "$provider" /tmp/hassoun-preview-manifest
+          done
           cp "$apk" Hassoun-Home-Test-arm64-debug.apk
       - uses: actions/upload-artifact@v4
         with:
