@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -159,100 +160,118 @@ export default function EmailSignupCard({ locale, onComplete }: Props) {
   };
 
   return (
-    <View style={styles.card}>
-      <View style={styles.decorativeRow}>
-        <BrandMark size={42} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>HASSOUN • {copy.eyebrow}</Text>
-          <Text style={styles.micro}>{locale === "ar" ? "إعدادات خاصة بهذا المستخدم" : "Personal settings for this subscriber"}</Text>
-        </View>
-      </View>
-
-      <Text style={styles.title}>{copy.title}</Text>
-      <Text style={styles.description}>{copy.description}</Text>
-
-      <Text style={styles.fieldLabel}>{copy.emailLabel}</Text>
-      <View style={[styles.inputWrap, emailValid && styles.inputWrapValid]}>
-        <TextInput
-          value={email}
-          onChangeText={setEmail}
-          placeholder={copy.placeholder}
-          placeholderTextColor="#9b968c"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          textContentType="emailAddress"
-          editable={!busy}
-          style={styles.input}
-        />
-        <Text style={[styles.emailStatus, emailValid && styles.emailStatusValid]}>{emailValid ? "✓" : "✉"}</Text>
-      </View>
-      {emailValid ? <Text style={styles.emailGood}>✓ {copy.emailGood}</Text> : null}
-
-      <Text style={styles.sectionTitle}>{copy.locationTitle}</Text>
-      <View style={[styles.locationCard, !!location && styles.locationCardReady]}>
-        <View style={styles.locationIconWrap}><Text style={styles.locationIcon}>⌖</Text></View>
-        <View style={styles.locationCopy}>
-          {locationBusy ? (
-            <View style={styles.locationLoading}>
-              <ActivityIndicator size="small" color="#0b6a53" />
-              <Text style={styles.locationText}>{copy.locating}</Text>
-            </View>
-          ) : location ? (
-            <>
-              <Text style={styles.locationTitle}>{locationLabel(location)}</Text>
-              <Text style={styles.locationText}>{location.timezone} • {copy.detected}</Text>
-            </>
-          ) : (
-            <Text style={styles.locationError}>{locationError}</Text>
-          )}
-        </View>
-        {!locationBusy ? (
-          <Pressable onPress={() => void refreshLocation()} style={styles.refreshButton}>
-            <Text style={styles.refreshText}>{location ? "↻" : copy.refresh}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={styles.preferenceHeader}>
-        <Text style={styles.sectionTitleNoMargin}>{copy.timingTitle}</Text>
-        <Text style={styles.preferenceSummary}>{timing}</Text>
-      </View>
-      <PrayerAlertPreferenceGrid locale={locale} value={choices} onChange={setChoices} disabled={busy} showSummary={false} />
-
-      <View style={styles.privacyCard}>
-        <Text style={styles.privacyIcon}>◇</Text>
-        <Text style={styles.privacyText}>{copy.privacy}</Text>
-      </View>
-
-      {checking ? (
-        <View style={styles.inlineStatus}>
-          <ActivityIndicator size="small" color="#0b6a53" />
-          <Text style={styles.statusText}>{copy.checking}</Text>
-        </View>
-      ) : !available ? (
-        <Text style={styles.unavailable}>{copy.unavailable}</Text>
-      ) : null}
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <Pressable
-        onPress={submit}
-        disabled={!available || busy || !emailValid || !location}
-        style={({ pressed }) => [
-          styles.button,
-          (!available || busy || !emailValid || !location) && styles.buttonDisabled,
-          pressed && available && !busy && styles.buttonPressed
-        ]}
+    <View style={styles.frame}>
+      <ScrollView
+        testID="prayer-email-scroll"
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{copy.subscribe}</Text>}
-      </Pressable>
-      {busy ? <Text style={styles.busyText}>{copy.creating}</Text> : null}
+        <View style={styles.card}>
+          <View style={styles.decorativeRow}>
+            <BrandMark size={42} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.eyebrow}>HASSOUN • {copy.eyebrow}</Text>
+              <Text style={styles.micro}>{locale === "ar" ? "إعدادات خاصة بهذا المستخدم" : "Personal settings for this subscriber"}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.title}>{copy.title}</Text>
+          <Text style={styles.description}>{copy.description}</Text>
+
+          <Text style={styles.fieldLabel}>{copy.emailLabel}</Text>
+          <View style={[styles.inputWrap, emailValid && styles.inputWrapValid]}>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder={copy.placeholder}
+              placeholderTextColor="#9b968c"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              editable={!busy}
+              style={styles.input}
+            />
+            <Text style={[styles.emailStatus, emailValid && styles.emailStatusValid]}>{emailValid ? "✓" : "✉"}</Text>
+          </View>
+          {emailValid ? <Text style={styles.emailGood}>✓ {copy.emailGood}</Text> : null}
+
+          <Text style={styles.sectionTitle}>{copy.locationTitle}</Text>
+          <View style={[styles.locationCard, !!location && styles.locationCardReady]}>
+            <View style={styles.locationIconWrap}><Text style={styles.locationIcon}>⌖</Text></View>
+            <View style={styles.locationCopy}>
+              {locationBusy ? (
+                <View style={styles.locationLoading}>
+                  <ActivityIndicator size="small" color="#0b6a53" />
+                  <Text style={styles.locationText}>{copy.locating}</Text>
+                </View>
+              ) : location ? (
+                <>
+                  <Text style={styles.locationTitle}>{locationLabel(location)}</Text>
+                  <Text style={styles.locationText}>{location.timezone} • {copy.detected}</Text>
+                </>
+              ) : (
+                <Text style={styles.locationError}>{locationError}</Text>
+              )}
+            </View>
+            {!locationBusy ? (
+              <Pressable onPress={() => void refreshLocation()} style={styles.refreshButton}>
+                <Text style={styles.refreshText}>{location ? "↻" : copy.refresh}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <View style={styles.preferenceHeader}>
+            <Text style={styles.sectionTitleNoMargin}>{copy.timingTitle}</Text>
+            <Text style={styles.preferenceSummary}>{timing}</Text>
+          </View>
+          <PrayerAlertPreferenceGrid locale={locale} value={choices} onChange={setChoices} disabled={busy} showSummary={false} />
+
+          <View style={styles.privacyCard}>
+            <Text style={styles.privacyIcon}>◇</Text>
+            <Text style={styles.privacyText}>{copy.privacy}</Text>
+          </View>
+        </View>
+      </ScrollView>
+      <View testID="prayer-email-footer" style={styles.footer}>
+        {checking ? (
+          <View style={styles.inlineStatus}>
+            <ActivityIndicator size="small" color="#0b6a53" />
+            <Text style={styles.statusText}>{copy.checking}</Text>
+          </View>
+        ) : !available ? (
+          <Text style={styles.unavailable}>{copy.unavailable}</Text>
+        ) : null}
+
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+
+        <Pressable
+          testID="prayer-email-save"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !available || busy || !emailValid || !location, busy }}
+          onPress={submit}
+          disabled={!available || busy || !emailValid || !location}
+          style={({ pressed }) => [
+            styles.button,
+            (!available || busy || !emailValid || !location) && styles.buttonDisabled,
+            pressed && available && !busy && styles.buttonPressed
+          ]}
+        >
+          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{copy.subscribe}</Text>}
+        </Pressable>
+        {busy ? <Text style={styles.busyText}>{copy.creating}</Text> : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  frame: { flex: 1, minHeight: 0 },
+  scroll: { flex: 1 },
+  scrollContent: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14 },
+  footer: { flexShrink: 0, backgroundColor: "#fffdf8", borderTopWidth: 1, borderTopColor: "#e3dac9", paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 6 },
   card: { padding: 20, borderRadius: 24, backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#e3dac9", shadowColor: "#604f35", shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 7 }, elevation: 3 },
   decorativeRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   eyebrow: { color: "#7a6b53", fontSize: 9, fontWeight: "900", letterSpacing: 1.4 },
@@ -284,13 +303,13 @@ const styles = StyleSheet.create({
   privacyCard: { flexDirection: "row", alignItems: "flex-start", gap: 9, backgroundColor: "#f7f0e3", borderRadius: 14, padding: 12, marginTop: 14 },
   privacyIcon: { color: "#0b6a53", fontSize: 17, fontWeight: "900" },
   privacyText: { flex: 1, color: "#746e63", fontSize: 11, lineHeight: 17 },
-  inlineStatus: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
+  inlineStatus: { flexDirection: "row", alignItems: "center", gap: 8 },
   statusText: { color: "#617871", fontSize: 12 },
-  unavailable: { color: "#8a6b2d", backgroundColor: "#fff8e7", padding: 12, borderRadius: 12, fontSize: 12, lineHeight: 18, marginTop: 14 },
-  error: { color: "#9c4035", backgroundColor: "#fff1ee", padding: 12, borderRadius: 12, fontSize: 12, lineHeight: 18, marginTop: 14 },
-  button: { minHeight: 56, borderRadius: 16, backgroundColor: "#0b5b47", alignItems: "center", justifyContent: "center", marginTop: 16, paddingHorizontal: 14 },
+  unavailable: { color: "#8a6b2d", backgroundColor: "#fff8e7", padding: 12, borderRadius: 12, fontSize: 12, lineHeight: 18 },
+  error: { color: "#9c4035", backgroundColor: "#fff1ee", padding: 12, borderRadius: 12, fontSize: 12, lineHeight: 18 },
+  button: { minHeight: 56, borderRadius: 16, backgroundColor: "#0b5b47", alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
   buttonDisabled: { opacity: 0.38 },
   buttonPressed: { transform: [{ scale: 0.99 }], opacity: 0.94 },
   buttonText: { color: "#fff", fontSize: 14, fontWeight: "900", textAlign: "center" },
-  busyText: { color: "#617871", fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 9 }
+  busyText: { color: "#617871", fontSize: 11, lineHeight: 16, textAlign: "center" }
 });

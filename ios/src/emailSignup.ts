@@ -75,9 +75,6 @@ export async function subscribeToPrayerEmails(
   });
 
   const payload = await response.json().catch(() => ({})) as EmailSignupResult & { error?: string };
-  if (!response.ok) throw new Error(payload.error || `Email signup failed (${response.status})`);
-  return {
-    result: payload,
-    detectedLocation: location
-  };
+  if (!response.ok || payload.ok !== true) throw new Error(payload.error || `Email signup failed (${response.status})`);
+  return { result: payload, detectedLocation: location };
 }

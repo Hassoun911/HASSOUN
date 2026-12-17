@@ -8,6 +8,8 @@ export type HassounPrayerWidgetProps = {
   nextPrayer: string;
   nextTime: string;
   countdown: string;
+  countdownStartMs?: number;
+  countdownEndMs?: number;
   fajr: string;
   dhuhr: string;
   asr: string;
@@ -18,6 +20,10 @@ export type HassounPrayerWidgetProps = {
 const HassounPrayerWidgetView = (props: HassounPrayerWidgetProps, environment: WidgetEnvironment) => {
   "widget";
   const isArabic = props.locale === "ar";
+  const timerInterval = typeof props.countdownStartMs === "number" && typeof props.countdownEndMs === "number" &&
+    props.countdownEndMs > props.countdownStartMs
+    ? { lower: new Date(props.countdownStartMs), upper: new Date(props.countdownEndMs) }
+    : undefined;
   const nextLabel = isArabic ? "الصلاة القادمة" : "NEXT PRAYER";
   const locationLabel = props.location || (isArabic ? "موقع GPS" : "GPS location");
 
@@ -38,7 +44,7 @@ const HassounPrayerWidgetView = (props: HassounPrayerWidgetProps, environment: W
     return (
       <VStack spacing={2} alignment="leading">
         <Text modifiers={[font({ size: 11, weight: "bold" })]}>{props.nextPrayer} · {props.nextTime}</Text>
-        <Text modifiers={[font({ size: 10 })]}>{props.countdown}</Text>
+        {timerInterval ? <Text modifiers={[font({ size: 10 })]} timerInterval={timerInterval} countsDown /> : <Text modifiers={[font({ size: 10 })]}>{props.countdown}</Text>}
         <Text modifiers={[font({ size: 9 })]}>{locationLabel}</Text>
       </VStack>
     );
@@ -50,7 +56,7 @@ const HassounPrayerWidgetView = (props: HassounPrayerWidgetProps, environment: W
         <Text modifiers={[font({ size: 10, weight: "bold" }), foregroundStyle("#B88B2D")]}>{nextLabel}</Text>
         <Text modifiers={[font({ size: 20, weight: "bold" }), foregroundStyle("#0B654F")]}>{props.nextPrayer}</Text>
         <Text modifiers={[font({ size: 18, weight: "bold" })]}>{props.nextTime}</Text>
-        <Text modifiers={[font({ size: 11 })]}>{props.countdown}</Text>
+        {timerInterval ? <Text modifiers={[font({ size: 11 })]} timerInterval={timerInterval} countsDown /> : <Text modifiers={[font({ size: 11 })]}>{props.countdown}</Text>}
         <Text modifiers={[font({ size: 9 })]}>{locationLabel}</Text>
       </VStack>
     );
@@ -66,19 +72,19 @@ const HassounPrayerWidgetView = (props: HassounPrayerWidgetProps, environment: W
         <Spacer />
         <VStack spacing={2} alignment="trailing">
           <Text modifiers={[font({ size: 19, weight: "bold" })]}>{props.nextTime}</Text>
-          <Text modifiers={[font({ size: 10 })]}>{props.countdown}</Text>
+          {timerInterval ? <Text modifiers={[font({ size: 10 })]} timerInterval={timerInterval} countsDown /> : <Text modifiers={[font({ size: 10 })]}>{props.countdown}</Text>}
         </VStack>
       </HStack>
       <HStack spacing={8} alignment="center">
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Fajr</Text><Text modifiers={[font({ size: 10 })]}>{props.fajr}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "الفجر" : "Fajr"}</Text><Text modifiers={[font({ size: 10 })]}>{props.fajr}</Text></VStack>
         <Spacer />
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Dhuhr</Text><Text modifiers={[font({ size: 10 })]}>{props.dhuhr}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "الظهر" : "Dhuhr"}</Text><Text modifiers={[font({ size: 10 })]}>{props.dhuhr}</Text></VStack>
         <Spacer />
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Asr</Text><Text modifiers={[font({ size: 10 })]}>{props.asr}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "العصر" : "Asr"}</Text><Text modifiers={[font({ size: 10 })]}>{props.asr}</Text></VStack>
         <Spacer />
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Maghrib</Text><Text modifiers={[font({ size: 10 })]}>{props.maghrib}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "المغرب" : "Maghrib"}</Text><Text modifiers={[font({ size: 10 })]}>{props.maghrib}</Text></VStack>
         <Spacer />
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Isha</Text><Text modifiers={[font({ size: 10 })]}>{props.isha}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "العشاء" : "Isha"}</Text><Text modifiers={[font({ size: 10 })]}>{props.isha}</Text></VStack>
       </HStack>
       <Text modifiers={[font({ size: 9 })]}>{locationLabel}</Text>
     </VStack>

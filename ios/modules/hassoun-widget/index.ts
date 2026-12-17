@@ -82,13 +82,11 @@ function prayerName(prayer: PrayerKey, locale: "en" | "ar") {
   return ({ fajr: "Fajr", dhuhr: "Dhuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha" } as const)[prayer];
 }
 
-function displayClock(raw: string, locale: "en" | "ar") {
-  const [hRaw, mRaw] = String(raw || "").split(":");
-  const h = Number(hRaw), m = Number(mRaw);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return raw || "—";
-  const suffix = h >= 12 ? (locale === "ar" ? "م" : "PM") : (locale === "ar" ? "ص" : "AM");
-  const hour = h % 12 || 12;
-  return `${hour}:${String(m).padStart(2, "0")} ${suffix}`;
+function displayClock(raw: string) {
+  const text = String(raw || "").trim();
+  const parsed = /^(\d{1,2}):([0-5]\d)$/.exec(text);
+  if (!parsed || Number(parsed[1]) > 23) return "—";
+  return `${Number(parsed[1]) % 12 || 12}:${parsed[2]}`;
 }
 
 function countdown(target: Date, now: Date, locale: "en" | "ar") {
@@ -104,13 +102,15 @@ function propsFor(schedule: Schedule, dateKey: string, prayer: PrayerKey, target
     locale,
     location,
     nextPrayer: prayerName(prayer, locale),
-    nextTime: displayClock(day[prayer], locale),
+    nextTime: displayClock(day[prayer]),
     countdown: countdown(target, now, locale),
-    fajr: displayClock(day.fajr, locale),
-    dhuhr: displayClock(day.dhuhr, locale),
-    asr: displayClock(day.asr, locale),
-    maghrib: displayClock(day.maghrib, locale),
-    isha: displayClock(day.isha, locale)
+    ...(Platform.OS === "ios" && Number.parseInt(String(Platform.Version), 10) >= 16 && target.getTime() > now.getTime()
+      ? { countdownStartMs: now.getTime(), countdownEndMs: target.getTime() } : {}),
+    fajr: displayClock(day.fajr),
+    dhuhr: displayClock(day.dhuhr),
+    asr: displayClock(day.asr),
+    maghrib: displayClock(day.maghrib),
+    isha: displayClock(day.isha)
   };
 }
 

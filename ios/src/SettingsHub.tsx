@@ -1,6 +1,6 @@
 import NearbyMosquesPage from "./NearbyMosquesPage";
 import Constants from "expo-constants";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -79,7 +79,6 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
   const appVersion = Constants.expoConfig?.version ?? "0.5.0";
 
   const [widgetPrefs, setWidgetPrefs] = useState<HassounWidgetPreferences>(() => ({ ...HassounWidget.getPreferences(), locale }));
-  const widgetCapabilities = useMemo(() => HassounWidget.getCapabilities(), [page]);
 
   useEffect(() => {
     const next = { ...HassounWidget.getPreferences(), locale };
@@ -110,7 +109,7 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
 
       <Section title={t("APP SETTINGS", "إعدادات التطبيق")}>
         <Row emoji="📖" title={t("Qur’an reading", "إعدادات قراءة القرآن")} text={t("Font, Tajweed, page browsing, layout, size and colors", "الخط والتجويد والتنقل وشكل الصفحات والحجم والألوان")} onPress={() => setReaderOpen(true)} />
-        <Row emoji="🧩" title={t("Widgets", "الويدجت")} text={t("Choose layout and what appears on home and supported lock screens", "اختر التصميم والمعلومات التي تظهر على الشاشة الرئيسية وشاشة القفل المدعومة")} onPress={() => setPage("widgets")} />
+        <Row emoji="🧩" title={t("Widgets", "الويدجت")} text={t("Preview prayer widgets and see how to add them on iOS", "عاين ويدجت الصلاة وتعرّف على كيفية إضافته على iOS")} onPress={() => setPage("widgets")} />
         <Row emoji="🔔" title={t("Prayer & Adhan alerts", "تنبيهات الصلاة والأذان")} text={t("Notification, Adhan and email alert controls", "التحكم بالتنبيهات والأذان وتنبيهات البريد")} onPress={onOpenAlerts} />
         <Row emoji="🌐" title={t("Language", "اللغة")} text={t("Switch to Arabic", "التبديل إلى الإنجليزية")} onPress={onToggleLocale} />
       </Section>
@@ -146,10 +145,10 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
     return (
       <ScrollView style={styles.flex} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <BackHeader title={t("Widgets", "الويدجت")} onBack={() => setPage("root")} />
-        <Text style={styles.subtitle}>{t("Choose Light, Dark or Auto, then pick a widget size. Hassoun keeps the layout optimized for the actual size Android gives it.", "اختر فاتح أو داكن أو تلقائي، ثم اختر حجم الويدجت. يحافظ Hassoun على التصميم المناسب للحجم الفعلي الذي يمنحه أندرويد.")}</Text>
+        <Text style={styles.subtitle}>{t("Preview your prayer widget. The iPhone or iPad widget gallery determines which widget sizes are available.", "عاين ويدجت الصلاة. يحدد معرض الويدجت في آيفون أو آيباد الأحجام المتاحة.")}</Text>
 
         <Text style={styles.sectionLabel}>{t("WIDGET APPEARANCE", "مظهر الويدجت")}</Text>
-        <Text style={styles.layoutNote}>{t("Choose Light, Dark, or Auto. Auto follows your Android light/dark setting and refreshes the widget when the phone theme changes.", "اختر فاتح أو داكن أو تلقائي. الوضع التلقائي يتبع مظهر أندرويد ويحدّث الويدجت عند تغيير مظهر الهاتف.")}</Text>
+        <Text style={styles.layoutNote}>{t("Choose Light, Dark, or Auto for the preview. Auto follows your device appearance.", "اختر مظهراً فاتحاً أو داكناً أو تلقائياً للمعاينة. يتبع الوضع التلقائي مظهر جهازك.")}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.themeScrollContent}>
           {([
             ["light", t("Light", "فاتح"), "#FFF9EE", "#165445", "#B27A23"],
@@ -205,10 +204,10 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
               {widgetPrefs.layout !== "slim" && <Text style={[styles.previewTiny, { color: previewTheme.muted }]}>Mon, Aug 17</Text>}
             </View>
             {widgetPrefs.layout === "slim" ? (
-              <View style={styles.slimPreviewRow}><Text style={[styles.slimPrayer, { color: previewTheme.fg }]}>Dhuhr</Text><Text style={[styles.slimTime, { color: previewTheme.accent }]}>1:36 p.m.</Text><Text style={[styles.slimCountdown, { color: previewTheme.fg }]}>50:34</Text></View>
+              <View style={styles.slimPreviewRow}><Text style={[styles.slimPrayer, { color: previewTheme.fg }]}>Dhuhr</Text><Text style={[styles.slimTime, { color: previewTheme.accent }]}>1:36</Text><Text style={[styles.slimCountdown, { color: previewTheme.fg }]}>50:34</Text></View>
             ) : (
               <>
-                <View style={styles.previewPrayerRow}><View style={styles.previewSide}><Text style={[styles.previewTiny, { color: previewTheme.accent }]}>NEXT PRAYER</Text><Text style={[styles.previewPrayer, { color: previewTheme.fg, fontSize: previewPrayerSize }]}>Dhuhr</Text>{widgetPrefs.showArabicNames ? <Text style={[styles.previewArabic, { color: previewTheme.muted }]}>الظهر</Text> : null}</View>{widgetPrefs.showCountdown ? <View style={[styles.previewCountdownCenter, widgetPrefs.countdownStyle === "circle" && styles.previewCountdownCircle, widgetPrefs.countdownStyle === "pill" && styles.previewCountdownPill, { borderColor: previewTheme.accent }]}><Text style={[styles.previewCountdownBig, { color: widgetPrefs.countdownStyle === "circle" ? "#173f35" : previewTheme.accent }]}>50:34</Text><Text style={[styles.previewCountdownLabel, { color: widgetPrefs.countdownStyle === "circle" ? "#31564b" : previewTheme.muted }]}>LEFT</Text></View> : null}<View style={[styles.previewTimeBlock, styles.previewSide]}><Text style={[styles.previewTiny, { color: previewTheme.muted }]}>ADHAN</Text><Text style={[styles.previewTime, { color: previewTheme.fg, fontSize: previewTimeSize }]}>1:36 p.m.</Text></View></View>
+                <View style={styles.previewPrayerRow}><View style={styles.previewSide}><Text style={[styles.previewTiny, { color: previewTheme.accent }]}>NEXT PRAYER</Text><Text style={[styles.previewPrayer, { color: previewTheme.fg, fontSize: previewPrayerSize }]}>Dhuhr</Text>{widgetPrefs.showArabicNames ? <Text style={[styles.previewArabic, { color: previewTheme.muted }]}>الظهر</Text> : null}</View>{widgetPrefs.showCountdown ? <View style={[styles.previewCountdownCenter, widgetPrefs.countdownStyle === "circle" && styles.previewCountdownCircle, widgetPrefs.countdownStyle === "pill" && styles.previewCountdownPill, { borderColor: previewTheme.accent }]}><Text style={[styles.previewCountdownBig, { color: widgetPrefs.countdownStyle === "circle" ? "#173f35" : previewTheme.accent }]}>50:34</Text><Text style={[styles.previewCountdownLabel, { color: widgetPrefs.countdownStyle === "circle" ? "#31564b" : previewTheme.muted }]}>LEFT</Text></View> : null}<View style={[styles.previewTimeBlock, styles.previewSide]}><Text style={[styles.previewTiny, { color: previewTheme.muted }]}>ADHAN</Text><Text style={[styles.previewTime, { color: previewTheme.fg, fontSize: previewTimeSize }]}>1:36</Text></View></View>
                 {widgetPrefs.showHijri && <Text style={[styles.previewMeta, { color: previewTheme.muted }]}>Rabiʿ I 4, 1448 AH</Text>}
                 {(widgetPrefs.layout === "full" || widgetPrefs.layout === "vertical") && widgetPrefs.showAllPrayers && (
                   <View style={widgetPrefs.layout === "vertical" ? styles.previewPrayerListVertical : styles.previewPrayerList}>
@@ -219,9 +218,9 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
             )}
           </View>
         </View>
-        <Text style={styles.previewHint}>{t("The preview changes immediately. After adding the widget, resize it on your Home screen to match the selected shape.", "تتغير المعاينة فوراً. بعد إضافة الويدجت غيّر حجمه على الشاشة الرئيسية ليتناسب مع الشكل المختار.")}</Text>
+        <Text style={styles.previewHint}>{t("These controls change the preview. Choose the installed widget’s size from the iOS widget gallery if Hassoun is available there.", "تغيّر هذه الخيارات المعاينة. اختر الحجم من معرض ويدجت iOS إذا ظهر Hassoun فيه.")}</Text>
 
-        <Text style={styles.sectionLabel}>{t("SHOW ON WIDGET", "إظهار على الويدجت")}</Text>
+        <Text style={styles.sectionLabel}>{t("SHOW IN PREVIEW", "إظهار في المعاينة")}</Text>
         {([
           ["showCountdown", t("Live countdown", "العد التنازلي المباشر")],
           ["showLogo", t("Hassoun logo", "شعار Hassoun")],
@@ -245,23 +244,16 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
         <Text style={styles.sectionLabel}>{t("LAYOUT EMPHASIS", "تركيز التصميم")}</Text>
         <View style={styles.optionGrid}>{([ ["next", t("Next prayer", "الصلاة القادمة")], ["balanced", t("Balanced", "متوازن")], ["all", t("All prayers", "كل الصلوات")] ] as Array<[HassounWidgetFocus, string]>).map(([value, label]) => <Pressable key={value} onPress={() => updateWidget({ focus: value })} style={[styles.optionChip, widgetPrefs.focus === value && styles.optionChipActive]}><Text style={[styles.optionChipText, widgetPrefs.focus === value && styles.optionChipTextActive]}>{label}</Text></Pressable>)}</View>
 
-        <Pressable onPress={() => {
-          const ok = HassounWidget.requestPin();
-          if (!ok) Alert.alert(t("Widget picker", "اختيار الويدجت"), t("Your launcher does not support adding a widget directly. Touch and hold the Home screen, choose Widgets, then choose Hassoun.", "مشغل هاتفك لا يدعم إضافة الويدجت مباشرة. اضغط مطولاً على الشاشة الرئيسية ثم اختر الويدجت ثم Hassoun."));
-        }} style={styles.primaryButton}>
-          <Text style={styles.primaryButtonText}>＋ {t("Add selected widget", "إضافة الويدجت المحدد")}</Text>
+        <Pressable onPress={() => Alert.alert(t("Add a Home Screen widget", "إضافة ويدجت للشاشة الرئيسية"), t("Touch and hold the Home Screen, open the widget gallery, then search for Hassoun. Choose one of the sizes shown if Hassoun is available.", "اضغط مطولاً على الشاشة الرئيسية، وافتح معرض الويدجت، ثم ابحث عن Hassoun. اختر أحد الأحجام الظاهرة إذا كان Hassoun متاحاً."))} style={styles.primaryButton}>
+          <Text style={styles.primaryButtonText}>＋ {t("How to add a widget", "كيفية إضافة ويدجت")}</Text>
         </Pressable>
-        <Pressable onPress={() => HassounWidget.refresh()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>↻ {t("Refresh widgets", "تحديث الويدجت")}</Text></Pressable>
 
         <LegalCard title={t("🔒 Lock-screen widget", "🔒 ويدجت شاشة القفل") }>
           <View style={styles.lockPreview}>
             <View style={styles.lockPreviewTop}><Image source={widgetLogo} style={styles.lockPreviewLogo} resizeMode="contain" /><View><Text style={styles.lockPreviewBrand}>HASSOUN</Text><Text style={styles.lockPreviewSub}>NEXT PRAYER</Text></View><Text style={styles.lockPreviewTime}>Dhuhr  •  1:36</Text></View>
             <View style={styles.lockPrayerRow}>{["Fajr 5:06", "● Dhuhr 1:36", "Asr 5:26", "Maghrib 8:32", "Isha 9:55"].map((item) => <Text key={item} style={[styles.lockPrayerText, item.startsWith("●") && styles.lockPrayerActive]}>{item}</Text>)}</View>
           </View>
-          <Text style={styles.legalText}>{t("Hassoun now includes a second widget named ‘Hassoun Lock Screen — Transparent’. It has no solid background and is designed specifically for LockStar / compatible lock-screen widget hosts.", "يتضمن Hassoun الآن ويدجت ثانياً باسم «Hassoun Lock Screen — Transparent» بدون خلفية صلبة ومصمم خصيصاً لـ LockStar وشاشات القفل المتوافقة.")}</Text>
-          <Text style={styles.legalText}>{t("Samsung’s built-in Brief widget list does not show every third-party app. On Samsung, install Good Lock, open LockStar, edit the Lock screen, choose Add widget, then select Hassoun Lock Screen — Transparent.", "قائمة Brief Widgets في Samsung لا تعرض كل تطبيقات الطرف الثالث. على Samsung ثبّت Good Lock ثم افتح LockStar وعدّل شاشة القفل واختر Add widget ثم Hassoun Lock Screen — Transparent.")}</Text>
-          <Pressable onPress={() => Linking.openURL("samsungapps://ProductDetail/com.samsung.android.goodlock").catch(() => Linking.openURL("https://galaxystore.samsung.com/detail/com.samsung.android.goodlock"))} style={styles.inlineButton}><Text style={styles.inlineButtonText}>Samsung Good Lock / LockStar ›</Text></Pressable>
-          {widgetCapabilities.lockScreenEligible ? <Text style={styles.legalText}>{t("Your Android version also reports native lock-screen widget eligibility.", "إصدار Android لديك يعلن أيضاً دعم ويدجت شاشة القفل الأصلي.")}</Text> : null}
+          <Text style={styles.legalText}>{t("On a supported iPhone or iPad, customize the Lock Screen and look for Hassoun in the widget gallery. Availability depends on the installed build and iOS version.", "على آيفون أو آيباد مدعوم، خصص شاشة القفل وابحث عن Hassoun في معرض الويدجت. يعتمد التوفر على الإصدار المثبت وإصدار iOS.")}</Text>
         </LegalCard>
       </ScrollView>
     );

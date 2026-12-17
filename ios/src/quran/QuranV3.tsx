@@ -90,6 +90,16 @@ const RECITERS: Reciter[] = [
   { id: "ar.hudhaify", en: "Ali Al-Hudhaify", ar: "علي الحذيفي", bitrate: 128 }
 ];
 
+function normalizeReciterQuery(query: string) {
+  return query.normalize("NFKD").toLowerCase().replace(/\p{M}|ـ/gu, "")
+    .replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+function filterReciters(query: string) {
+  const search = normalizeReciterQuery(query);
+  return search ? RECITERS.filter(item => [item.en, item.ar, item.id].some(value => normalizeReciterQuery(value).includes(search))) : RECITERS;
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -194,6 +204,15 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const [query, setQuery] = useState("");
   const [pageJump, setPageJump] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reciterPickerOpen, setReciterPickerOpen] = useState(false);
+  const [reciterQuery, setReciterQuery] = useState("");
+  useEffect(() => {
+    if (!menuOpen) {
+      setReciterPickerOpen(false);
+      setReciterQuery("");
+    }
+  }, [menuOpen]);
+
   const [layoutPickerSurah, setLayoutPickerSurah] = useState<QuranSurah | null>(null);
   const [layoutOverride, setLayoutOverride] = useState<"mushaf" | "focused" | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -1198,16 +1217,49 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     <ScrollView style={styles.flex} contentContainerStyle={styles.memoryWrap} showsVerticalScrollIndicator={false}>{topBar(tr("Memorize", "الحفظ"), `${ar ? getSurah(memorizeRange.surah)?.nameArabic : getSurah(memorizeRange.surah)?.nameTransliterated} • ${num(memorizeRange.start)}–${num(memorizeRange.end)}`)}<View style={styles.memoryControls}><Pressable onPress={() => playQueue(getSurahAyahs(memorizeRange.surah).slice(memorizeRange.start - 1, memorizeRange.end), true)} style={styles.memoryButton}><Text style={styles.memoryButtonText}>🔁 {tr("Repeat selection", "تكرار المقطع")}</Text></Pressable><Pressable onPress={() => setMemorizeHidden((value) => !value)} style={styles.memoryButton}><Text style={styles.memoryButtonText}>{memorizeHidden ? `👁️ ${tr("Reveal", "إظهار")}` : `🙈 ${tr("Hide Arabic", "إخفاء النص")}`}</Text></Pressable></View>{getSurahAyahs(memorizeRange.surah).slice(memorizeRange.start - 1, memorizeRange.end).map((ayah) => <View key={refKey(ayah)} style={styles.memoryCard}><Text style={styles.bookmarkRef}>{num(ayah.ayah)}</Text><Text style={[styles.memoryArabic, memorizeHidden && styles.hidden]}>{memorizeHidden ? "••••••••••••••••" : ayah.text}</Text></View>)}</ScrollView>
   ) : <View style={styles.centered}><Text style={styles.big}>📿</Text><Text style={styles.centerTitle}>{tr("Choose an ayah first", "اختر آية أولاً")}</Text><Pressable onPress={() => setScreen("surahs")} style={styles.primary}><Text style={styles.primaryText}>{tr("Choose Surah", "اختر سورة")}</Text></Pressable></View>;
 
+  const reciterResults = reciterPickerOpen ? filterReciters(reciterQuery) : [];
+  const inlineReciterPicker = (
+    <View>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: reciterPickerOpen }}
+        accessibilityLabel={tr("Choose a reciter", "اختر قارئاً")}
+        onPress={() => { setReciterQuery(""); setReciterPickerOpen(open => !open); }} style={styles.menuSettingRow}>
+        <View style={styles.topCopy}>
+          <Text style={[styles.menuSettingMeta, ar && styles.rtl]}>{tr("Reciter", "القارئ")}</Text>
+          <Text style={[styles.menuSettingTitle, ar && styles.rtl]}>{ar ? activeReciter.ar : activeReciter.en}</Text>
+        </View>
+        <Text accessible={false} style={styles.menuChevron}>{reciterPickerOpen ? "▴" : "▾"}</Text>
+      </Pressable>
+      {reciterPickerOpen ? (
+        <View style={styles.inlineReciterList}>
+          <TextInput accessibilityLabel={tr("Search reciters", "البحث عن قارئ")}
+            placeholder={tr("Search reciters", "البحث عن قارئ")} placeholderTextColor="#53635b"
+            autoCorrect={false} autoCapitalize="none" value={reciterQuery} onChangeText={setReciterQuery}
+            style={[styles.inlineReciterSearch, ar && styles.rtl]} />
+          {reciterResults.map(item => {
+            const selected = item.id === audioPrefs.reciter;
+            return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected }}
+              onPress={() => { if (!selected) updateReciter(item.id); setReciterPickerOpen(false); setReciterQuery(""); }}
+              style={[styles.inlineReciterChoice, selected && styles.inlineReciterSelected]}>
+              <Text style={[styles.menuSettingTitle, styles.topCopy, ar && styles.rtl]}>{ar ? item.ar : item.en}</Text>
+              {selected ? <Text accessible={false} style={styles.menuChevron}>✓</Text> : null}
+            </Pressable>;
+          })}
+          {!reciterResults.length ? <Text style={[styles.menuSettingMeta, ar && styles.rtl]}>{tr("No matching reciters", "لم يُعثر على قارئ مطابق")}</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+
   const menu = (
     <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
       <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
         <Pressable style={styles.menuSheet} onPress={(event) => event.stopPropagation()}>
           <View style={styles.menuHero}><View style={styles.menuMoon}><Text style={styles.menuMoonText}>☾</Text></View><View style={styles.topCopy}><Text style={[styles.menuTitle, ar && styles.rtl]}>{tr("Qur’an Menu", "قائمة القرآن")}</Text><Text style={[styles.menuSubtitle, ar && styles.rtl]}>{tr("Read, listen and navigate", "قراءة واستماع وتنقل")}</Text></View><Pressable onPress={() => setMenuOpen(false)} style={styles.menuClose}><Text style={styles.menuCloseText}>×</Text></Pressable></View>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.menuContent}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.menuContent} keyboardShouldPersistTaps="handled">
             <Text style={styles.menuSectionLabel}>{tr("QUICK ACCESS", "وصول سريع")}</Text>
             <View style={styles.menuQuickGrid}><Pressable onPress={() => { setScreen("surahs"); setMenuOpen(false); }} style={styles.menuQuickCard}><Text style={styles.menuQuickIcon}>🕋</Text><Text style={styles.menuQuickTitle}>{tr("Surahs", "السور")}</Text></Pressable><Pressable onPress={() => { setScreen("search"); setMenuOpen(false); }} style={styles.menuQuickCard}><Text style={styles.menuQuickIcon}>⌕</Text><Text style={styles.menuQuickTitle}>{tr("Search", "بحث")}</Text></Pressable><Pressable onPress={() => { setScreen("bookmarks"); setMenuOpen(false); }} style={styles.menuQuickCard}><Text style={styles.menuQuickIcon}>🔖</Text><Text style={styles.menuQuickTitle}>{tr("Bookmarks", "العلامات")}</Text></Pressable><Pressable onPress={() => { setScreen("radio"); setMenuOpen(false); }} style={[styles.menuQuickCard, styles.menuQuickRadio]}><Text style={styles.menuQuickIcon}>📻</Text><Text style={styles.menuQuickTitle}>{tr("Qur’an Radio", "إذاعة القرآن")}</Text></Pressable></View>
 
-            <View style={styles.menuElegantCard}><View style={styles.menuCardHeader}><View style={styles.menuCardIcon}><Text>🎧</Text></View><View style={styles.topCopy}><Text style={styles.menuCardTitle}>{tr("Listening", "الاستماع")}</Text><Text style={styles.menuCardSubtitle}>{ar ? activeReciter.ar : activeReciter.en} · {audioPrefs.speed.toFixed(1)}×</Text></View></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reciterRow}>{RECITERS.map((item) => <Pressable key={item.id} onPress={() => updateReciter(item.id)} style={[styles.reciterChip, audioPrefs.reciter === item.id && styles.reciterChipActive]}><Text style={[styles.reciterChipText, audioPrefs.reciter === item.id && styles.reciterChipTextActive]}>{ar ? item.ar : item.en}</Text></Pressable>)}</ScrollView><View style={styles.speedRow}><Text style={styles.speedLabel}>{tr("Speed", "السرعة")}</Text><Pressable onPress={() => updateSpeed(audioPrefs.speed - 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>−</Text></Pressable><Text style={styles.speedValue}>{audioPrefs.speed.toFixed(1)}×</Text><Pressable onPress={() => updateSpeed(audioPrefs.speed + 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>+</Text></Pressable></View>{activeAyah ? <View style={styles.transport}><Pressable onPress={() => QuranAudio?.seekBy(-10000)} style={styles.transportButton}><Text>↩ 10</Text></Pressable><Pressable onPress={() => audioStatus.state === "playing" ? QuranAudio?.pause() : QuranAudio?.resume()} style={styles.transportMain}><Text>{audioStatus.state === "playing" ? "⏸" : "▶"}</Text></Pressable><Pressable onPress={() => QuranAudio?.seekBy(10000)} style={styles.transportButton}><Text>10 ↪</Text></Pressable><Pressable onPress={stopAudio} style={styles.transportButton}><Text>⏹</Text></Pressable></View> : null}</View>
+            <View style={styles.menuElegantCard}><View style={styles.menuCardHeader}><View style={styles.menuCardIcon}><Text>🎧</Text></View><View style={styles.topCopy}><Text style={styles.menuCardTitle}>{tr("Listening", "الاستماع")}</Text><Text style={styles.menuCardSubtitle}>{ar ? activeReciter.ar : activeReciter.en} · {audioPrefs.speed.toFixed(1)}×</Text></View></View>{inlineReciterPicker}<View style={styles.speedRow}><Text style={styles.speedLabel}>{tr("Speed", "السرعة")}</Text><Pressable onPress={() => updateSpeed(audioPrefs.speed - 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>−</Text></Pressable><Text style={styles.speedValue}>{audioPrefs.speed.toFixed(1)}×</Text><Pressable onPress={() => updateSpeed(audioPrefs.speed + 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>+</Text></Pressable></View>{activeAyah ? <View style={styles.transport}><Pressable onPress={() => QuranAudio?.seekBy(-10000)} style={styles.transportButton}><Text>↩ 10</Text></Pressable><Pressable onPress={() => audioStatus.state === "playing" ? QuranAudio?.pause() : QuranAudio?.resume()} style={styles.transportMain}><Text>{audioStatus.state === "playing" ? "⏸" : "▶"}</Text></Pressable><Pressable onPress={() => QuranAudio?.seekBy(10000)} style={styles.transportButton}><Text>10 ↪</Text></Pressable><Pressable onPress={stopAudio} style={styles.transportButton}><Text>⏹</Text></Pressable></View> : null}</View>
 
             <View style={styles.menuElegantCard}><View style={styles.menuCardHeader}><View style={styles.menuCardIcon}><Text>📖</Text></View><View style={styles.topCopy}><Text style={styles.menuCardTitle}>{tr("Reading Layout", "تخطيط القراءة")}</Text><Text style={styles.menuCardSubtitle}>{appearance.font === "qcf-v2" ? "King Fahad Complex V2" : appearance.font === "qcf-v1" ? "King Fahad Complex V1" : "QPC Uthmani Hafs"}</Text></View></View><Pressable onPress={() => { setMenuOpen(false); setTimeout(() => setAppearanceOpen(true), 100); }} style={styles.menuSettingRow}><View style={styles.settingGlyph}><Text style={styles.settingGlyphText}>Aa</Text></View><View style={styles.topCopy}><Text style={styles.menuSettingTitle}>{tr("Font, Tajweed & page style", "الخط والتجويد وشكل الصفحة")}</Text><Text style={styles.menuSettingMeta}>{appearance.fontSize} · {appearance.tajweed ? tr("Tajweed on", "التجويد مفعّل") : tr("Tajweed off", "التجويد متوقف")} · {spreadMode ? tr("Open book", "كتاب مفتوح") : tr("Single page", "صفحة واحدة")} · {appearance.browseMode === "horizontal" ? tr("Swipe", "سحب أفقي") : tr("Scroll", "تمرير رأسي")}</Text></View><Text style={styles.menuChevron}>{ar ? "‹" : "›"}</Text></Pressable><View style={styles.readerModeRow}><Pressable onPress={() => persistAudioPrefs({ readerMode: "mushaf" })} style={[styles.readerModeButton, audioPrefs.readerMode === "mushaf" && styles.readerModeButtonActive]}><Text style={[styles.readerModeText, audioPrefs.readerMode === "mushaf" && styles.readerModeTextActive]}>📖 {tr("Mushaf", "المصحف")}</Text></Pressable><Pressable onPress={() => persistAudioPrefs({ readerMode: "study" })} style={[styles.readerModeButton, audioPrefs.readerMode === "study" && styles.readerModeButtonActive]}><Text style={[styles.readerModeText, audioPrefs.readerMode === "study" && styles.readerModeTextActive]}>📿 {tr("Study", "الدراسة")}</Text></Pressable></View><View style={styles.highlightRow}><View style={styles.topCopy}><Text style={styles.highlightTitle}>{tr("Follow recitation", "متابعة التلاوة")}</Text><Text style={styles.highlightMeta}>{tr("Highlight the ayah being recited", "تمييز الآية التي تتم تلاوتها")}</Text></View><Switch value={audioPrefs.highlightAudio} onValueChange={(value) => persistAudioPrefs({ highlightAudio: value })} /></View></View>
 
@@ -1310,6 +1362,11 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
 }
 
 const styles = StyleSheet.create({
+  inlineReciterList: { padding: 8, borderRadius: 12, gap: 3, backgroundColor: "#f5f8f4" },
+  inlineReciterSearch: { minHeight: 45, borderRadius: 10, paddingHorizontal: 12, backgroundColor: "#e8f2ed", color: "#173f35", fontSize: 16 },
+  inlineReciterChoice: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 9 },
+  inlineReciterSelected: { borderRadius: 10, backgroundColor: "#e4f1e9" },
+
   searchCountCard: { backgroundColor: "#0b654f", borderRadius: 18, padding: 14, marginBottom: 8 },
   searchCountSource: { color: "#e1f5ea", fontSize: 12, fontWeight: "600" },
   searchCountValue: { color: "#fff", fontSize: 22, fontWeight: "800", marginVertical: 5 },
