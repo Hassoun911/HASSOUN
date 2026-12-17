@@ -50,7 +50,7 @@ jobs:
           from pathlib import Path
           p=Path('app.config.ts')
           s=p.read_text()
-          for before,after in [('version: "1.0.45"','version: "1.0.46"'),('versionCode: 89','versionCode: 91')]:
+          for before,after in [('version: "1.0.45"','version: "1.0.46"'),('versionCode: 89','versionCode: 92')]:
               assert s.count(before)==1, before
               s=s.replace(before,after)
           p.write_text(s)
@@ -66,7 +66,7 @@ jobs:
           npx --no-install expo config --type public --json | node -e '
             const a=require("node:assert/strict"), c=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
             a.equal(c.owner,"hassoun911"); a.equal(c.slug,"wopt"); a.equal(c.version,"1.0.46");
-            a.equal(c.android.package,"ca.wopt.windsorprayertimes"); a.equal(c.android.versionCode,91);
+            a.equal(c.android.package,"ca.wopt.windsorprayertimes"); a.equal(c.android.versionCode,92);
             a.equal(c.extra.eas.projectId,"69276452-f6f2-4d13-80e8-399ab32746ff");
           '
       - name: Build signed AAB using existing production credentials
@@ -88,7 +88,7 @@ jobs:
             process.stdout.write(url.href);
           ' "$RUNNER_TEMP/hassoun-eas.json")"
           mkdir -p "$RUNNER_TEMP/hassoun-candidate"
-          aab="$RUNNER_TEMP/hassoun-candidate/Hassoun-1.0.46-91.aab"
+          aab="$RUNNER_TEMP/hassoun-candidate/Hassoun-1.0.46-92.aab"
           curl --fail --silent --show-error --location --retry 2 --max-time 180 --proto '=https' "$archive_url" -o "$aab"
           export LANG=C
           jarsigner -verify "$aab" | tee "$RUNNER_TEMP/hassoun-signature.txt"
@@ -105,7 +105,7 @@ jobs:
           tag='{http://schemas.android.com/apk/res/android}'
           manifest=ET.parse(sys.argv[2]).getroot()
           assert manifest.get('package')=='ca.wopt.windsorprayertimes'
-          assert manifest.get(tag+'versionCode')=='91'
+          assert manifest.get(tag+'versionCode')=='92'
           assert manifest.get(tag+'versionName')=='1.0.46'
           bad=[]
           with zipfile.ZipFile(sys.argv[1]) as archive:
@@ -128,7 +128,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Hassoun-Android-Play-Candidate-1.0.46-91
+          name: Hassoun-Android-Play-Candidate-1.0.46-92
           path: ${{ runner.temp }}/hassoun-candidate/
           if-no-files-found: error
           retention-days: 14
