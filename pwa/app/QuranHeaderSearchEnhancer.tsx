@@ -74,6 +74,7 @@ export default function QuranHeaderSearchEnhancer() {
       .wopt-ref-safe-brand{font-family:Arial,sans-serif!important;font-weight:900!important;font-size:24px!important;letter-spacing:-.02em!important;cursor:pointer!important}
       .wopt-search-backdrop{position:fixed;z-index:4000;inset:0;display:none;background:rgba(0,0,0,.38);align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top) + 74px) 12px 18px}.wopt-search-backdrop.open{display:flex}
       .wopt-search-sheet{width:min(720px,100%);max-height:82dvh;overflow:hidden;border-radius:22px;background:#fff;box-shadow:0 26px 80px rgba(0,0,0,.28);display:flex;flex-direction:column}
+      .wopt-search-summary[hidden]{display:none!important}.wopt-search-summary{padding:11px 14px;background:#eaf7f0;color:#123f32;border-bottom:1px solid #c8e4d6;text-align:start}.wopt-search-summary strong{display:block;font-size:16px}.wopt-search-summary .basis{font-size:12px;line-height:1.45}.wopt-search-summary details{font-size:13px;line-height:1.55;margin:4px 0 0}.wopt-search-summary summary{cursor:pointer;color:#0d5d49;font-weight:800;padding:4px 0}.wopt-search-summary .smart-links{display:flex;gap:6px;flex-wrap:wrap}.wopt-search-summary a{color:#0b5b45;text-decoration:underline}.wopt-search-summary button{border:1px solid #a2ccc0;background:white;border-radius:999px;padding:5px 9px;color:#124a3b;min-height:30px}.wopt-search-summary p{margin:6px 0}
       .wopt-search-head{display:flex;align-items:center;gap:9px;padding:14px;border-bottom:1px solid #ececec}.wopt-search-head input{flex:1;min-width:0;height:46px;border:1px solid #d8dcda;border-radius:14px;padding:0 14px;font-size:16px;outline:none}.wopt-search-head input:focus{border-color:#35aaa8;box-shadow:0 0 0 3px rgba(53,170,168,.12)}.wopt-search-go{height:46px;padding:0 16px;border:0;border-radius:14px;background:#0b6653;color:#fff;font-weight:800}.wopt-search-close{width:42px;height:42px;border:0;border-radius:50%;background:#f1f3f2;font-size:22px}
       .wopt-search-help{padding:10px 16px;color:#77807d;font-size:12px;border-bottom:1px solid #f0f0f0}.wopt-search-results{overflow:auto;padding:8px 10px 14px}.wopt-search-status{padding:22px 16px;text-align:center;color:#65706d}.wopt-search-result{width:100%;border:0;border-bottom:1px solid #eceeee;background:#fff;padding:14px 10px;text-align:left;cursor:pointer}.wopt-search-result:active{background:#f4faf8}.wopt-search-result:last-child{border-bottom:0}.wopt-search-key{display:inline-block;margin-bottom:7px;padding:4px 8px;border-radius:999px;background:#eaf7f3;color:#0b6653;font-size:11px;font-weight:900}.wopt-search-ar{font-family:"Noto Naskh Arabic","Amiri",serif;direction:rtl;text-align:right;font-size:23px;line-height:1.65;color:#171717}.wopt-search-en{margin-top:6px;color:#5f6664;font-size:13px;line-height:1.45}
       .wopt-search-history{padding:14px 16px 10px;border-bottom:1px solid #f0f0f0}.wopt-search-history-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}.wopt-search-history-head strong{font-size:12px;color:#4e5956}.wopt-search-history-head button{border:0;background:transparent;color:#0b6653;font-size:11px;font-weight:800}.wopt-search-chips{display:flex;gap:7px;flex-wrap:wrap}.wopt-search-chip{border:1px solid #dbe7e3;border-radius:999px;background:#f4faf8;color:#174f42;padding:7px 11px;font-size:12px}.wopt-search-history.empty{display:none}
@@ -92,6 +93,7 @@ export default function QuranHeaderSearchEnhancer() {
           <button class="wopt-search-close" type="button" aria-label="Close">×</button>
         </div>
         <div class="wopt-search-help">Search Arabic or English, paste Qur’an text, or enter a verse like 2:255. Tap a result to open and highlight it.</div>
+        <div class="wopt-search-summary" hidden></div>
         <div class="wopt-search-history empty"><div class="wopt-search-history-head"><strong>Recent searches</strong><button type="button" data-clear-history>Clear</button></div><div class="wopt-search-chips"></div></div>
         <div class="wopt-search-results"><div class="wopt-search-status">Type something to search the full Qur’an.</div></div>
       </section>`;
@@ -99,6 +101,7 @@ export default function QuranHeaderSearchEnhancer() {
 
     const input = overlay.querySelector<HTMLInputElement>("input")!;
     const results = overlay.querySelector<HTMLElement>(".wopt-search-results")!;
+    const summary = overlay.querySelector<HTMLElement>(".wopt-search-summary")!;
     const historyBox = overlay.querySelector<HTMLElement>(".wopt-search-history")!;
     const chips = overlay.querySelector<HTMLElement>(".wopt-search-chips")!;
     let corpusPromise: Promise<[QuranCorpus,Pickthall]> | null = null;
@@ -108,6 +111,7 @@ export default function QuranHeaderSearchEnhancer() {
         fetch("/quran-assets/pickthall-en.json").then(r=>{if(!r.ok)throw new Error("English text");return r.json() as Promise<Pickthall>}),
       ]).catch(error=>{corpusPromise=null;throw error});
     }
+    input.addEventListener("input",()=>{summary.hidden=true;});
     let searching = false;
     let activeQuery = "";
     let searchReturnScroll = 0;
@@ -142,6 +146,7 @@ export default function QuranHeaderSearchEnhancer() {
       saveHistory(query);
       renderHistory();
       searching = true;
+      summary.hidden=true;summary.replaceChildren();
       results.innerHTML = `<div class="wopt-search-status">Searching the Qur’an…</div>`;
       try {
         const direct = query.match(/^\s*(\d{1,3})\s*[:\/]\s*(\d{1,3})\s*$/);
@@ -157,9 +162,32 @@ export default function QuranHeaderSearchEnhancer() {
           const matched = searchWholeQuran(query, arabicText, english);
           render(matched.verses.map(row=>({verse_key:row.key,text:row.verse.text,translations:row.meaning?[{text:row.meaning}]:[]})));
           const source = matched.arabic ? '<a href="https://tanzil.net/" target="_blank" rel="noreferrer">Tanzil Uthmani Arabic text</a>' : '<a href="https://alquran.cloud/" target="_blank" rel="noreferrer">Pickthall English translation</a>';
-          const related = matched.related.length ? '<div>Related search terms: ' + matched.related.map(escapeHtml).join(" · ") + '</div>' : "";
-          const limited = matched.verses.length>40 ? '<div>Showing the first 40 verses.</div>' : "";
-          results.insertAdjacentHTML("afterbegin", '<div class="wopt-search-status" role="status"><strong>' + matched.occurrences + ' matches in ' + matched.verses.length + ' verses</strong><div>' + source + ' · exact words or phrases</div>' + related + limited + '</div>');
+          const mercy = ["mercy","رحمه","الرحمه"].includes(matched.term);
+          const pig = matched.related.length>0 && matched.term==="pork";
+          const signs = ["sign","signs","ايه","ايات","الايات"].includes(matched.term);
+          const curated = mercy ? {
+            en:"Mercy or compassion. The Qur’anic Arabic Corpus lists 339 occurrences of the root ر ح م across nine forms. The search count above measures the entered word or phrase, not the whole root.",
+            ar:"الرحمة والرأفة. يحصي مشروع المدونة القرآنية 339 ورودًا للجذر ر ح م في تسع صيغ. أمّا العدد أعلاه فللكلمة أو العبارة المبحوث عنها وليس للجذر كله.",
+            refs:[["7:156","Mercy encompasses all things","سعة الرحمة"],["39:53","Hope and forgiveness","الرجاء والمغفرة"]],
+            link:'<a href="https://corpus.quran.com/qurandictionary.jsp?q=rHm" target="_blank" rel="noreferrer">Qur’anic Arabic Corpus · Root ر ح م</a>'
+          } : pig ? {
+            en:"The search groups pig, swine, and pork. Some passages discuss food and the exception for necessity; others use the word in a different context. Compare the verses rather than reading them as one claim.",
+            ar:"يجمع البحث بين صيغ الخنزير ولحمه في الترجمة. تتناول بعض الآيات أحكام الطعام والضرورة، ويأتي اللفظ في سياق مختلف في آيات أخرى.",
+            refs:[["2:173","Food and necessity","الطعام والضرورة"],["5:60","A different context","سياق مختلف"]],
+            link:''
+          } : signs ? {
+            en:"The Qur’an invites reflection on signs in creation. For example, it points to the diversity of languages and colours.",
+            ar:"يدعو القرآن إلى التفكر في آيات الخلق، ومنها اختلاف الألسنة والألوان.",
+            refs:[["30:22","Languages and colours","اختلاف الألسنة والألوان"]],
+            link:''
+          } : null;
+          const context = curated?.refs ?? matched.verses.slice(0,3).map(row=>[row.key,"",""]);
+          const chips = context.map(([key,en,ar])=>'<button type="button" data-smart-verse="'+escapeHtml(key)+'">'+escapeHtml((matched.arabic ? ar : en) ? key+' · '+(matched.arabic ? ar : en) : key)+'</button>').join("");
+          const related = pig ? ' · pig / swine / pork grouped' : "";
+          const limited = matched.verses.length>40 ? ' · showing the first 40 verses' : "";
+          const details = chips || curated ? '<details><summary>'+(matched.arabic?"المعنى والسياق":"Meaning & related verses")+'</summary>'+(curated ? '<p'+(matched.arabic?' dir="rtl" lang="ar"':'')+'>'+escapeHtml(matched.arabic ? curated.ar : curated.en)+'</p>' : '')+'<div class="smart-links">'+chips+'</div>'+(curated?.link ? '<p>'+curated.link+'</p>' : '')+'</details>' : "";
+          summary.innerHTML = '<strong role="status">'+matched.occurrences+' matches in '+matched.verses.length+' verses</strong><div class="basis">'+source+' · exact words or phrases'+related+limited+'</div>'+details;
+          summary.hidden=false;
         }
       } catch {
         results.innerHTML = `<div class="wopt-search-status">Search could not load. Check your connection and try again.</div>`;
@@ -335,6 +363,8 @@ export default function QuranHeaderSearchEnhancer() {
         void runSearch(query);
         return;
       }
+      const related = target.closest<HTMLButtonElement>("[data-smart-verse]");
+      if(related?.dataset.smartVerse){void navigateToResult(related.dataset.smartVerse);return;}
       const result = target.closest<HTMLButtonElement>(".wopt-search-result[data-key]");
       if (result?.dataset.key) {
         void navigateToResult(result.dataset.key);
