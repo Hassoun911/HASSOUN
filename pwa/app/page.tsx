@@ -583,7 +583,11 @@ export default function Home() {
       <style>{`
 .mobile-prayer-shortcuts{display:none}
 @media(max-width:820px){
- .hassoun-home-apk.app-shell{padding-inline:max(12px,env(safe-area-inset-left))!important;box-sizing:border-box!important}
+ .hassoun-home-apk.app-shell{padding-inline:max(12px,env(safe-area-inset-left))!important;box-sizing:border-box!important;max-inline-size:100%;min-inline-size:0;overflow-x:clip}
+ .hassoun-home-apk>.ambient{pointer-events:none;max-inline-size:100%;contain:paint}
+ .hassoun-home-apk>.daily-collection,.hassoun-home-apk>.daily-light-section,.hassoun-home-apk .daily-collection{max-inline-size:100%!important;min-inline-size:0!important;box-sizing:border-box!important}
+ .hassoun-home-apk .daily-collection{overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory}
+ .hassoun-home-apk .daily-collection article{max-inline-size:100%;min-inline-size:0;box-sizing:border-box;scroll-snap-align:start;overflow-wrap:anywhere}
  .hassoun-home-apk>.topbar{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:10px!important;min-height:62px!important;height:auto!important;padding:8px 0!important;max-width:100%!important}
  .hassoun-home-apk>.topbar>.brand{position:static!important;transform:none!important;inset:auto!important;max-width:none!important;flex:1 1 auto!important;min-width:0!important;justify-content:flex-start!important;gap:8px!important}
  .hassoun-home-apk>.topbar>.brand .brand-mark{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:10px!important}
@@ -642,13 +646,13 @@ export default function Home() {
  @keyframes hassounHomeNextPulse{50%{box-shadow:inset 0 0 0 2px #ef6659}}
  @media(prefers-reduced-motion:reduce){.hassoun-home-apk>.prayer-section .prayer-grid .prayer-card[data-hassoun-urgent="true"]{animation:none}}
  .hassoun-home-apk>.prayer-section .prayer-grid .wopt-card-countdown{display:none!important}
- .hassoun-home-apk>.daily-light-section .daily-light-grid{display:grid!important;grid-auto-flow:column;grid-template-columns:none!important;grid-auto-columns:93%;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-inline:contain;gap:8px;padding-block:2px 8px}
+ .hassoun-home-apk>.daily-light-section .daily-light-grid{display:grid!important;grid-auto-flow:column;grid-template-columns:none!important;grid-auto-columns:93%;max-inline-size:100%!important;min-inline-size:0!important;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-inline:contain;gap:8px;padding-block:2px 8px}
  .hassoun-home-apk>.daily-light-section .daily-card{scroll-snap-align:start;padding:13px!important;min-width:0!important}
  .hassoun-home-apk>.daily-light-section .daily-arabic{height:auto!important;min-height:0!important;margin-top:8px!important}
 }
 @media(min-width:345px) and (max-width:820px){
  .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px!important}
- .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-card{display:flex!important;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:6px 2px!important;min-height:83px!important;min-width:0!important;border-radius:11px!important;gap:3px!important}
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-card{display:flex!important;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:6px 2px!important;min-height:83px!important;min-width:0!important;border-radius:11px!important;gap:3px!important;overflow:hidden!important}
  .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-number{width:20px!important;height:20px!important}
  .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-name h3{font-size:clamp(8px,2.65vw,14px)!important}
  .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-name span{font-size:clamp(8px,2.4vw,12px)!important}
