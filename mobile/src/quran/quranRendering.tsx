@@ -17,7 +17,7 @@ import type { QuranAyah, QuranLocale } from "./quranData";
 export type QuranFontChoice = "qcf-v2" | "qcf-v1" | "qpc-hafs";
 export type QuranPageTheme = "paper" | "white" | "sepia" | "dark";
 export type QuranBookMode = "auto" | "single" | "spread";
-export type QuranBrowseMode = "vertical" | "horizontal";
+export type QuranBrowseMode = "horizontal";
 
 export type QuranAppearance = {
   font: QuranFontChoice;
@@ -26,6 +26,7 @@ export type QuranAppearance = {
   textColor: string;
   pageTheme: QuranPageTheme;
   bookMode: QuranBookMode;
+  surahLayout: "mushaf" | "focused";
   browseMode: QuranBrowseMode;
   tajweed: boolean;
 };
@@ -37,7 +38,8 @@ export const DEFAULT_QURAN_APPEARANCE: QuranAppearance = {
   textColor: "#111111",
   pageTheme: "paper",
   bookMode: "auto",
-  browseMode: "vertical",
+  surahLayout: "mushaf",
+  browseMode: "horizontal",
   tajweed: false
 };
 
@@ -64,8 +66,10 @@ export function useQuranAppearance() {
       try {
         const saved = await AsyncStorage.getItem(APPEARANCE_KEY);
         if (saved) {
-          const parsed = JSON.parse(saved) as Partial<QuranAppearance>;
-          setAppearanceState({ ...DEFAULT_QURAN_APPEARANCE, ...parsed });
+          const parsed = JSON.parse(saved) as Partial<QuranAppearance> & { browseMode?: string };
+          // v1.0.18+: Mushaf paging is Arabic-book horizontal only.
+          // Migrate any older saved vertical preference permanently.
+          setAppearanceState({ ...DEFAULT_QURAN_APPEARANCE, ...parsed, surahLayout: parsed.surahLayout === "focused" ? "focused" : "mushaf", browseMode: "horizontal" });
         }
       } catch {}
       setReady(true);
@@ -74,7 +78,8 @@ export function useQuranAppearance() {
 
   const setAppearance = (next: QuranAppearance | ((previous: QuranAppearance) => QuranAppearance)) => {
     setAppearanceState((previous) => {
-      const value = typeof next === "function" ? next(previous) : next;
+      const requested = typeof next === "function" ? next(previous) : next;
+      const value = { ...requested, browseMode: "horizontal" as const };
       void AsyncStorage.setItem(APPEARANCE_KEY, JSON.stringify(value));
       return value;
     });
@@ -357,7 +362,7 @@ export function ReaderSettingsSheet({
           <View style={styles.sheetHeader}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.sheetTitle, ar && styles.rtl]}>{t("Qur’an appearance", "مظهر القرآن")}</Text>
-              <Text style={[styles.sheetSubtitle, ar && styles.rtl]}>{t("Font • Tajweed • navigation • layout • size • colors", "الخط • التجويد • التنقل • شكل الكتاب • الحجم • الألوان")}</Text>
+              <Text style={[styles.sheetSubtitle, ar && styles.rtl]}>{t("Font • Tajweed • layout • size • colors", "الخط • التجويد • شكل الكتاب • الحجم • الألوان")}</Text>
             </View>
             <Pressable onPress={onDone} style={styles.doneTop}><Text style={styles.doneTopText}>✓</Text></Pressable>
           </View>
@@ -434,18 +439,57 @@ export function ReaderSettingsSheet({
             </View>
 
 
+            <Text style={[styles.sectionLabel, ar && styles.rtl]}>{t("SURAH LAYOUT", "عرض السور")}</Text>
+            <View accessibilityRole="radiogroup" style={[styles.layoutRow, styles.surahExamplesRow, { direction: ar ? "rtl" : "ltr" }]}>
+              {(["mushaf", "focused"] as const).map((mode) => {
+                const original = mode === "mushaf";
+                const selected = appearance.surahLayout === mode;
+                const label = original ? t("Original Mushaf", "المصحف الأصلي") : t("One surah at a time", "سورة واحدة");
+                const note = original ? t("Keep shared pages as printed", "عرض صفحات المصحف كما هي") : t("Show only the current surah", "عرض السورة الحالية فقط");
+                return (
+                  <Pressable key={mode} testID={`surah-layout-example-${mode}`} accessibilityRole="radio"
+                    accessibilityLabel={label} accessibilityHint={original
+                      ? t("Page 597 example: the end of At-Tin and the start of Al-‘Alaq appear together.", "مثال الصفحة ٥٩٧: تظهر نهاية سورة التين وبداية سورة العلق معاً.")
+                      : t("Page 597 example: only At-Tin appears, with Al-‘Alaq available next.", "مثال الصفحة ٥٩٧: تظهر سورة التين فقط وتليها سورة العلق.")}
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => setAppearance((previous) => ({ ...previous, surahLayout: mode }))}
+                    style={[styles.layoutChoice, styles.surahExampleChoice, selected && styles.layoutChoiceActive]}>
+                    <Text style={[styles.layoutLabel, selected && styles.layoutLabelActive]}>{label}</Text>
+                    <Text style={styles.layoutNote}>{note}</Text>
+                    <View testID={`surah-layout-diagram-${mode}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.surahExamplePaper}>
+                      <Text style={styles.surahExamplePage}>{t("PAGE 597", "الصفحة ٥٩٧")}</Text>
+                      <Text style={styles.surahExampleName}>{t("At-Tin", "التين")}</Text>
+                      <Text style={styles.surahExampleCaption}>{t("Through verse 8", "حتى الآية ٨")}</Text>
+                      <View style={styles.surahExampleLines}>
+                        {(["82%", "68%", "76%"] as const).map(width => <View key={width} style={[styles.surahExampleLine, { width }]} />)}
+                      </View>
+                      {original ? (
+                        <View style={styles.surahExampleSecond}>
+                          <Text style={styles.surahExampleName}>{t("Al-‘Alaq begins", "بداية العلق")}</Text>
+                          <Text style={styles.surahExampleCaption}>{t("From verse 1", "من الآية ١")}</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.surahExampleNext}>
+                          <Text style={styles.surahExampleName}>{t("Next: Al-‘Alaq", "السورة التالية: العلق")}</Text>
+                        </View>
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={[styles.surahExampleNote, ar && styles.rtl]}>{t("Example: At-Tin and Al-‘Alaq share page 597.", "مثال: تشترك سورتا التين والعلق في الصفحة ٥٩٧.")}</Text>
+
             <Text style={[styles.sectionLabel, ar && styles.rtl]}>{t("PAGE BROWSING", "طريقة التنقل")}</Text>
             <View style={styles.browseRow}>
-              {([
-                ["vertical", "↕", t("Vertical", "رأسي"), t("Scroll up/down. At the page edge, keep swiping to turn the page.", "مرّر لأعلى وأسفل، وعند نهاية الصفحة تابع السحب للانتقال.")],
-                ["horizontal", "↔", t("Horizontal", "أفقي"), t("Swipe left/right anywhere on the Mushaf page to turn pages.", "اسحب يميناً ويساراً في أي مكان على صفحة المصحف للتنقل بين الصفحات.")]
-              ] as Array<[QuranBrowseMode, string, string, string]>).map(([mode, icon, label, note]) => (
-                <Pressable key={mode} onPress={() => setAppearance((previous) => ({ ...previous, browseMode: mode }))} style={[styles.browseChoice, appearance.browseMode === mode && styles.browseChoiceActive]}>
-                  <Text style={[styles.browseIcon, appearance.browseMode === mode && styles.browseIconActive]}>{icon}</Text>
-                  <View style={{ flex: 1 }}><Text style={[styles.browseLabel, ar && styles.rtl]}>{label}</Text><Text style={[styles.browseNote, ar && styles.rtl]}>{note}</Text></View>
-                  <View style={[styles.radio, appearance.browseMode === mode && styles.radioSelected]}>{appearance.browseMode === mode ? <View style={styles.radioDot} /> : null}</View>
-                </Pressable>
-              ))}
+              <View style={[styles.browseChoice, styles.browseChoiceActive]}>
+                <Text style={[styles.browseIcon, styles.browseIconActive]}>↔</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.browseLabel, ar && styles.rtl]}>{t("Arabic book paging", "تصفّح الكتاب العربي")}</Text>
+                  <Text style={[styles.browseNote, ar && styles.rtl]}>{t("Swipe left for the next page and right for the previous page. Up/down is reading scroll only.", "اسحب لليسار للصفحة التالية ولليمين للصفحة السابقة. التمرير لأعلى وأسفل للقراءة فقط.")}</Text>
+                </View>
+                <View style={[styles.radio, styles.radioSelected]}><View style={styles.radioDot} /></View>
+              </View>
             </View>
 
             <Text style={[styles.sectionLabel, ar && styles.rtl]}>{t("PAGE STYLE", "لون الصفحة")}</Text>
@@ -523,6 +567,17 @@ const styles = StyleSheet.create({
   stepValueWrap: { alignItems: "center" },
   stepValue: { color: "#173f35", fontSize: 17, fontWeight: "900" },
   stepCaption: { color: "#8a948f", fontSize: 8, marginTop: 1 },
+  surahExamplesRow: { flexWrap: "wrap", alignItems: "stretch" },
+  surahExampleChoice: { flexBasis: 132, flexGrow: 1, alignItems: "center", justifyContent: "flex-start" },
+  surahExamplePaper: { width: "100%", minHeight: 136, marginTop: 9, paddingHorizontal: 5, paddingVertical: 8, borderWidth: 1, borderColor: "#e4d8b9", borderRadius: 11, backgroundColor: "#f7f1df", alignItems: "center" },
+  surahExamplePage: { color: "#795e23", textAlign: "center", fontSize: 9, fontWeight: "900", marginBottom: 5 },
+  surahExampleName: { color: "#173f35", textAlign: "center", fontSize: 11, fontWeight: "800" },
+  surahExampleCaption: { color: "#48665a", textAlign: "center", fontSize: 9, marginTop: 2 },
+  surahExampleLines: { width: "100%", marginVertical: 6, gap: 3, alignItems: "center" },
+  surahExampleLine: { height: 3, borderRadius: 2, backgroundColor: "#a8bb9f" },
+  surahExampleSecond: { width: "100%", borderTopWidth: 1, borderColor: "#d8c99b", paddingTop: 4 },
+  surahExampleNext: { backgroundColor: "#e2e9d7", paddingVertical: 6, paddingHorizontal: 4, borderRadius: 6, marginTop: 2 },
+  surahExampleNote: { color: "#56635c", fontSize: 11, marginTop: 6 },
   layoutRow: { flexDirection: "row", gap: 7, marginBottom: 15 },
   layoutChoice: { flex: 1, minHeight: 92, borderRadius: 16, borderWidth: 1, borderColor: "#e0ddd6", backgroundColor: "#fff", alignItems: "center", justifyContent: "center", padding: 8 },
   layoutChoiceActive: { borderColor: "#0b7a5d", backgroundColor: "#edf6f2" },
