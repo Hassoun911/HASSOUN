@@ -265,7 +265,11 @@ function currentWindsorTime(now: Date) {
   return { hour: value("hour"), minute: value("minute"), second: value("second") };
 }
 
-function humanCountdown(totalSeconds: number, locale: "en" | "ar") {
+function humanCountdown(totalSeconds: number, locale: "en" | "ar", compact = false) {
+  if (compact) {
+    const parts = [Math.floor(totalSeconds / 3600), Math.floor(totalSeconds / 60) % 60, totalSeconds % 60];
+    return parts.map(value => String(value).padStart(2, "0")).join(":");
+  }
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   if (locale === "ar") return `${hours ? `${hours} س ` : ""}${minutes} د`;
@@ -575,7 +579,7 @@ export default function Home() {
   const sheetTitle = sheet === "week" ? (locale === "ar" ? "مواقيت الصلاة للأسبوع" : "Weekly prayer times") : sheet === "month" ? t.monthTitle : sheet === "alerts" ? t.alertsTitle : sheet === "install" ? t.installTitle : t.settingsTitle;
 
   return (
-    <main className="app-shell hassoun-home-apk" data-prayer-layout={prayerLayout} dir={locale === "ar" ? "rtl" : "ltr"}>
+    <main className="app-shell hassoun-home-apk" data-prayer-layout={prayerLayout} data-prayer-date-is-today={selectedDate === todayKey ? "true" : "false"} dir={locale === "ar" ? "rtl" : "ltr"}>
       <style>{`
 .mobile-prayer-shortcuts{display:none}
 @media(max-width:820px){
@@ -633,7 +637,10 @@ export default function Home() {
  .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.active{background:#0b5847!important;border-color:#d7b45e!important;color:white!important;box-shadow:inset 0 0 0 1px #d7b45e!important}
  .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.active h3,.hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.active time{color:#fff!important}
  .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.active .prayer-name span{color:#dbede8!important}
- .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.wopt-prayer-urgent{border-color:#ef6659!important;box-shadow:inset 0 0 0 1px #ef6659!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card[data-hassoun-urgent="true"]{border-color:#ef6659!important;box-shadow:inset 0 0 0 1px #ef6659!important;animation:hassounHomeNextPulse 1.6s ease-in-out infinite}
+ .hassoun-home-apk .next-card-head .hassoun-next-prayer-primary{font-size:inherit!important;opacity:1!important;display:inline!important}
+ @keyframes hassounHomeNextPulse{50%{box-shadow:inset 0 0 0 2px #ef6659}}
+ @media(prefers-reduced-motion:reduce){.hassoun-home-apk>.prayer-section .prayer-grid .prayer-card[data-hassoun-urgent="true"]{animation:none}}
  .hassoun-home-apk>.prayer-section .prayer-grid .wopt-card-countdown{display:none!important}
  .hassoun-home-apk>.daily-light-section .daily-light-grid{display:grid!important;grid-auto-flow:column;grid-template-columns:none!important;grid-auto-columns:93%;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-inline:contain;gap:8px;padding-block:2px 8px}
  .hassoun-home-apk>.daily-light-section .daily-card{scroll-snap-align:start;padding:13px!important;min-width:0!important}
@@ -701,14 +708,14 @@ export default function Home() {
           <div className="next-card-head">
             <div>
               <p className="eyebrow light">{selectedDate === todayKey ? t.next : t.selected}</p>
-              <h2>{locale === "ar" ? prayerNames[nextPrayer.key].ar : prayerNames[nextPrayer.key].en} <span>{locale === "ar" ? prayerNames[nextPrayer.key].en : prayerNames[nextPrayer.key].ar}</span></h2>
+              <h2><b className="hassoun-next-prayer-primary" style={{fontWeight:"inherit"}}>{locale === "ar" ? prayerNames[nextPrayer.key].ar : prayerNames[nextPrayer.key].en}</b> <span className="hassoun-next-prayer-secondary">{locale === "ar" ? prayerNames[nextPrayer.key].en : prayerNames[nextPrayer.key].ar}</span></h2>
             </div>
             <div className="live-clock"><span>{t.local}</span><strong>{clockText}</strong></div>
           </div>
           <div className="countdown-row">
             <div><span className="next-prayer-begins">{t.begins}{nextPrayer.dayOffset ? (locale === "ar" ? " · غدًا" : " · Tomorrow") : ""}</span><strong>{nextPrayer.time ? formatPrayerTime(nextPrayer.time, locale, !phoneHome) : "—"}</strong></div>
             <div className="countdown-divider" />
-            <div><span>{t.remaining}</span><strong className="countdown">{nextPrayer.seconds === null ? "—" : humanCountdown(nextPrayer.seconds, locale)}</strong></div>
+            <div><span>{t.remaining}</span><strong className="countdown">{nextPrayer.seconds === null ? "—" : humanCountdown(nextPrayer.seconds, locale, phoneHome)}</strong></div>
           </div>
           <p className="source-note"><span /> {selectedSourceLabel} · {locale === "ar" ? "وقت الأذان" : "Adhan time"}</p>
         </article>
@@ -725,14 +732,17 @@ export default function Home() {
           </div>
         </div>
         <div className="prayer-grid">
-          {prayerOrder.map((key, index) => (
-            <article className={`prayer-card ${selectedDate === todayKey && nextPrayer.dayOffset === 0 && key === nextPrayer.key ? "active" : ""}`} key={key}>
+          {prayerOrder.map((key, index) => {
+            const active = selectedDate === todayKey && key === nextPrayer.key && (nextPrayer.dayOffset === 0 || (phoneHome && !!nextPrayer.time));
+            const urgent = active && nextPrayer.seconds !== null && nextPrayer.seconds <= 600;
+            const time = active && phoneHome && nextPrayer.dayOffset && nextPrayer.time ? nextPrayer.time : selectedTimes[key];
+            return <article className={`prayer-card ${active ? "active" : ""}`} data-hassoun-urgent={urgent} key={key}>
               <div className="prayer-number">0{index + 1}</div>
               <div className="prayer-name"><h3>{locale === "ar" ? prayerNames[key].ar : prayerNames[key].en}</h3><span>{locale === "ar" ? prayerNames[key].en : prayerNames[key].ar}</span></div>
-              <time dateTime={selectedTimes[key]}>{formatPrayerTime(selectedTimes[key], locale, !phoneHome)}</time>
-              {selectedDate === todayKey && nextPrayer.dayOffset === 0 && key === nextPrayer.key && <span className="next-label">{t.next}</span>}
-            </article>
-          ))}
+              <time dateTime={time}>{formatPrayerTime(time, locale, !phoneHome)}</time>
+              {(phoneHome || active) && <span className="next-label" hidden={!active}>{t.next}</span>}
+            </article>;
+          })}
         </div>
       </section>
 

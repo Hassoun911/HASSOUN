@@ -261,7 +261,8 @@ function formatTime(value: string, withPeriod = true) {
   return `${h}:${String(minute).padStart(2, "0")}${withPeriod ? (hour < 12 ? " a.m." : " p.m.") : ""}`;
 }
 
-function humanCountdown(seconds: number) {
+function humanCountdown(seconds: number, compact = false) {
+  if (compact) return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   return `${hours ? `${hours}h ` : ""}${minutes}m`;
@@ -283,6 +284,8 @@ function setText(selector: string, text: string) {
 }
 
 function applyToHome(cache: LocalPrayerCache, offline: boolean) {
+  const compact=window.matchMedia("(max-width: 820px)").matches;
+  if (compact && document.querySelector('.hassoun-home-apk[data-prayer-date-is-today="false"]')) return;
   const state = currentPrayerState(cache);
   if (!state) return;
   document.documentElement.dataset.hassounPrayerLocation = "device";
@@ -298,7 +301,6 @@ function applyToHome(cache: LocalPrayerCache, offline: boolean) {
   }
 
   const arabic=document.documentElement.lang.toLowerCase().startsWith("ar");
-  const compact=window.matchMedia("(max-width: 820px)").matches;
   const rawPlace=cache.placeLabel||"Your location";
   const windsorLabel=/windsor/i.test(rawPlace)||(/[؀-ۿ]/.test(rawPlace)&&distanceKm(cache.location.latitude,cache.location.longitude,WINDSOR.latitude,WINDSOR.longitude)<8);
   const localizedPlace=windsorLabel?(arabic?"وندسور، أونتاريو":"Windsor, Ontario"):rawPlace;
@@ -315,19 +317,24 @@ function applyToHome(cache: LocalPrayerCache, offline: boolean) {
   PRAYERS.forEach((key, index) => {
     const card = cards[index];
     if (!card) return;
+    const active = key === state.key && (state.dayOffset === 0 || (compact && !!state.time));
+    const timeValue = compact && active && state.dayOffset && state.time ? state.time : state.times[key];
     const time = card.querySelector<HTMLElement>("time");
     if (time) {
-      time.textContent = formatTime(state.times[key], !compact);
-      time.setAttribute("datetime", state.times[key]);
+      time.textContent = formatTime(timeValue, !compact);
+      time.setAttribute("datetime", timeValue);
     }
-    card.classList.toggle("active", state.dayOffset === 0 && key === state.key);
+    card.classList.toggle("active", active);
+    if (compact) card.dataset.hassounUrgent = String(active && state.seconds !== null && state.seconds <= 600);
     const nextLabel = card.querySelector<HTMLElement>(".next-label");
-    if (nextLabel) nextLabel.hidden = state.dayOffset !== 0 || key !== state.key;
+    if (nextLabel) nextLabel.hidden = !active;
   });
 
-  setText(".next-prayer-card .next-card-head h2", `${PRAYER_LABELS[state.key].en}  ${PRAYER_LABELS[state.key].ar}`);
+  const prayerLabel = PRAYER_LABELS[state.key];
+  setText(".next-prayer-card .hassoun-next-prayer-primary", arabic ? prayerLabel.ar : prayerLabel.en);
+  setText(".next-prayer-card .hassoun-next-prayer-secondary", arabic ? prayerLabel.en : prayerLabel.ar);
   const countdownStrong = document.querySelector<HTMLElement>(".next-prayer-card .countdown");
-  if (countdownStrong) countdownStrong.textContent = state.seconds === null ? "—" : humanCountdown(state.seconds);
+  if (countdownStrong) countdownStrong.textContent = state.seconds === null ? "—" : humanCountdown(state.seconds, compact);
   const begins = document.querySelectorAll<HTMLElement>(".next-prayer-card .countdown-row strong");
   if (begins[0]) begins[0].textContent = state.time ? formatTime(state.time, !compact) : "—";
   const beginsLabel = arabic ? "وقت الأذان" : "Begins at";
