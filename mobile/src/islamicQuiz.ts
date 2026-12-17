@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { ISLAMIC_PRACTICE_BANK } from "./islamicPracticeBank";
 
 export type QuizMode = "kids" | "adults";
 export type QuizLocale = "en" | "ar";
@@ -233,12 +234,34 @@ function dayNumber(dateKey: string) {
   return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
 }
 
+function ordered(pool: readonly QuizQuestion[], seed: string): QuizQuestion[] {
+  const shuffled = [...pool];
+  let state = hash(seed) || 1;
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    const j = (state >>> 0) % (i + 1);
+    [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!];
+  }
+  return shuffled;
+}
+
+function takeRound(pool: QuizQuestion[], round: number, count: number): QuizQuestion[] {
+  if (!pool.length || !Number.isFinite(count) || count <= 0) return [];
+  const size = Math.min(Math.floor(count), pool.length);
+  const offset = Number.isFinite(round) ? Math.floor(round) * size : 0;
+  const start = ((offset % pool.length) + pool.length) % pool.length;
+  return Array.from({ length: size }, (_, index) => pool[(start + index) % pool.length]!);
+}
+
 export function dailyQuizQuestions(mode: QuizMode, dateKey: string, count = 3): QuizQuestion[] {
-  const pool = QUESTIONS.filter((question) => question.mode === mode);
-  if (!pool.length) return [];
-  if (pool.length <= count) return pool;
-  const start = hash(`${mode}:${dateKey}`) % pool.length;
-  return Array.from({ length: count }, (_unused, index) => pool[(start + index) % pool.length] ?? pool[0]!);
+  const pool = [...QUESTIONS.filter((question) => question.mode === mode), ...ISLAMIC_PRACTICE_BANK[mode]];
+  return takeRound(ordered(pool, "daily-v2:" + mode), dayNumber(dateKey), count);
+}
+
+export function practiceQuizQuestions(mode: QuizMode, round: number, sessionSeed: string): QuizQuestion[] {
+  return takeRound(ordered(ISLAMIC_PRACTICE_BANK[mode], "practice:" + mode + ":" + sessionSeed), round, 5);
 }
 
 export function badgeForWins(totalWins: number): QuizBadge {
