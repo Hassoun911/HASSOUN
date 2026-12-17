@@ -22,26 +22,33 @@ export default function HomeCommunityCards({ locale }: { locale: "en" | "ar" }) 
   const normalized = search.trim().toLocaleLowerCase();
   const matches = rows.filter(row => `${row.name} ${row.city || ""}`.toLocaleLowerCase().includes(normalized));
   const dist = (km: number) => km < 1 ? `${Math.round(km * 1000)} ${t("m", "م")}` : `${km.toFixed(1)} ${t("km", "كم")}`;
-  const title = t("Nearest Mosque", "أقرب مسجد");
+  const title = t("Nearby Mosques", "المساجد القريبة");
   const noResult = state.status === "loading" ? t("Finding nearby mosques…", "جارٍ البحث عن المساجد…")
     : state.status === "location" ? t("Allow location to see mosques nearby.", "اسمح باستخدام موقعك لعرض المساجد القريبة.")
     : state.status === "error" ? t("Directory temporarily unavailable.", "دليل المساجد غير متاح مؤقتاً.")
     : t("No nearby mosque found.", "لم يتم العثور على مسجد قريب.");
 
   return (
-    <section className="hassoun-home-community" aria-label={t("Nearby mosques and email alerts", "المساجد القريبة وتنبيهات البريد")}>
+    <section className="hassoun-home-community" dir={ar ? "rtl" : "ltr"} aria-label={t("Nearby mosques and email alerts", "المساجد القريبة وتنبيهات البريد")}>
       <style>{`
 .hassoun-home-community{display:none}
 @media(max-width:820px){
- .hassoun-home-community{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;margin:14px auto 0}
- .hassoun-home-community article{display:flex;flex-direction:column;gap:4px;padding:12px;min-inline-size:0;border-radius:17px;border:1px solid var(--line,#dae6de);background:var(--paper,#fff);color:var(--ink,#163f35);overflow-wrap:anywhere}
- .hassoun-home-community h2{margin:0;font-size:.91rem;line-height:1.18;font-weight:850}
- .hassoun-home-community p{font-size:.78rem;margin:0;line-height:1.35}
- .hassoun-home-community small{font-size:.75rem;font-weight:750}
- .hassoun-home-community .community-icon{font-size:1.25rem;color:#168066;line-height:1.2}
- .hassoun-home-community .community-actions{margin-top:auto;padding-top:5px;display:grid;gap:4px}
- .hassoun-home-community button,.hassoun-home-community a.community-action{border:1px solid var(--line,#dae6de);border-radius:10px;color:var(--ink,#075f4a);background:var(--paper,#fff);font:inherit;font-size:.78rem;font-weight:750;min-height:44px;padding:6px;cursor:pointer;display:grid;text-align:center;place-items:center;text-decoration:none}
- .hassoun-home-community .community-actions .community-primary{background:#e9f4ee;color:#075f4a}
+ .hassoun-home-community{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;width:100%;min-width:0;margin:10px auto 0}
+ .hassoun-home-community article{display:flex;flex-direction:column;box-sizing:border-box;min-width:0;min-height:119px;position:relative;isolation:isolate;overflow:hidden;padding:10px 9px 5px;border-radius:17px;border:1px solid var(--community-border,#c7dbcd);background:var(--community-paper,linear-gradient(115deg,#eaf5ed,#e3efe5));color:var(--community-ink,#144739)}
+ .hassoun-home-community [data-hassoun-home-email-card]{--community-border:#eadcc3;--community-paper:linear-gradient(115deg,#fffaf0,#f8f0e0);--community-line:#e6d9bf}
+ .hassoun-home-community article h2{margin:0 0 4px;font-size:.84rem;line-height:1.18;letter-spacing:-.015em;font-weight:850;overflow-wrap:anywhere}
+ .hassoun-home-community article p{font-size:.71rem;margin:1px 0 0;line-height:1.22;color:var(--community-copy,#335f50)}
+ .hassoun-home-community .community-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-weight:750}
+ .hassoun-home-community .community-distance{align-self:flex-start;margin-top:4px;font-size:.63rem;line-height:1.2;font-weight:800;padding:2px 5px;border-radius:99px;background:var(--community-chip,#dcefe1)}
+ .hassoun-home-community .community-icon{position:absolute;z-index:-1;inset-inline-end:3px;top:7px;opacity:.27;font-family:"Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif;font-size:62px;line-height:1;transform:rotate(-9deg);pointer-events:none;user-select:none}
+ .hassoun-home-community [data-hassoun-home-email-card] .community-icon{opacity:.32;inset-inline-end:5px;top:18px;font-size:54px;transform:rotate(-15deg)}
+ .hassoun-home-community[dir=rtl] .community-icon{transform:rotate(9deg)}
+ .hassoun-home-community[dir=rtl] [data-hassoun-home-email-card] .community-icon{transform:rotate(15deg)}
+ .hassoun-home-community .community-actions{margin-top:auto;border-top:1px solid var(--community-line,#cfdfd2);display:flex;align-items:center;justify-content:space-between;gap:3px;min-height:33px}
+ .hassoun-home-community .community-actions :is(button,a){border:0;background:none;color:inherit;font:inherit;font-size:clamp(.62rem,2.75vw,.73rem);font-weight:850;cursor:pointer;min-height:32px;display:inline-flex;align-items:center;justify-content:space-between;gap:3px;padding:0;text-decoration:none;white-space:nowrap;letter-spacing:-.018em}
+ .hassoun-home-community .community-actions .community-primary span{background:#0d5b48;color:#fffcf0;padding:5px 6px;border-radius:7px;display:inline-block}
+ .hassoun-home-community [data-hassoun-home-email-card] .community-actions button{width:100%}
+ .hassoun-home-community dialog button,.hassoun-home-community dialog a.community-action{border:1px solid var(--line,#dae6de);border-radius:10px;color:var(--ink,#075f4a);background:var(--paper,#fff);font:inherit;font-size:.78rem;font-weight:750;min-height:44px;padding:6px;cursor:pointer;display:grid;text-align:center;place-items:center;text-decoration:none}
  .hassoun-home-community dialog{width:min(92vw,36rem);max-height:85dvh;overflow:auto;border:1px solid var(--line,#dae6de);border-radius:18px;padding:16px;background:var(--paper,#fff);color:var(--ink,#163f35)}
  .hassoun-home-community dialog::backdrop,.hassoun-email-signup-dialog::backdrop{background:#032a2299}
  .hassoun-home-community :is(a,button,input):focus-visible{outline:2px solid #168066;outline-offset:2px}
@@ -52,24 +59,32 @@ export default function HomeCommunityCards({ locale }: { locale: "en" | "ar" }) 
  .hassoun-home-community dialog li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line,#dae6de);padding:8px 0}
  .hassoun-home-community dialog li div{overflow-wrap:anywhere}
 }
-@media(max-width:339px){.hassoun-home-community{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:299px){.hassoun-home-community{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){
+ html[data-theme=dark] .hassoun-home-community article{--community-paper:linear-gradient(115deg,#13382d,#0b2d24);--community-border:#315a49;--community-copy:#c2dcd0;--community-ink:#f4fffb;--community-chip:#204b3e;--community-line:#3b6052}
+ html[data-theme=dark] .hassoun-home-community [data-hassoun-home-email-card]{--community-paper:linear-gradient(115deg,#322d20,#262719);--community-border:#5c5338;--community-line:#534931}
+}
+@media(max-width:820px) and (prefers-color-scheme:dark){
+ html:is(:not([data-theme]),[data-theme=system]) .hassoun-home-community article{--community-paper:linear-gradient(115deg,#13382d,#0b2d24);--community-border:#315a49;--community-copy:#c2dcd0;--community-ink:#f4fffb;--community-chip:#204b3e;--community-line:#3b6052}
+ html:is(:not([data-theme]),[data-theme=system]) .hassoun-home-community [data-hassoun-home-email-card]{--community-paper:linear-gradient(115deg,#322d20,#262719);--community-border:#5c5338;--community-line:#534931}
+}
 `}</style>
       <article data-hassoun-nearest-mosque>
         <span className="community-icon" aria-hidden="true">🕌</span>
         <h2>{title}</h2>
-        <p aria-live="polite">{nearest?.name || noResult}</p>
-        {nearest ? <small>{dist(nearest.distance)}</small> : null}
+        <p className={nearest ? "community-name" : ""} aria-live="polite" title={nearest?.name}>{nearest ? nearest.name.replace(/\s*[-–—]\s*Masjid And Islamic School\s*$/i,"") : noResult}</p>
+        {nearest ? <small className="community-distance">{dist(nearest.distance)}</small> : null}
         <div className="community-actions">
-          {nearest ? <a className="community-action community-primary" href={directionsUrl(nearest)} target="_blank" rel="noreferrer">{t("Directions", "الاتجاهات")}</a> : null}
-          <button type="button" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog" aria-label={t("Show more nearby mosques", "عرض المزيد من المساجد القريبة")}>{t("Show more", "عرض المزيد")}</button>
+          {nearest ? <a className="community-action community-primary" href={directionsUrl(nearest)} target="_blank" rel="noreferrer"><span>{t("Directions", "الاتجاهات")} <b aria-hidden="true">{ar ? "‹" : "›"}</b></span></a> : null}
+          <button type="button" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog" aria-label={t("Show more nearby mosques", "عرض المزيد من المساجد القريبة")}>{t("See all", "عرض الكل")} <b aria-hidden="true">{ar ? "←" : "→"}</b></button>
         </div>
       </article>
       <article data-hassoun-home-email-card>
-        <span className="community-icon" aria-hidden="true">✉</span>
+        <span className="community-icon" aria-hidden="true">✉️</span>
         <h2>{t("Prayer Email Alerts", "تنبيهات الصلاة بالبريد")}</h2>
-        <p>{t("Get prayer reminders by email.", "تلقَّ تذكيرات الصلاة عبر البريد.")}</p>
+        <p>{ar ? "تذكيرات الصلاة عبر البريد" : <>Email reminders<br />for salah</>}</p>
         <div className="community-actions">
-          <button type="button" className="community-primary" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new CustomEvent(emailSignupEvent, { detail: locale }))}>{t("Set up email alerts", "إعداد التنبيهات")}</button>
+          <button type="button" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new CustomEvent(emailSignupEvent, { detail: locale }))}>{t("Set up alerts", "إعداد التنبيهات")} <b aria-hidden="true">{ar ? "←" : "→"}</b></button>
         </div>
       </article>
       <dialog ref={dialog} aria-labelledby="home-nearby-title" onClose={() => setSearch("")}>

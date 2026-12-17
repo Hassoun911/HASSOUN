@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import "./masjid-tv.css";
+import { displayViewportTarget, exitDisplayToWebsite } from "./displayViewport";
 
 type PrayerKey = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
 type Layout = "grand" | "community" | "announcements" | "cinematic" | "board" | "jumuah" | "adaptive" | "minimal";
@@ -79,6 +80,25 @@ const pretty = (value: string) => { if (!value || !value.includes(":")) return v
 export default function MasjidTvWebPage() {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [adminOpen, setAdminOpen] = useState(false);
+  useEffect(() => {
+    let timer: number | undefined;
+    const adjustDisplay = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const target = displayViewportTarget(new URL(window.location.href), window.innerWidth, window.innerHeight);
+        if (target) window.location.replace(target.href);
+      }, 300);
+    };
+    adjustDisplay();
+    window.addEventListener("resize", adjustDisplay);
+    window.addEventListener("orientationchange", adjustDisplay);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", adjustDisplay);
+      window.removeEventListener("orientationchange", adjustDisplay);
+    };
+  }, []);
+
   useEffect(()=>{
     if(!adminOpen)return;
     const previous=document.activeElement as HTMLElement|null;
@@ -191,8 +211,12 @@ export default function MasjidTvWebPage() {
     {settings.backgroundMode === "video" && settings.backgroundUrl ? <video className="webtv-video" src={settings.backgroundUrl} autoPlay muted loop playsInline /> : null}
     <div className="webtv-overlay" />
     {renderLayout()}
+    <style>{`.webtv-display-gear{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:90;width:44px;height:44px;border-radius:50%;border:1px solid #d4ad5b;background:#172c27;color:#fff;font-size:23px;cursor:pointer}.webtv-display-gear:focus-visible{outline:3px solid #f6d572;outline-offset:3px}html[data-hassoun-tablet-wall="1"] .webtv-display-gear{display:none!important}`}</style>
+    <button type="button" hidden={adminOpen} className="webtv-display-gear" aria-label="Open display settings" onClick={() => setAdminOpen(true)}>⚙</button>
+
 
     {adminOpen ? <div className="webtv-admin-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setAdminOpen(false); }}><div className="webtv-admin" role="dialog" aria-modal="true" aria-label="Masjid Display Studio"><style>{`.webtv-admin button,.webtv-admin a[href],.webtv-admin select,.webtv-admin input:not([type=checkbox]):not([type=radio]){min-height:44px;scroll-margin:14px}.webtv-admin label:has(input[type=checkbox]),.webtv-admin label:has(input[type=radio]){min-height:48px;display:flex;align-items:center;gap:12px;cursor:pointer;padding:8px;border-radius:10px}.webtv-admin label:has(input:focus){outline:3px solid #e5b84f;outline-offset:2px}.webtv-admin summary{min-height:44px}.webtv-admin :is(button,a[href],summary,input,select,textarea,[tabindex]):focus{outline:3px solid #e5b84f!important;outline-offset:3px!important;box-shadow:0 0 0 6px rgba(229,184,79,.25)!important}.webtv-admin input:is([type=checkbox],[type=radio]){width:24px;height:24px;accent-color:#c39a45}.webtv-admin-head button{min-width:48px}`}</style><div className="webtv-admin-head"><div><h2>Masjid Display Studio</h2><p>Choose a complete layout, then customize what it shows.</p></div><button onClick={() => setAdminOpen(false)}>×</button></div>
+      <button type="button" onClick={exitDisplayToWebsite}>Exit to website</button>
       <label>Layouts</label><div className="layout-picker">{layouts.map(x => <button key={x.id} className={settings.layout === x.id ? "selected" : ""} onClick={() => update("layout", x.id)}><span className={`layout-mini mini-${x.id}`}><i /><i /><i /></span><strong>{x.name}</strong><small>{x.note}</small></button>)}</div>
       <div className="webtv-grid2"><label>Masjid name<input value={settings.mosqueName} onChange={e => update("mosqueName", e.target.value)} /></label><label>Location<input value={settings.mosqueLocation} onChange={e => update("mosqueLocation", e.target.value)} /></label><label>Logo image URL<input value={settings.logoUrl} onChange={e => update("logoUrl", e.target.value)} /></label><label>Website / donation link<input value={settings.websiteUrl} onChange={e => update("websiteUrl", e.target.value)} /></label></div>
       <label>Background</label><div className="webtv-choices">{(["theme","image","video"] as const).map(x => <button key={x} className={settings.backgroundMode === x ? "selected" : ""} onClick={() => update("backgroundMode", x)}>{x}</button>)}</div><label>Background image/video URL<input value={settings.backgroundUrl} onChange={e => update("backgroundUrl", e.target.value)} /></label>

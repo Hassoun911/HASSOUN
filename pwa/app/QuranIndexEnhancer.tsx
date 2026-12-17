@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { readSharedReadingLayout } from "./quran/sharedReadingPreference";
 import {sharedPageAyahs,type QuranCorpus,type QuranIndex,type SharedPage} from "./quran/quranWebSearch";
 
 const API = "https://api.quran.com/api/v4";
@@ -90,13 +91,14 @@ export default function QuranIndexEnhancer() {
     dialog.className="wopt-shared-dialog";
     dialog.setAttribute("aria-labelledby","wopt-shared-title");
     overlay.append(dialog);
-    function showShared(surah:number) {
+    function showShared(surah:number, openIsolatedPage?: number) {
       const choices=sharedIndex?.shared[String(surah)] ?? [];
       if(!choices.length)return;
       const names=(p:SharedPage)=>p.segments.map(x=>escapeHtml(sharedIndex?.surahs.find(s=>s.number===x.surah)?.nameTransliterated||"")).join(" · ");
       dialog.innerHTML='<header><h2 id="wopt-shared-title">Shared Mushaf pages</h2><form method="dialog"><button aria-label="Close shared pages">×</button></form></header>'+
         choices.map(p=>'<section><h3>Page '+p.page+'</h3><p>'+names(p)+'</p><button type="button" data-shared-full="'+p.page+'">Read original page</button><button type="button" data-shared-single="'+p.page+'">This Surah only</button></section>').join("")+
         '<section class="wopt-shared-preview" aria-live="polite"></section>';
+      dialog.onclose=()=>{dialog.onclick=null;};
       if(!dialog.open)dialog.showModal();
       dialog.onclick=async event=>{
         const trigger=(event.target as HTMLElement).closest<HTMLButtonElement>("button[data-shared-full],button[data-shared-single]");
@@ -109,9 +111,11 @@ export default function QuranIndexEnhancer() {
         try {
           corpusPromise ??= fetch("/quran-assets/tanzil-uthmani.json").then(r=>{if(!r.ok)throw new Error("Arabic text");return r.json() as Promise<QuranCorpus>}).catch(error=>{corpusPromise=null;throw error});
           const segment=sharedPageAyahs(await corpusPromise,page).find(x=>x.surah===surah);
+          if (!dialog.open || !preview.isConnected) return;
           preview.innerHTML=(segment?.ayahs.map(ayah=>'<p class="wopt-shared-ayah" lang="ar" dir="rtl">'+escapeHtml(ayah.text)+' <small>'+ayah.ayah+'</small></p>').join("")||"")+'<a href="https://tanzil.net/" target="_blank" rel="noreferrer">Tanzil Uthmani Arabic text</a>';
         }catch{preview.textContent="Could not load this Surah. Try again."}
       };
+      if(openIsolatedPage) dialog.querySelector<HTMLButtonElement>(`[data-shared-single="${openIsolatedPage}"]`)?.click();
     }
     const historyState = () => (window.history.state || {}) as Record<string, unknown>;
     const ensureIndexHistory = () => {
@@ -215,7 +219,14 @@ export default function QuranIndexEnhancer() {
       const shared = target.closest<HTMLButtonElement>("[data-shared-surah]");
       if(shared){showShared(Number(shared.dataset.sharedSurah));return;}
       const surah = target.closest<HTMLButtonElement>("[data-surah]");
-      if (surah) { setBookPage(Number(surah.dataset.page || 1)); return; }
+      if (surah) {
+        const id = Number(surah.dataset.surah);
+        const firstPage = Number(surah.dataset.page || 1);
+        if (readSharedReadingLayout()==="single" && sharedIndex?.shared[String(id)]?.some(page=>page.page===firstPage)) {
+          showShared(id, firstPage);return;
+        }
+        setBookPage(firstPage);return;
+      }
       const page = target.closest<HTMLButtonElement>("[data-page]");
       if (page) { setBookPage(Number(page.dataset.page || 1)); return; }
       const juz = target.closest<HTMLButtonElement>("[data-juz]");

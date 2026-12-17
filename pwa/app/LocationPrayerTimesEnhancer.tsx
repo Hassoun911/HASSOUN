@@ -333,7 +333,13 @@ function applyToHome(cache: LocalPrayerCache, offline: boolean) {
   setText(".next-prayer-card .hassoun-next-prayer-primary", arabic ? prayerLabel.ar : prayerLabel.en);
   setText(".next-prayer-card .hassoun-next-prayer-secondary", arabic ? prayerLabel.en : prayerLabel.ar);
   const countdownStrong = document.querySelector<HTMLElement>(".next-prayer-card .countdown");
-  if (countdownStrong) countdownStrong.textContent = state.seconds === null ? "—" : humanCountdown(state.seconds, compact);
+  const hero = countdownStrong?.closest<HTMLElement>(".hassoun-prayer-hero");
+  const heroNumeric = compact || hero?.dataset.heroNumeric === "true";
+  if (countdownStrong) countdownStrong.textContent = state.seconds === null ? "—" : humanCountdown(state.seconds, heroNumeric);
+  if (hero) {
+    const parts = state.seconds === null ? ["—", "—", "—"] : humanCountdown(state.seconds, true).split(":");
+    hero.querySelectorAll<HTMLElement>(".hassoun-hero-tiles span").forEach((node, i) => { node.textContent = parts[i] || "—"; });
+  }
   const begins = document.querySelectorAll<HTMLElement>(".next-prayer-card .countdown-row strong");
   if (begins[0]) begins[0].textContent = state.time ? formatTime(state.time, !compact) : "—";
   const beginsLabel = arabic ? "وقت الأذان" : "Begins at";

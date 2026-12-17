@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import HomeCommunityCards from "./HomeCommunityCards";
 import { dailyIslamicContentForDate } from "./dailyIslamicContent";
 import { formatHijriDate, nextScheduleDay, upcomingPrayer } from "./homePrayerDisplay";
@@ -26,6 +26,11 @@ interface BeforeInstallPromptEvent extends Event {
 
 const DATA_URL = "https://raw.githubusercontent.com/Hassoun911/HASSOUN/main/windsor_islamic_association_2026_prayer_times.json";
 const TIMEZONE = "America/Toronto";
+const NEXT_PRAYER_LAYOUTS = [
+  { en: "Split countdown", ar: "العداد بجانب الصلاة" },
+  { en: "Full-width countdown", ar: "العداد بعرض البطاقة" },
+  { en: "Three timer tiles", ar: "ثلاث خانات للعداد" },
+] as const;
 const prayerOrder: PrayerKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 
 const fallbackTimes: PrayerTimes = {
@@ -303,6 +308,8 @@ export default function Home() {
   const [platform, setPlatform] = useState<DevicePlatform>("desktop");
   const [linkCopied, setLinkCopied] = useState(false);
   const [phoneHome, setPhoneHome] = useState(false);
+  const [heroLayout, setHeroLayout] = useState(0);
+  const heroSwipe = useRef<{ x: number; y: number; pointer: number } | null>(null);
   const [prayerLayout, setPrayerLayout] = useState<"stack" | "across">("stack");
   useEffect(() => {
     const phone = window.matchMedia("(max-width: 820px)");
@@ -492,6 +499,9 @@ export default function Home() {
   const clockText = phoneHome ? clock.formatToParts(now).filter(p=>p.type==="hour"||p.type==="minute"||p.type==="second").map(p=>p.value).join(":") : clock.format(now);
   const weekday = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { weekday: "long" }).format(displayDate);
   const gregorian = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { year: "numeric", month: "long", day: "numeric" }).format(displayDate);
+  const sliderNumeric = phoneHome || heroLayout > 0;
+  const numericParts = nextPrayer.seconds === null ? ["—", "—", "—"] : humanCountdown(nextPrayer.seconds, locale, true).split(":");
+  const stepHero = (delta: number) => setHeroLayout(page => Math.max(0, Math.min(NEXT_PRAYER_LAYOUTS.length - 1, page + delta)));
   const hijri = formatHijriDate(selectedDate, locale);
   const monthPrefix = selectedDate.slice(0, 7);
   const monthRows = Object.entries(prayerTimes).filter(([date]) => sheet === "week" ? date >= selectedDate && date <= addDays(selectedDate, 6) : date.startsWith(monthPrefix)).sort(([a],[b])=>a.localeCompare(b));
@@ -714,7 +724,48 @@ export default function Home() {
           </div>
         </div>
 
-        <article className="next-prayer-card">
+        <style>{`.hassoun-home-apk .hassoun-prayer-hero{position:relative;touch-action:pan-y pinch-zoom;max-width:100%;box-sizing:border-box}
+.hassoun-home-apk .hassoun-prayer-hero .hassoun-hero-tabs{display:flex;align-items:center;justify-content:center;gap:0;margin:4px 0 -5px}
+.hassoun-home-apk .hassoun-hero-tabs button{border:0;background:transparent;color:#fff;padding:0;display:grid;place-items:center;min-width:44px;min-height:32px;cursor:pointer}
+.hassoun-home-apk .hassoun-hero-tabs button span{display:block;width:7px;height:7px;border-radius:99px;background:#cbe1d6a6;}
+.hassoun-home-apk .hassoun-hero-tabs button[aria-pressed=true] span{background:#f6dc94;width:19px}
+.hassoun-home-apk .hassoun-hero-tabs button:focus-visible{outline:2px solid #fff;outline-offset:-3px;border-radius:8px}
+.hassoun-home-apk .hassoun-prayer-hero .hassoun-hero-tiles{display:none}
+.hassoun-home-apk .hassoun-prayer-hero:not([data-hero-layout="0"]) .countdown-row{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,2fr)!important;align-items:stretch;gap:8px!important;}
+.hassoun-home-apk .hassoun-prayer-hero:not([data-hero-layout="0"]) .countdown-row .countdown-divider{display:none!important}
+.hassoun-home-apk .hassoun-prayer-hero[data-hero-layout="2"] .hassoun-hero-countdown .countdown{display:none!important}
+.hassoun-home-apk .hassoun-prayer-hero[data-hero-layout="2"] .hassoun-hero-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));color:#fff;gap:4px;min-width:0}
+.hassoun-home-apk .hassoun-prayer-hero .hassoun-hero-tiles span{display:grid;place-items:center;margin:1px 0 0;min-width:0;font-size:clamp(18px,4.5vw,34px)!important;font-weight:900;line-height:1.2!important;letter-spacing:normal;font-variant-numeric:tabular-nums;background:#054739;border-radius:8px;border:1px solid #ffffff40;padding:2px;color:#fff}
+.hassoun-home-apk .hassoun-prayer-hero .hassoun-hero-countdown .countdown{font-variant-numeric:tabular-nums}
+@media(max-width:820px){
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"]{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,.94fr);grid-template-rows:auto auto auto;gap:8px 9px;align-items:center}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"] .next-card-head{display:block!important;grid-column:1;grid-row:1;min-width:0}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"] .live-clock{padding:0!important;margin:5px 0 0!important;text-align:start!important}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"] .countdown-row{display:contents!important}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"] .hassoun-hero-prayer-time{grid-column:1;grid-row:2;min-height:0!important;background:none!important;border:0!important;padding:0!important}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"] .hassoun-hero-countdown{grid-column:2;grid-row:1 / span 2;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"] .source-note,.hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"] .hassoun-hero-tabs{grid-column:1 / -1}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero:not([data-hero-layout="0"]) .countdown-row{grid-template-columns:minmax(0,1fr)!important}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero:not([data-hero-layout="0"]) .hassoun-hero-prayer-time{min-height:0!important;background:none!important;border:0!important;padding:0!important;display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero:not([data-hero-layout="0"]) .hassoun-hero-prayer-time strong{font-size:16px!important;margin:0!important}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero:not([data-hero-layout="0"]) .hassoun-hero-countdown{text-align:center}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="1"] .hassoun-hero-countdown .countdown{font-size:clamp(29px,9vw,60px)!important}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="2"] .hassoun-hero-tiles span{font-size:clamp(23px,7vw,43px)!important}
+  .hassoun-home-apk>.dashboard>.hassoun-prayer-hero[data-hero-layout="0"] h2{overflow-wrap:anywhere}
+}`}</style>
+        <article className="next-prayer-card hassoun-prayer-hero"
+          data-hero-layout={heroLayout} data-hero-numeric={sliderNumeric}
+          aria-label={locale === "ar" ? "الصلاة القادمة، اختر تخطيط العداد" : "Next prayer, choose a countdown layout"}
+          onPointerDown={event => { if (event.pointerType === "touch" || event.pointerType === "pen") heroSwipe.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId }; }}
+          onPointerCancel={() => { heroSwipe.current = null; }}
+          onPointerUp={event => {
+            const start = heroSwipe.current;
+            heroSwipe.current = null;
+            if (!start || start.pointer !== event.pointerId) return;
+            const x = event.clientX - start.x;
+            const y = event.clientY - start.y;
+            if (Math.abs(x) > 42 && Math.abs(x) > Math.abs(y) * 1.25) stepHero((x < 0 ? 1 : -1) * (locale === "ar" ? -1 : 1));
+          }}>
           <div className="next-card-head">
             <div>
               <p className="eyebrow light">{selectedDate === todayKey ? t.next : t.selected}</p>
@@ -723,11 +774,25 @@ export default function Home() {
             <div className="live-clock"><span>{t.local}</span><strong>{clockText}</strong></div>
           </div>
           <div className="countdown-row">
-            <div><span className="next-prayer-begins">{t.begins}{nextPrayer.dayOffset ? (locale === "ar" ? " · غدًا" : " · Tomorrow") : ""}</span><strong>{nextPrayer.time ? formatPrayerTime(nextPrayer.time, locale, !phoneHome) : "—"}</strong></div>
+            <div className="hassoun-hero-prayer-time"><span className="next-prayer-begins">{t.begins}{nextPrayer.dayOffset ? (locale === "ar" ? " · غدًا" : " · Tomorrow") : ""}</span><strong>{nextPrayer.time ? formatPrayerTime(nextPrayer.time, locale, !phoneHome) : "—"}</strong></div>
             <div className="countdown-divider" />
-            <div><span>{t.remaining}</span><strong className="countdown">{nextPrayer.seconds === null ? "—" : humanCountdown(nextPrayer.seconds, locale, phoneHome)}</strong></div>
+            <div className="hassoun-hero-countdown"><span>{t.remaining}</span><strong className="countdown" dir="ltr">{nextPrayer.seconds === null ? "—" : humanCountdown(nextPrayer.seconds, locale, sliderNumeric)}</strong>
+              <div className="hassoun-hero-tiles" dir="ltr"><span>{numericParts[0]}</span><span>{numericParts[1]}</span><span>{numericParts[2]}</span></div>
+            </div>
           </div>
           <p className="source-note"><span /> {selectedSourceLabel} · {locale === "ar" ? "وقت الأذان" : "Adhan time"}</p>
+          <div className="hassoun-hero-tabs" role="group" aria-label={locale === "ar" ? "طرق عرض العداد" : "Countdown layouts"}>
+            {NEXT_PRAYER_LAYOUTS.map((layout, index) => <button key={layout.en} type="button" aria-label={layout[locale]} title={layout[locale]} aria-pressed={heroLayout === index} onClick={() => setHeroLayout(index)}
+              onKeyDown={event => {
+                const direction = locale === "ar" ? -1 : 1;
+                const delta = event.key === "ArrowRight" ? direction : event.key === "ArrowLeft" ? -direction : 0;
+                const target = event.key === "Home" ? 0 : event.key === "End" ? NEXT_PRAYER_LAYOUTS.length - 1 : delta ? Math.max(0, Math.min(NEXT_PRAYER_LAYOUTS.length - 1, index + delta)) : null;
+                if (target === null) return;
+                event.preventDefault();
+                setHeroLayout(target);
+                event.currentTarget.parentElement?.querySelectorAll("button")[target]?.focus();
+              }}><span aria-hidden="true" /></button>)}
+          </div>
         </article>
       </section>
 
