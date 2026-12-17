@@ -1,6 +1,7 @@
 "use client";
 
 import { nextScheduleDay, upcomingPrayer } from "./homePrayerDisplay";
+import { publishNearbyMosques, requestNearbyMosquesEvent, type NearbyMosque } from "./homeNearbyMosques";
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
@@ -187,11 +188,11 @@ async function windsorTimes(): Promise<PrayerTimes> {
   return payload.prayer_times;
 }
 
-async function nearestMosque(location: CachedLocation) {
+async function nearbyMosques(location: CachedLocation): Promise<NearbyMosque[] | null> {
   try {
     const radiusM = 15000;
     const query = `[out:json][timeout:8];(node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:${radiusM},${location.latitude},${location.longitude});way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:${radiusM},${location.latitude},${location.longitude});relation[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:${radiusM},${location.latitude},${location.longitude}););out center tags 25;`;
-    const response = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`, { headers: { Accept: "application/json" } });
+    const response = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
     if (!response.ok) return null;
     const payload = await response.json() as { elements?: OverpassElement[] };
     const found = (payload.elements ?? []).flatMap((element) => {
@@ -199,9 +200,9 @@ async function nearestMosque(location: CachedLocation) {
       const lon = Number(element.lon ?? element.center?.lon);
       const name = element.tags?.name || element.tags?.["name:en"] || element.tags?.["name:ar"];
       if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
-      return [{ name, distance: distanceKm(location.latitude, location.longitude, lat, lon), city: element.tags?.["addr:city"] }];
+      return [{ id: `${element.type}:${element.id}`, latitude: lat, longitude: lon, name, distance: distanceKm(location.latitude, location.longitude, lat, lon), city: element.tags?.["addr:city"] }];
     }).sort((a, b) => a.distance - b.distance);
-    return found[0] ?? null;
+    return found.filter((row, i) => found.findIndex(earlier => earlier.name === row.name && distanceKm(earlier.latitude, earlier.longitude, row.latitude, row.longitude) < .15) === i);
   } catch {
     return null;
   }
@@ -227,10 +228,9 @@ async function reversePlace(location: CachedLocation) {
   }
 }
 
-async function buildLocalCache(forceLocation = false): Promise<LocalPrayerCache> {
-  const location = await browserLocation(forceLocation);
+async function buildLocalCache(location: CachedLocation, mosques: Promise<NearbyMosque[] | null>): Promise<LocalPrayerCache> {
   const isWindsor = distanceKm(location.latitude, location.longitude, WINDSOR.latitude, WINDSOR.longitude) <= WINDSOR_RADIUS_KM;
-  const [detectedPlace, mosque] = await Promise.all([reversePlace(location), nearestMosque(location)]);
+  const [detectedPlace, mosque] = await Promise.all([reversePlace(location), mosques.then(rows => rows?.[0])]);
   const placeLabel = /^(?:ويندسور|وندسور|ويندزور|وندزور|ويندسر|وِندسور)\s*[,،]/i.test(detectedPlace) ? "Windsor, Ontario" : detectedPlace;
   const prayerTimes = isWindsor ? await windsorTimes() : await calculatedTimes(location);
   const sourceLabel = isWindsor
@@ -239,7 +239,6 @@ async function buildLocalCache(forceLocation = false): Promise<LocalPrayerCache>
       ? `Local Adhan calculation • nearest masjid: ${mosque.name}`
       : "Local Adhan calculation • device location";
   const cache = { location, prayerTimes, sourceLabel, placeLabel, mosqueName: mosque?.name, savedAt: Date.now() };
-  saveCache(cache);
   return cache;
 }
 
@@ -373,6 +372,7 @@ export default function LocationPrayerTimesEnhancer() {
     if (pathname !== "/" && pathname !== "") return;
     let cancelled = false;
     let activeCache = readCache();
+    let refreshSequence = 0;
 
     const paint = () => {
       if (!cancelled && cacheIsUsable(activeCache)) applyToHome(activeCache!, !navigator.onLine);
@@ -381,16 +381,33 @@ export default function LocationPrayerTimesEnhancer() {
     const refresh = async (forceLocation = false) => {
       if (!navigator.onLine) {
         paint();
+        if (forceLocation) publishNearbyMosques({ status: "error" });
         return;
       }
+      const sequence = ++refreshSequence;
+      if (forceLocation) publishNearbyMosques({ status: "loading" });
+      let locationObtained = false;
       try {
-        const next = await buildLocalCache(forceLocation);
-        if (cancelled) return;
+        const location = await browserLocation(forceLocation);
+        locationObtained = true;
+        if (cancelled || sequence !== refreshSequence) return;
+        const mosques = nearbyMosques(location).then(rows => {
+          if (!cancelled && sequence === refreshSequence) {
+            publishNearbyMosques(rows ? { status: "ready", rows } : { status: "error" });
+          }
+          return rows;
+        });
+        const next = await buildLocalCache(location, mosques);
+        if (cancelled || sequence !== refreshSequence) return;
         activeCache = next;
+        saveCache(next);
         applyToHome(next, false);
       } catch (error) {
         console.warn("Hassoun local prayer refresh failed", error);
-        if (!cancelled) paint();
+        if (!cancelled && sequence === refreshSequence) {
+          if (!locationObtained) publishNearbyMosques({ status: "location" });
+          paint();
+        }
       }
     };
 
@@ -400,6 +417,8 @@ export default function LocationPrayerTimesEnhancer() {
     const repaintTimer = window.setInterval(paint, 1000);
     const refreshTimer = window.setInterval(() => void refresh(false), 6 * 60 * 60 * 1000);
     const onOnline = () => void refresh(true);
+    const onRequestMosques = () => { window.clearTimeout(initialTimer); void refresh(true); };
+    if (!navigator.onLine) publishNearbyMosques({ status: "error" });
     const onOffline = () => paint();
     const onVisible = () => {
       if (document.visibilityState === "visible") {
@@ -408,6 +427,7 @@ export default function LocationPrayerTimesEnhancer() {
       }
     };
 
+    window.addEventListener(requestNearbyMosquesEvent, onRequestMosques);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     document.addEventListener("visibilitychange", onVisible);
@@ -417,6 +437,7 @@ export default function LocationPrayerTimesEnhancer() {
       window.clearTimeout(initialTimer);
       window.clearInterval(repaintTimer);
       window.clearInterval(refreshTimer);
+      window.removeEventListener(requestNearbyMosquesEvent, onRequestMosques);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       document.removeEventListener("visibilitychange", onVisible);

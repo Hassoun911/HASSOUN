@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import HomeCommunityCards from "./HomeCommunityCards";
 import { formatHijriDate, nextScheduleDay, upcomingPrayer } from "./homePrayerDisplay";
 
 type PrayerKey = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
@@ -752,6 +753,8 @@ export default function Home() {
           })}
         </div>
       </section>
+
+      <HomeCommunityCards locale={locale} />
 
       <section className="daily-light-section" aria-labelledby="daily-light-title">
         <div className="section-heading daily-heading">
