@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 const API = "https://wopt-prayer-push.wopt-windsor.workers.dev";
-const LOGO = "/hassoun-app-icon.svg?v=20260904-app-match";
+const LOGO = "/assets/hassoun-logo.png?v=20261217-gold";
 const PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"] as const;
 type Prayer = (typeof PRAYERS)[number];
 type PrayerPreference = { prayer: Prayer; email_twenty: number; email_ten: number; email_athan: number };

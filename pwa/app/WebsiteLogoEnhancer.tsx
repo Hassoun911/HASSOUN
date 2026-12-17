@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-const LOGO = "/assets/hassoun-logo.png?v=20261209-brand";
+const LOGO = `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/assets/hassoun-logo.png?v=20261217-gold`;
 const LOCATION_CACHE_KEY = "hassoun-web-location-prayer-times-v2";
 
 function makeLogo(size = 48, radius = 14) {
@@ -84,17 +84,18 @@ export default function WebsiteLogoEnhancer() {
       document.querySelectorAll<HTMLElement>(".brand-mark").forEach((target) => {
         if (target.dataset.hassounBrandApplied === "true") return;
         target.dataset.hassounBrandApplied = "true";
-        target.textContent = "";
+        const existing = target.querySelector<HTMLImageElement>("img[data-hassoun-brand]");
+        if (!existing) target.textContent = "";
         target.style.overflow = "hidden";
         target.style.padding = "0";
         target.style.background = "transparent";
         target.style.display = "flex";
         target.style.alignItems = "center";
         target.style.justifyContent = "center";
-        const logo = makeLogo(48, 12);
+        const logo = existing ?? makeLogo(48, 12);
         logo.style.width = "100%";
         logo.style.height = "100%";
-        target.appendChild(logo);
+        if (!existing) target.appendChild(logo);
       });
 
       const pageBrandTargets = [

@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
 const TOKEN_KEY="wopt:admin-token:v1";
-const LOGO="https://hassoun.app/hassoun-logo.png";
+const LOGO="https://hassoun.app/assets/hassoun-logo.png?v=20261217-gold";
 
 type Admin={public_id?:string;username:string;email:string;display_name?:string|null;role:string};
 type Dashboard={subscribers?:Record<string,number>;devices?:Record<string,number>;emailOutbox?:Record<string,number>;pushCampaigns?:Record<string,number>;emailDeliveries?:Record<string,number>};

@@ -514,7 +514,7 @@ export default function QuranAudioSystem() {
           title: `${chapterName(parseKey(key).surah)} · Ayah ${key}`,
           artist: reciterName(),
           album: "Hassoun",
-          artwork: [{ src: `${window.location.origin}${base}/icon-512.png`, sizes: "512x512", type: "image/png" }],
+          artwork: [{ src: `${window.location.origin}${base}/assets/icon-512.png?v=20261217-gold`, sizes: "512x512", type: "image/png" }],
         });
         navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
         if (Number.isFinite(audio.duration) && audio.duration > 0) {
