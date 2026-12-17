@@ -1,0 +1,130 @@
+name: Build Hassoun Android 1.0.46 Play candidate
+on:
+  push:
+    branches: [fix/home-prayer-email-signup]
+    paths:
+      - '.github/workflows/hassoun-next-android-store-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hassoun-android-store-candidate
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/fix/home-prayer-email-signup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_EAS_PROJECT_ID: ${{ vars.EXPO_PUBLIC_EAS_PROJECT_ID || '69276452-f6f2-4d13-80e8-399ab32746ff' }}
+      EXPO_PUBLIC_PUSH_API_URL: ${{ vars.EXPO_PUBLIC_PUSH_API_URL || 'https://wopt-prayer-push.wopt-windsor.workers.dev' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run quran:data
+      - run: node --test tests/*.test.cjs src/quran/quran-english.test.mjs ../push-server/tests/game-rooms-lifecycle.node.cjs
+      - run: node scripts/test-islamic-quiz.mjs
+      - run: npx --no-install tsc --noEmit
+      - name: Set store version and verify production identity
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('app.config.ts')
+          s=p.read_text()
+          for before,after in [('version: "1.0.45"','version: "1.0.46"'),('versionCode: 89','versionCode: 90')]:
+              assert s.count(before)==1, before
+              s=s.replace(before,after)
+          p.write_text(s)
+          p=Path('eas.json')
+          eas=json.loads(p.read_text())
+          eas.setdefault('cli',{})['appVersionSource']='local'
+          profile=eas['build']['production']
+          profile['autoIncrement']=False
+          profile['credentialsSource']='remote'
+          profile.setdefault('android',{})['buildType']='app-bundle'
+          p.write_text(json.dumps(eas,indent=2)+'\n')
+          PY
+          npx --no-install expo config --type public --json | node -e '
+            const a=require("node:assert/strict"), c=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
+            a.equal(c.owner,"hassoun911"); a.equal(c.slug,"wopt"); a.equal(c.version,"1.0.46");
+            a.equal(c.android.package,"ca.wopt.windsorprayertimes"); a.equal(c.android.versionCode,90);
+            a.equal(c.extra.eas.projectId,"69276452-f6f2-4d13-80e8-399ab32746ff");
+          '
+      - name: Build signed AAB using existing production credentials
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@latest build --platform android --profile production --non-interactive --wait --json --message "Hassoun Android 1.0.46 candidate ${GITHUB_SHA}" > "$RUNNER_TEMP/hassoun-eas.json"
+      - name: Check archive identity, signature and native page-size alignment
+        run: |
+          set -euo pipefail
+          archive_url="$(node -e '
+            const rows=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));
+            const row=(Array.isArray(rows)?rows:[rows]).find(x=>x.status==="FINISHED");
+            if(!row)throw Error("No finished EAS build");
+            const url=new URL(row.artifacts.applicationArchiveUrl||row.artifacts.buildUrl);
+            if(url.protocol!=="https:")throw Error("Expected HTTPS archive");
+            process.stdout.write(url.href);
+          ' "$RUNNER_TEMP/hassoun-eas.json")"
+          mkdir -p "$RUNNER_TEMP/hassoun-candidate"
+          aab="$RUNNER_TEMP/hassoun-candidate/Hassoun-1.0.46-90.aab"
+          curl --fail --silent --show-error --location --retry 2 --max-time 180 --proto '=https' "$archive_url" -o "$aab"
+          export LANG=C
+          jarsigner -verify "$aab" | tee "$RUNNER_TEMP/hassoun-signature.txt"
+          grep -Fq 'jar verified.' "$RUNNER_TEMP/hassoun-signature.txt"
+          keytool -printcert -jarfile "$aab" | grep 'SHA256:' | tee "$RUNNER_TEMP/hassoun-candidate/upload-certificate-sha256.txt"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 --proto '=https' 'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar' -o "$RUNNER_TEMP/bundletool.jar"
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$aab"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$aab" --module=base > "$RUNNER_TEMP/hassoun-candidate/manifest.xml"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$aab" | grep PAGE_ALIGNMENT_16K
+          python3 - "$aab" "$RUNNER_TEMP/hassoun-candidate/manifest.xml" <<'PY'
+          import struct,sys,zipfile
+          from xml.etree import ElementTree as ET
+          tag='{http://schemas.android.com/apk/res/android}'
+          manifest=ET.parse(sys.argv[2]).getroot()
+          assert manifest.get('package')=='ca.wopt.windsorprayertimes'
+          assert manifest.get(tag+'versionCode')=='90'
+          assert manifest.get(tag+'versionName')=='1.0.46'
+          bad=[]
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              names=archive.namelist()
+              assert 'base/assets/index.android.bundle' in names
+              libs=[n for n in names if '/lib/' in n and ('/arm64-v8a/' in n or '/x86_64/' in n) and n.endswith('.so')]
+              assert any('/arm64-v8a/' in n for n in libs)
+              for name in libs:
+                  data=archive.read(name)
+                  assert data[:6]==b'\x7fELF\x02\x01',name
+                  phoff=struct.unpack_from('<Q',data,32)[0]
+                  phsize,phnum=struct.unpack_from('<HH',data,54)
+                  load_alignments=[struct.unpack_from('<Q',data,phoff+i*phsize+48)[0] for i in range(phnum) if struct.unpack_from('<I',data,phoff+i*phsize)[0]==1]
+                  if not load_alignments or min(load_alignments)<16384: bad.append(name)
+          assert not bad, '64-bit libraries with inadequate 16 KB alignment: '+', '.join(bad)
+          print('Verified manifest, JS bundle and 64-bit library alignment')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hassoun-Android-Play-Candidate-1.0.46-90
+          path: ${{ runner.temp }}/hassoun-candidate/
+          if-no-files-found: error
+          retention-days: 14
