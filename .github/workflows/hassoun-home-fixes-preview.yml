@@ -8,6 +8,7 @@ on:
       - 'mobile/AppWithEmail.tsx'
       - 'mobile/src/EmailSignupCard.tsx'
       - 'mobile/tests/email-save-footer.test.cjs'
+      - 'mobile/tests/home-email-entry.test.cjs'
       - 'mobile/App.tsx'
       - 'mobile/src/TabletWallPrayerDisplay.tsx'
       - 'mobile/src/MasjidDisplayPage.tsx'
