@@ -5,6 +5,7 @@ import {
   Alert,
   BackHandler,
   FlatList,
+  Linking,
   Modal,
   PanResponder,
   Pressable,
@@ -30,6 +31,7 @@ import {
   juzForAyah,
   pageForAyah,
   quranReady,
+  quranExactSearch,
   searchQuran,
   type QuranAyah,
   type QuranLocale,
@@ -279,7 +281,9 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   }, []);
   const readerSurah = getSurah(position.surah);
   const readerAyahs = useMemo(() => getSurahAyahs(position.surah), [position.surah]);
-  const searchResults = useMemo(() => query.trim() ? searchQuran(query, 100) : [], [query]);
+  const exactSearch = useMemo(() => screen === "search" ? quranExactSearch(query) : null, [screen, query]);
+  const searchResults = useMemo(() => screen !== "search" || !query.trim() ? [] :
+    exactSearch?.verseCount ? exactSearch.results.slice(1) : searchQuran(query, 100), [screen, query, exactSearch]);
   const currentPage = pageForAyah(position.surah, position.ayah) ?? 1;
   const currentJuz = juzForAyah(position.surah, position.ayah) ?? 1;
   const activeAyah = audioIndex >= 0 ? audioQueue[audioIndex] : undefined;
@@ -971,11 +975,56 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     if (juzMatch) { openJuz(clamp(Number(juzMatch[1]), 1, 30), "search"); }
   };
 
-  const search = (
-    <View style={styles.flex}>{topBar(tr("Search Qur’an", "البحث في القرآن"), tr("English or Arabic • Surah • Ayah • Page", "عربي أو إنجليزي • سورة • آية • صفحة"))}<View style={styles.searchInputWrap}><TextInput value={query} onChangeText={setQuery} onSubmitEditing={handleSearchNavigate} autoFocus placeholder={tr("Try mercy, الرحمة, 2:173 or Page 603", "جرّب: الرحمة، mercy، ٢:١٧٣ أو صفحة ٦٠٣")} placeholderTextColor="#8a938f" style={[styles.searchInput, ar && styles.rtl]} /><View style={styles.searchQuickRow}><Pressable onPress={() => setScreen("juz")} style={styles.searchQuick}><Text style={styles.searchQuickIcon}>❂</Text><Text style={styles.searchQuickText}>{tr("By Juz’", "حسب الجزء")}</Text></Pressable><Pressable onPress={() => setScreen("pages")} style={styles.searchQuick}><Text style={styles.searchQuickIcon}>📖</Text><Text style={styles.searchQuickText}>{tr("By Pages", "حسب الصفحة")}</Text></Pressable><Pressable onPress={() => setScreen("bookmarks")} style={styles.searchQuick}><Text style={styles.searchQuickIcon}>🔖</Text><Text style={styles.searchQuickText}>{tr("Bookmarks", "العلامات")}</Text></Pressable></View></View><FlatList<QuranSearchResult> data={searchResults} keyExtractor={(item, index) => item.kind === "surah" ? `s-${item.surah.number}-${index}` : `a-${item.ayah?.surah}-${item.ayah?.ayah}`} contentContainerStyle={styles.listContent} keyboardShouldPersistTaps="handled" ListEmptyComponent={<Text style={styles.empty}>{query.trim() ? tr("No text matches. For direct navigation type ‘Juz 30’ or ‘Page 603’.", "لا توجد نتائج نصية. للانتقال المباشر اكتب «جزء ٣٠» أو «صفحة ٦٠٣».") : tr("Type to search", "اكتب للبحث")}</Text>} renderItem={({ item }) => <Pressable onPress={() => openReader(item.surah.number, item.ayah?.ayah ?? 1, "search")} style={styles.searchResult}><Text style={styles.resultTitle}>{ar ? item.surah.nameArabic : item.surah.nameTransliterated} {item.ayah ? `${num(item.surah.number)}:${num(item.ayah.ayah)}` : ""}</Text>{item.ayah ? <><Text style={styles.resultArabic} numberOfLines={3}>{item.ayah.text}</Text>{item.englishText ? <View style={styles.searchTranslation}>
+  const renderSearchResult = ({ item }: { item: QuranSearchResult }) => (
+    <Pressable accessibilityRole="button" onPress={() => openReader(item.surah.number, item.ayah?.ayah ?? 1, "search")} style={styles.searchResult}>
+      <Text style={styles.resultTitle}>{ar ? item.surah.nameArabic : item.surah.nameTransliterated} {item.ayah ? `${num(item.surah.number)}:${num(item.ayah.ayah)}` : ""}</Text>
+      {item.ayah ? <>
+        <Text style={styles.resultArabic} numberOfLines={3}>{item.ayah.text}</Text>
+        {item.englishText ? <View style={styles.searchTranslation}>
           <Text style={styles.searchTranslationSource}>{tr("English translation · Marmaduke Pickthall", "الترجمة الإنجليزية · مارمادوك بكتال")}</Text>
           <Text style={styles.searchTranslationText} numberOfLines={4}>{item.englishText}</Text>
-        </View> : null}</> : <Text style={styles.rowMeta}>{item.surah.nameEnglish}</Text>}</Pressable>} /></View>
+        </View> : null}
+        <Text style={[styles.searchResultLink, ar && styles.rtl]}>{tr("Open verse ›", "افتح الآية")}</Text>
+      </> : <Text style={styles.rowMeta}>{item.surah.nameEnglish}</Text>}
+    </Pressable>
+  );
+  const exactPreview = exactSearch?.results[0];
+  const exactInsight = exactSearch?.insight;
+  const searchHeader = exactSearch ? (
+    <View>
+      <View style={styles.searchCountCard}>
+        <Text style={[styles.searchCountSource, ar && styles.rtl]}>{exactSearch.language === "en"
+          ? tr("English · Pickthall translation", "الإنجليزية · ترجمة بكتال")
+          : tr("Arabic · Qur’an text", "العربية · نص القرآن")}</Text>
+        <Text accessibilityLiveRegion="polite" style={[styles.searchCountValue, ar && styles.rtl]}>{tr(
+          `${num(exactSearch.occurrences)} ${exactSearch.occurrences === 1 ? "match" : "matches"} across ${num(exactSearch.verseCount)} ${exactSearch.verseCount === 1 ? "verse" : "verses"}`,
+          `${num(exactSearch.occurrences)} من التطابقات في ${num(exactSearch.verseCount)} من الآيات`
+        )}</Text>
+        <Text style={[styles.searchCountSource, ar && styles.rtl]}>{exactSearch.isPhrase
+          ? tr("Exact phrase only", "العبارة المطابقة فقط")
+          : tr("Whole word only", "الكلمة الكاملة فقط")}</Text>
+      </View>
+      {exactPreview ? <>{renderSearchResult({ item: exactPreview })}</> : null}
+      {exactInsight ? <View style={styles.searchResult}>
+        <Text style={[styles.searchSectionTitle, ar && styles.rtl]}>{tr("Meaning & Arabic root", "المعنى والجذر العربي")}</Text>
+        <Text style={[styles.searchInsightText, ar && styles.rtl]}>{ar ? exactInsight.meaningAr : exactInsight.meaningEn}</Text>
+        <Text style={[styles.searchInsightText, ar && styles.rtl]}>{tr("Arabic root", "الجذر العربي")} · {exactInsight.root}</Text>
+        <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL(exactInsight.source).catch(() => Alert.alert(tr("Couldn’t open source", "تعذّر فتح المصدر"))); }}>
+          <Text style={[styles.searchResultLink, ar && styles.rtl]}>{tr("Source: Quranic Arabic Corpus ↗", "المصدر: المدونة القرآنية العربية")}</Text>
+        </Pressable>
+        <Text style={[styles.searchSectionTitle, { marginTop: 12 }, ar && styles.rtl]}>{tr("Related themes", "موضوعات ذات صلة")}</Text>
+        <Text style={[styles.searchInsightText, ar && styles.rtl]}>{tr("Separate from the exact count", "لا تدخل ضمن عدد التطابقات")}</Text>
+        {exactInsight.related.map(verse => <Pressable key={verse.surah + ":" + verse.ayah} accessibilityRole="button" onPress={() => openReader(verse.surah, verse.ayah, "search")}>
+          <Text style={[styles.searchResultLink, ar && styles.rtl]}>{ar ? verse.ar : verse.en} · {num(verse.surah)}:{num(verse.ayah)} ›</Text>
+        </Pressable>)}
+      </View> : null}
+      {exactSearch.verseCount > 1 ? <Text style={[styles.searchSectionTitle, ar && styles.rtl]}>{tr("More exact matches", "نتائج مطابقة أخرى")}</Text> : null}
+      {exactSearch.verseCount === 0 && searchResults.length > 0 ? <Text style={[styles.searchSectionTitle, ar && styles.rtl]}>{tr("Broader search results · not counted", "نتائج بحث أوسع · غير محسوبة")}</Text> : null}
+    </View>
+  ) : null;
+
+  const search = (
+    <View style={styles.flex}>{topBar(tr("Search Qur’an", "البحث في القرآن"), tr("English or Arabic • Surah • Ayah • Page", "عربي أو إنجليزي • سورة • آية • صفحة"))}<View style={styles.searchInputWrap}><TextInput value={query} onChangeText={setQuery} onSubmitEditing={handleSearchNavigate} autoFocus placeholder={tr("Try mercy, الرحمة, 2:173 or Page 603", "جرّب: الرحمة، mercy، ٢:١٧٣ أو صفحة ٦٠٣")} placeholderTextColor="#8a938f" style={[styles.searchInput, ar && styles.rtl]} /><View style={styles.searchQuickRow}><Pressable onPress={() => setScreen("juz")} style={styles.searchQuick}><Text style={styles.searchQuickIcon}>❂</Text><Text style={styles.searchQuickText}>{tr("By Juz’", "حسب الجزء")}</Text></Pressable><Pressable onPress={() => setScreen("pages")} style={styles.searchQuick}><Text style={styles.searchQuickIcon}>📖</Text><Text style={styles.searchQuickText}>{tr("By Pages", "حسب الصفحة")}</Text></Pressable><Pressable onPress={() => setScreen("bookmarks")} style={styles.searchQuick}><Text style={styles.searchQuickIcon}>🔖</Text><Text style={styles.searchQuickText}>{tr("Bookmarks", "العلامات")}</Text></Pressable></View></View><FlatList<QuranSearchResult> data={searchResults} keyExtractor={(item, index) => item.kind === "surah" ? `s-${item.surah.number}-${index}` : `a-${item.ayah?.surah}-${item.ayah?.ayah}`} contentContainerStyle={styles.listContent} keyboardShouldPersistTaps="handled" ListHeaderComponent={searchHeader} ListEmptyComponent={exactPreview ? null : <Text style={styles.empty}>{query.trim() ? tr("No text matches. For direct navigation type ‘Juz 30’ or ‘Page 603’.", "لا توجد نتائج نصية. للانتقال المباشر اكتب «جزء ٣٠» أو «صفحة ٦٠٣».") : tr("Type to search", "اكتب للبحث")}</Text>} renderItem={renderSearchResult} /></View>
   );
 
   const bookmarkAyahs = bookmarks.map((key) => {
@@ -1479,6 +1528,12 @@ const styles = StyleSheet.create({
   listContent: { padding: 12, paddingBottom: 28 }, row: { minHeight: 76, borderRadius: 19, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e2ded5", padding: 12, marginBottom: 8, flexDirection: "row", alignItems: "center", gap: 11 }, numberBadge: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#edf5f1" }, numberText: { color: "#0b654f", fontWeight: "900", fontSize: 11 }, rowTitle: { color: "#173f35", fontSize: 14, fontWeight: "900" }, rowMeta: { color: "#85908b", fontSize: 9, marginTop: 3 }, rowArabic: { color: "#0b654f", fontSize: 18, writingDirection: "rtl" },
   juzRow: { minHeight: 72, borderRadius: 18, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e2ded5", padding: 11, marginBottom: 7, flexDirection: "row", alignItems: "center", gap: 10 }, juzBadge: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#0b654f", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#d9bd70" }, juzBadgeText: { color: "#fff", fontSize: 11, fontWeight: "900" }, juzPage: { color: "#8b7958", fontSize: 8, fontWeight: "800" },
   pageSearchRow: { flexDirection: "row", gap: 7, padding: 12, paddingBottom: 5 }, pageSearchInput: { flex: 1, minHeight: 48, borderRadius: 15, backgroundColor: "#fff", borderWidth: 1, borderColor: "#ded9cf", paddingHorizontal: 12, color: "#173f35", fontSize: 10 }, pageGo: { width: 72, borderRadius: 15, backgroundColor: "#0b654f", alignItems: "center", justifyContent: "center" }, pageGoText: { color: "#fff", fontSize: 9, fontWeight: "900" }, pageGrid: { padding: 10, paddingBottom: 30 }, pageGridRow: { gap: 5, marginBottom: 5 }, pageTile: { flex: 1, minHeight: 45, borderRadius: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e1ddd4", alignItems: "center", justifyContent: "center" }, pageTileText: { color: "#17483c", fontSize: 9, fontWeight: "900" },
+  searchCountCard: { backgroundColor: "#0b654f", borderRadius: 18, padding: 14, marginBottom: 8 },
+  searchCountSource: { color: "#e1f5ea", fontSize: 12, fontWeight: "600" },
+  searchCountValue: { color: "#fff", fontSize: 22, fontWeight: "800", marginVertical: 5 },
+  searchSectionTitle: { color: "#17483c", fontSize: 14, fontWeight: "800", marginVertical: 6 },
+  searchInsightText: { color: "#254d43", fontSize: 13, lineHeight: 20 },
+  searchResultLink: { color: "#0b654f", fontWeight: "800", fontSize: 13, paddingVertical: 6 },
   searchTranslation: { borderTopWidth: 1, borderTopColor: "#e5e4d9", marginTop: 8, paddingTop: 9 },
   searchTranslationSource: { color: "#786136", fontSize: 9, fontWeight: "800", marginBottom: 4 },
   searchTranslationText: { color: "#173f35", fontSize: 13, lineHeight: 19, textAlign: "left", writingDirection: "ltr" },
