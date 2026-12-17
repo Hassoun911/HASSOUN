@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { dailyIslamicContentForDate } from "./dailyIslamicContent";
 
 type Props = { locale: "en" | "ar"; date: Date; timeZone: string; todayCard: ReactNode };
+const AUTO_ADVANCE_MS = [10_000, 16_000, 16_000] as const;
 const labels = { en: ["Today", "Verse", "Hadith"], ar: ["اليوم", "الآية", "الحديث"] };
 
 export default function DailyIslamicCards({ locale, date, timeZone, todayCard }: Props) {
@@ -10,6 +11,13 @@ export default function DailyIslamicCards({ locale, date, timeZone, todayCard }:
   const daily = dailyIslamicContentForDate(date, timeZone);
   const [page, setPage] = useState(0);
   const [width, setWidth] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [interaction, setInteraction] = useState(0);
+  const [foreground, setForeground] = useState(AppState.currentState !== "background" && AppState.currentState !== "inactive");
+  const [reduceMotion, setReduceMotion] = useState(true);
+  const [screenReader, setScreenReader] = useState(true);
+  const canAutoAdvance = !reduceMotion && !screenReader;
   const scroll = useRef<ScrollView>(null);
   const currentPage = useRef(0);
 
@@ -17,9 +25,38 @@ export default function DailyIslamicCards({ locale, date, timeZone, todayCard }:
     if (width > 0) scroll.current?.scrollTo({ x: width * currentPage.current, animated: false });
   }, [width, locale]);
 
+  useEffect(() => {
+    let alive = true;
+    let motionChanged = false;
+    let readerChanged = false;
+    const appSubscription = AppState.addEventListener("change", state => setForeground(state === "active"));
+    const motionSubscription = AccessibilityInfo.addEventListener("reduceMotionChanged", value => { motionChanged = true; setReduceMotion(value); });
+    const readerSubscription = AccessibilityInfo.addEventListener("screenReaderChanged", value => { readerChanged = true; setScreenReader(value); });
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (alive && !motionChanged) setReduceMotion(value);
+    }).catch(() => {});
+    void AccessibilityInfo.isScreenReaderEnabled().then(value => {
+      if (alive && !readerChanged) setScreenReader(value);
+    }).catch(() => {});
+    return () => { alive = false; appSubscription.remove(); motionSubscription.remove(); readerSubscription.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if (width <= 0 || paused || dragging || !foreground || !canAutoAdvance) return;
+    const timer = setTimeout(() => {
+      const nextPage = (currentPage.current + 1) % labels.en.length;
+      currentPage.current = nextPage;
+      setPage(nextPage);
+      // Jump directly when looping, without sliding backwards across two cards.
+      scroll.current?.scrollTo({ x: width * nextPage, animated: nextPage !== 0 });
+    }, AUTO_ADVANCE_MS[page]);
+    return () => clearTimeout(timer);
+  }, [width, page, paused, dragging, interaction, foreground, canAutoAdvance]);
+
   function showPage(nextPage: number) {
     currentPage.current = nextPage;
     setPage(nextPage);
+    setInteraction(value => value + 1);
     scroll.current?.scrollTo({ x: width * nextPage, animated: false });
   }
 
@@ -45,6 +82,8 @@ export default function DailyIslamicCards({ locale, date, timeZone, todayCard }:
           {width <= 0 ? todayCard : (
             <ScrollView testID="home-daily-pager" ref={scroll} horizontal pagingEnabled directionalLockEnabled showsHorizontalScrollIndicator={false}
               style={[styles.physicalLTR, ar && styles.mirror]}
+              onScrollBeginDrag={() => setDragging(true)}
+              onScrollEndDrag={() => { setDragging(false); setInteraction(value => value + 1); }}
               onMomentumScrollEnd={event => {
                 const index = Math.min(2, Math.max(0, Math.round(event.nativeEvent.contentOffset.x / width)));
                 currentPage.current = index;
@@ -73,6 +112,13 @@ export default function DailyIslamicCards({ locale, date, timeZone, todayCard }:
             <View style={[styles.dot, index === page && styles.activeDot]} />
           </Pressable>
         ))}
+        {canAutoAdvance ? (
+          <Pressable testID="home-daily-autoplay" accessibilityRole="button"
+            accessibilityLabel={paused ? (ar ? "تشغيل التدوير التلقائي" : "Resume automatic rotation") : (ar ? "إيقاف التدوير التلقائي" : "Pause automatic rotation")}
+            onPress={() => setPaused(value => !value)} style={styles.autoplayButton}>
+            <Text style={styles.autoplayGlyph}>{paused ? "▶" : "Ⅱ"}</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -95,7 +141,9 @@ const styles = StyleSheet.create({
   peekMeta: { color: "#205744", fontSize: 8, fontWeight: "900" },
   peekText: { color: "#173f35", fontSize: 10, textAlign: "center", fontWeight: "800" },
   peekArrow: { color: "#205744", fontSize: 22, fontWeight: "700" },
-  dots: { flexDirection: "row", justifyContent: "center" },
+  dots: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
+  autoplayButton: { position: "absolute", end: 1, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  autoplayGlyph: { fontSize: 12, color: "#205744", fontWeight: "900" },
   dotButton: { width: 44, height: 32, justifyContent: "center", alignItems: "center" },
   dot: { width: 6, height: 6, borderRadius: 4, backgroundColor: "#9bb0a4" },
   activeDot: { width: 14, backgroundColor: "#1b5744" }

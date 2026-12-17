@@ -262,11 +262,15 @@ test("Home remembers the last layout, falls back for larger text and pulses only
   screen=render();
   assert.equal(urgent(find(screen,"home-prayer-card-asr")),true);
   assert.equal(urgent(find(screen,"home-prayer-card-fajr")),false);
-  find(screen,"home-prayer-layout-shortcut").props.onPress();
-  assert.equal(find(render(),"home-layout-picker").props.visible,true);
-  find(screen,"home-prayer-layout-five-across").props.onPress();
-  find(screen,"home-prayer-layout-stacked").props.onPress();
-  find(screen,"home-prayer-layout-five-across").props.onPress();
+  const layoutButton = () => find(render(),"home-prayer-layout-shortcut");
+  assert.equal(layoutButton().props.accessibilityLabel,"Switch to Five across");
+  layoutButton().props.onPress();
+  assert.ok(find(render(),"home-prayer-tile-asr"));
+  assert.equal(layoutButton().props.accessibilityLabel,"Switch to Stacked");
+  assert.equal(find(render(),"home-layout-picker"),undefined);
+  layoutButton().props.onPress();
+  assert.ok(find(render(),"home-prayer-card-asr"));
+  layoutButton().props.onPress();
   await new Promise(setImmediate);
   assert.deepEqual(saves,["five-across","stacked","five-across"]);
   remount();
@@ -288,7 +292,7 @@ test("Home remembers the last layout, falls back for larger text and pulses only
   fontScale=1.4;
   screen=render();
   assert.ok(find(screen,"home-prayer-card-asr"));
-  assert.equal(find(screen,"home-prayer-layout-five-across").props.accessibilityState.checked,true);
+  assert.equal(find(screen,"home-prayer-layout-shortcut").props.accessibilityLabel,"Switch to Stacked");
   assert.equal(stored,"five-across");
   find(screen,"home-prayer-week-shortcut").props.onPress();
   assert.ok(state.includes("week"));
@@ -300,31 +304,40 @@ test("Home remembers the last layout, falls back for larger text and pulses only
   assert.ok(find(render(),"home-prayer-tile-asr"));
 });
 
-test("Gallery starts on Today, peeks Verse then Hadith, and changes only on swipe or tap", () => {
+test("Gallery starts on Today, peeks Verse then Hadith, and can rotate, pause or swipe", async () => {
   const jsx = (type, props) => ({ type, props });
-  const state = [], refs = [], scrolls = [];
-  let si,ri;
+  const state = [], refs = [], scrolls = [], timers=[];
+  let si,ri,effects;
+  let appState, motion;
+  const sub={remove:()=>{}};
   const { default: Gallery } = load("src/DailyIslamicCards.tsx", {
     react: {
-      useEffect: () => {},
+      useEffect: f => effects.push(f),
       useRef: value => { const i = ri++; return refs[i] ?? (refs[i] = {current:value}); },
       useState: initial => {
         const i = si++;
         if (!(i in state)) state[i]=initial;
-        return [state[i], value => state[i]=value];
+        return [state[i], value => state[i]=typeof value==="function" ? value(state[i]) : value];
       }
     },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { StyleSheet: { create: s => s } },
+    "react-native": {
+      StyleSheet: { create: s => s },
+      AppState: {currentState:"active",addEventListener: (_,fn)=>{appState=fn;return sub;}},
+      AccessibilityInfo: {
+        isReduceMotionEnabled:async()=>false,isScreenReaderEnabled:async()=>false,
+        addEventListener:(event,fn)=>{if(event==="reduceMotionChanged")motion=fn;return sub;}
+      }
+    },
     "./dailyIslamicContent": {
       dailyIslamicContentForDate: () => ({
         ayah: { ar: "العربية", en:"Sample verse", ref:"Qur’an 2:153" },
         hadith: { ar: "العربية", en:"Sample hadith", ref:"Sahih Muslim 223" }
       })
     }
-  });
+  }, {setTimeout:(fn,delay)=>{const timer={fn,delay};timers.push(timer);return timer;},clearTimeout:t=>{t.cancelled=true;}});
   const today = {props:{testID:"test-today"}};
-  const render = (locale="en") => { si=ri=0; return Gallery({ locale, date:new Date(), timeZone:"UTC", todayCard:today }); };
+  const render = (locale="en") => { si=ri=0; effects=[]; return Gallery({ locale, date:new Date(), timeZone:"UTC", todayCard:today }); };
   let tree = render();
   assert.ok(find(tree,"test-today"));
   assert.equal(find(tree,"home-daily-next").props.accessibilityLabel,"Show Verse");
@@ -346,4 +359,39 @@ test("Gallery starts on Today, peeks Verse then Hadith, and changes only on swip
   assert.equal(find(tree,"home-daily-next").props.accessibilityLabel,"عرض اليوم");
   find(tree,"home-daily-dot-0").props.onPress();
   assert.deepEqual(scrolls,[285,0]);
+
+  render();
+  effects[1]();
+  await Promise.resolve();
+  tree=render();
+  const cleanToday=effects[2]();
+  assert.equal(timers.at(-1).delay,10000);
+  timers.at(-1).fn();
+  cleanToday();
+  tree=render();
+  assert.equal(find(tree,"home-daily-dot-1").props.accessibilityState.selected,true);
+  const cleanVerse=effects[2]();
+  assert.equal(timers.at(-1).delay,16000);
+  find(tree,"home-daily-autoplay").props.onPress();
+  cleanVerse();
+  assert.equal(timers.at(-1).cancelled,true);
+  tree=render();
+  const count = timers.length;
+  effects[2]();
+  assert.equal(timers.length,count);
+  assert.equal(find(tree,"home-daily-autoplay").props.accessibilityLabel,"Resume automatic rotation");
+  find(tree,"home-daily-autoplay").props.onPress();
+  appState("background");
+  render(); effects[2]();
+  assert.equal(timers.length,count);
+  appState("active");
+  tree=render();
+  find(tree,"home-daily-pager").props.onScrollBeginDrag();
+  render(); effects[2]();
+  assert.equal(timers.length,count);
+  find(tree,"home-daily-pager").props.onScrollEndDrag();
+  motion(true);
+  tree=render(); effects[2]();
+  assert.equal(timers.length,count);
+  assert.equal(find(tree,"home-daily-autoplay"),undefined);
 });
