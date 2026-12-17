@@ -69,6 +69,19 @@ jobs:
             a.equal(c.android.package,"ca.wopt.windsorprayertimes"); a.equal(c.android.versionCode,92);
             a.equal(c.extra.eas.projectId,"69276452-f6f2-4d13-80e8-399ab32746ff");
           '
+      - name: Verify the native widget is included in the Expo upload
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/hassoun-upload-preview"
+          npx --yes eas-cli@latest build:inspect --platform android --stage archive --profile production --output "$out" --non-interactive
+          widget=$(find "$out" -type d -path '*/modules/hassoun-widget' -print -quit)
+          test -n "$widget"
+          while IFS= read -r -d '' source; do
+            test -f "$widget/${source#modules/hassoun-widget/}" || { echo "Missing from EAS archive: $source"; exit 1; }
+          done < <(git ls-files -z -- modules/hassoun-widget/android)
+          test -s "$widget/android/src/main/res/drawable-nodpi/hassoun_widget_watermark.png"
+          test -s "$widget/android/src/main/res/layout/hassoun_prayer_widget.xml"
+          echo "Expo archive includes the native widget and watermark."
       - name: Build signed AAB using existing production credentials
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
