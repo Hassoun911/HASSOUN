@@ -319,11 +319,21 @@ async function closeWordRace(env: Env, room: RoomRow, state: GameState, players:
       increments[p.player_id] = (increments[p.player_id] ?? 0) + points;
     }
   }
-  const statements = Object.entries(increments).map(([id, points]) => env.DB.prepare("UPDATE game_players SET score=score+? WHERE room_code=? AND player_id=?").bind(points, room.code, id));
-  if (statements.length) await env.DB.batch(statements);
   state.wordRaceScores = scores; state.phase = "results"; state.endsAt = undefined;
-  if ((state.round ?? 0) >= (state.maxRounds ?? DEFAULT_ROUNDS)) await finishRoom(env, room, state);
-  else await saveState(env, room.code, "playing", state);
+  const isFinal = (state.round ?? 0) >= (state.maxRounds ?? DEFAULT_ROUNDS);
+  const statements = Object.entries(increments).map(([id, points]) => env.DB.prepare(
+    "UPDATE game_players SET score=score+? WHERE room_code=? AND player_id=? AND EXISTS (SELECT 1 FROM game_rooms WHERE code=? AND status='playing' AND state_json=?)"
+  ).bind(points, room.code, id, room.code, room.state_json));
+  statements.push(env.DB.prepare(
+    "UPDATE game_rooms SET status=?,state_json=?,updated_at=CURRENT_TIMESTAMP WHERE code=? AND status='playing' AND state_json=?"
+  ).bind(isFinal ? "finished" : "playing", JSON.stringify(state), room.code, room.state_json));
+  // D1 processes a batch transactionally; repeated review/timeout requests
+  // cannot add scores once one batch has advanced this exact state.
+  await env.DB.batch(statements);
+  if (isFinal) {
+    const saved = await roomByCode(env, room.code);
+    if (saved?.status === "finished") await finishRoom(env, saved, parseState(saved.state_json));
+  }
 }
 
 async function closePuzzle(env: Env, room: RoomRow, state: GameState) {
