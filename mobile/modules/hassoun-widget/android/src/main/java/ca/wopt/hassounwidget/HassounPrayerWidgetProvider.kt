@@ -195,11 +195,32 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
       val showBrand = isLockScreen || (!compact && fit.width >= 155 && fit.height >= 145)
       val locationInHeader = !isLockScreen && showBrand && layout == "full" && fit.width >= 280
+      val comfortableWide = !isLockScreen && layout == "full" && fit.width >= 275 &&
+        fit.height >= 155 && context.resources.configuration.fontScale <= 1.15f
+      val tallerStrip = comfortableWide && fit.width >= 310 && fit.height >= 170 &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
       bindLaunchIntent(context, views)
       if (!isLockScreen) {
         views.setInt(R.id.widget_root, "setLayoutDirection", if (locale == "ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR)
         applyTheme(views, theme)
+        if (comfortableWide) {
+          val secondarySize = if (tallerStrip) 12f else 11f
+          listOf(R.id.widget_brand_subtitle, R.id.widget_date, R.id.widget_hijri,
+            R.id.widget_next_label, R.id.widget_time_label, R.id.widget_countdown_label,
+            R.id.widget_location).forEach { id ->
+            views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, secondarySize)
+          }
+          views.setTextViewTextSize(R.id.widget_next_secondary, TypedValue.COMPLEX_UNIT_SP, secondarySize + 1f)
+          if (theme == "ivory") {
+            val readableGold = Color.rgb(115, 82, 38)
+            listOf(R.id.widget_brand_subtitle, R.id.widget_hijri, R.id.widget_next_label,
+              R.id.widget_time_label, R.id.widget_next_secondary).forEach { views.setTextColor(it, readableGold) }
+          }
+        }
+        if (tallerStrip && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          views.setViewLayoutHeight(R.id.widget_prayer_strip, 56f, TypedValue.COMPLEX_UNIT_DIP)
+        }
         views.setViewVisibility(R.id.widget_hero_art, if (showLogo) View.VISIBLE else View.GONE)
         // RemoteViews backgrounds can replace the padding set in XML.
         val density = context.resources.displayMetrics.density
@@ -320,6 +341,8 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
             compact && fit.width < 155 -> 10f
             compact && micro -> 12f
             compact -> 15f
+            tallerStrip -> 22f
+            comfortableWide -> 19f
             layout == "full" -> if (fit.width < 340) 17f else 19f
             fit.height < 150 || (layout == "vertical" && fit.height < 275) -> 12f
             else -> 15f
@@ -343,7 +366,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         val showStrip = (fit.allPrayers && showAllPrayers) || isLockScreen
         views.setViewVisibility(R.id.widget_prayer_strip, if (showStrip) View.VISIBLE else View.GONE)
         if (showStrip) {
-          bindPrayerStrip(context, views, next.day, locale, next.key, isLockScreen, theme, showArabicNames && (layout != "vertical" || fit.height >= 255 || isLockScreen), highlightNext, if (isLockScreen) "lock" else layout)
+          bindPrayerStrip(context, views, next.day, locale, next.key, isLockScreen, theme, showArabicNames && (layout != "vertical" || fit.height >= 255 || isLockScreen), highlightNext, if (isLockScreen) "lock" else layout, if (tallerStrip) 12.5f else if (comfortableWide) 10.5f else null)
         } else if (!isLockScreen && layout == "full") {
           val following = schedule?.let { findFollowingPrayer(it, next, locale) }
           if (following != null) {
@@ -418,7 +441,8 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       theme: String,
       showArabic: Boolean,
       highlightNext: Boolean,
-      layout: String
+      layout: String,
+      wideStripSp: Float?
     ) {
       val ids = listOf(R.id.widget_prayer_fajr, R.id.widget_prayer_dhuhr, R.id.widget_prayer_asr, R.id.widget_prayer_maghrib, R.id.widget_prayer_isha)
       val verticalRows = listOf(R.id.widget_prayer_fajr_row, R.id.widget_prayer_dhuhr_row, R.id.widget_prayer_asr_row, R.id.widget_prayer_maghrib_row, R.id.widget_prayer_isha_row)
@@ -472,7 +496,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
             views.setViewPadding(id, pad, pad, pad, pad)
           }
         }
-        val stripSp = if (lockScreen) 8.5f else if (layout == "vertical") 11f else 9.5f
+        val stripSp = wideStripSp ?: if (lockScreen) 8.5f else if (layout == "vertical") 11f else 9.5f
         views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, stripSp)
       }
     }
