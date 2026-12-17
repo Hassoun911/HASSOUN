@@ -154,7 +154,13 @@ export default function PrayerCardInteractionEnhancer() {
     const updateCards = () => {
       const now = windsorSeconds();
       const arabic = document.documentElement.dir === "rtl";
+      const compact = window.matchMedia("(max-width: 820px)").matches;
       document.querySelectorAll<HTMLElement>(".prayer-grid .prayer-card").forEach((card) => {
+        if (compact && card.closest(".hassoun-home-apk")) {
+          card.classList.remove("wopt-prayer-urgent");
+          card.querySelector(".wopt-card-countdown")?.remove();
+          return;
+        }
         const time = card.querySelector<HTMLTimeElement>("time[datetime]")?.dateTime || "";
         const until = time ? timeSeconds(time) - now : Number.POSITIVE_INFINITY;
         const active = card.classList.contains("active") && until > 0;
