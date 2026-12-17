@@ -81,15 +81,12 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
   const [widgetPrefs, setWidgetPrefs] = useState<HassounWidgetPreferences>(() => ({ ...HassounWidget.getPreferences(), locale }));
 
   useEffect(() => {
-    const next = { ...HassounWidget.getPreferences(), locale };
-    setWidgetPrefs(next);
-    HassounWidget.setPreferences(next);
-  }, [locale]);
-
-  useEffect(() => {
     if (page !== "widgets") return;
-    setWidgetPrefs({ ...HassounWidget.getPreferences(), locale });
-    HassounWidget.refresh();
+    let active = true;
+    void HassounWidget.loadPreferences().then(next => {
+      if (active) setWidgetPrefs({ ...next, locale });
+    });
+    return () => { active = false; };
   }, [page, locale]);
 
   const updateWidget = (patch: Partial<HassounWidgetPreferences>) => {
@@ -218,9 +215,9 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
             )}
           </View>
         </View>
-        <Text style={styles.previewHint}>{t("These controls change the preview. Choose the installed widget’s size from the iOS widget gallery if Hassoun is available there.", "تغيّر هذه الخيارات المعاينة. اختر الحجم من معرض ويدجت iOS إذا ظهر Hassoun فيه.")}</Text>
+        <Text style={styles.previewHint}>{t("Some controls are preview-only. Installed widgets use your saved countdown, location, prayer names, highlight and time size where the layout has room. Choose a size from the iOS widget gallery.", "بعض الخيارات للمعاينة فقط. تستخدم الويدجت المثبتة خيارات العد التنازلي والموقع والأسماء والتمييز وحجم الوقت حيث تتوفر مساحة. اختر الحجم من معرض ويدجت iOS.")}</Text>
 
-        <Text style={styles.sectionLabel}>{t("SHOW IN PREVIEW", "إظهار في المعاينة")}</Text>
+        <Text style={styles.sectionLabel}>{t("VISIBLE DETAILS", "التفاصيل الظاهرة")}</Text>
         {([
           ["showCountdown", t("Live countdown", "العد التنازلي المباشر")],
           ["showLogo", t("Hassoun logo", "شعار Hassoun")],

@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { requireNativeModule } from "expo-modules-core";
 import HassounPrayerWidget, { type HassounPrayerWidgetProps } from "../../src/HassounPrayerWidget";
@@ -73,7 +74,25 @@ const defaults: HassounWidgetPreferences = {
 };
 
 let iosPreferences: HassounWidgetPreferences = { ...defaults };
-let lastIosTimeline: Array<{ date: Date; props: HassounPrayerWidgetProps }> = [];
+const IOS_WIDGET_PREFS_KEY = "hassoun:ios-widget-display:v1";
+let preferenceRevision = 0;
+let preferenceWrites = Promise.resolve();
+let storedPreferences: Promise<void> | undefined;
+let lastIosInput: { schedule: string; locale: "en" | "ar"; context?: WidgetContext } | undefined;
+
+function hydrateIosPreferences() {
+  if (Platform.OS !== "ios") return Promise.resolve();
+  if (!storedPreferences) {
+    const revision = preferenceRevision;
+    storedPreferences = AsyncStorage.getItem(IOS_WIDGET_PREFS_KEY).then(raw => {
+      if (!raw || revision !== preferenceRevision) return;
+      const parsed = JSON.parse(raw) as Partial<HassounWidgetPreferences>;
+      iosPreferences = { ...defaults, ...parsed };
+    }).catch(() => undefined);
+  }
+  return storedPreferences;
+}
+
 
 const PRAYERS: PrayerKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 
@@ -101,6 +120,12 @@ function propsFor(schedule: Schedule, dateKey: string, prayer: PrayerKey, target
   return {
     locale,
     location,
+    showCountdown: iosPreferences.showCountdown,
+    showLocation: iosPreferences.showLocation,
+    showAllPrayers: iosPreferences.showAllPrayers,
+    showArabicNames: iosPreferences.showArabicNames,
+    highlightNext: iosPreferences.highlightNext,
+    timeSize: iosPreferences.timeSize,
     nextPrayer: prayerName(prayer, locale),
     nextTime: displayClock(day[prayer]),
     countdown: countdown(target, now, locale),
@@ -140,7 +165,6 @@ function syncIosWidget(scheduleJson: string, locale: "en" | "ar", context: Widge
       const entryDate = new Date(upcoming[i].target.getTime() + 1000);
       entries.push({ date: entryDate, props: propsFor(schedule, next.dateKey, next.prayer, next.target, entryDate, locale, location) });
     }
-    lastIosTimeline = entries;
     HassounPrayerWidget.updateTimeline(entries);
   } catch {}
 }
@@ -148,21 +172,38 @@ function syncIosWidget(scheduleJson: string, locale: "en" | "ar", context: Widge
 const HassounWidget = {
   available: Platform.OS === "ios" || Boolean(native),
   setPreferences(preferences: HassounWidgetPreferences) {
-    if (Platform.OS === "ios") iosPreferences = { ...preferences };
+    if (Platform.OS === "ios") {
+      preferenceRevision += 1;
+      iosPreferences = { ...preferences };
+      const snapshot = JSON.stringify(iosPreferences);
+      preferenceWrites = preferenceWrites.then(() => AsyncStorage.setItem(IOS_WIDGET_PREFS_KEY, snapshot)).catch(() => undefined);
+      if (lastIosInput) syncIosWidget(lastIosInput.schedule, lastIosInput.locale, lastIosInput.context);
+    }
     native?.setPreferences(preferences);
+  },
+  async loadPreferences(): Promise<HassounWidgetPreferences> {
+    await hydrateIosPreferences();
+    if (Platform.OS === "ios") return { ...iosPreferences };
+    return { ...defaults, ...(native?.getPreferences() ?? {}) };
   },
   getPreferences(): HassounWidgetPreferences {
     if (Platform.OS === "ios") return { ...iosPreferences };
     return { ...defaults, ...(native?.getPreferences() ?? {}) };
   },
   syncPrayerSchedule(scheduleJson: string, locale: "en" | "ar", context?: WidgetContext) {
-    if (Platform.OS === "ios") syncIosWidget(scheduleJson, locale, context);
+    if (Platform.OS === "ios") {
+      lastIosInput = { schedule: scheduleJson, locale, context };
+      const current = lastIosInput;
+      void hydrateIosPreferences().then(() => {
+        if (lastIosInput === current) syncIosWidget(scheduleJson, locale, context);
+      });
+    }
     native?.syncPrayerSchedule(scheduleJson, locale);
   },
   refresh() {
     if (Platform.OS === "ios") {
-      if (lastIosTimeline.length) HassounPrayerWidget.updateTimeline(lastIosTimeline);
-      HassounPrayerWidget.reload();
+      if (lastIosInput) syncIosWidget(lastIosInput.schedule, lastIosInput.locale, lastIosInput.context);
+      else { try { HassounPrayerWidget.reload(); } catch {} }
     }
     native?.refresh();
   },

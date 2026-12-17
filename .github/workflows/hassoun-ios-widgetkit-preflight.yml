@@ -1,0 +1,62 @@
+name: Validate Hassoun iOS WidgetKit parity (no signing)
+on:
+  push:
+    branches: [fix/ios-widgetkit-parity-92]
+    paths:
+      - '.github/workflows/hassoun-ios-widgetkit-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ios/package-lock.json
+      - run: |
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @expo/ui@57.0.8 expo-widgets@57.0.8 expo-font@57.0.1 expo-asset@57.0.10 @typescript/typescript-linux-x64@7.0.2
+          npm run typecheck
+          node --test tests/*.test.cjs tests/*.test.mjs src/quran/quran-english.test.mjs
+          node scripts/test-app-store-parity.mjs
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          bash scripts/prepare-ios-athan-sounds.sh
+          npx --no-install expo export --platform ios --output-dir "$RUNNER_TEMP/hassoun-ios-js"
+          npx --no-install expo prebuild --platform ios --clean --no-install
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          main=Path("ios/Hassoun/Hassoun.entitlements")
+          extension=Path("ios/ExpoWidgetsTarget/ExpoWidgetsTarget.entitlements")
+          group="group.ca.wopt.windsorprayertimes"
+          project=Path("ios/Hassoun.xcodeproj/project.pbxproj").read_text()
+          assert 'PRODUCT_BUNDLE_IDENTIFIER = "ca.wopt.windsorprayertimes.widgets";' in project
+          assert "ExpoWidgetsTarget.appex" in project
+          for path in (main, extension):
+              assert group in plistlib.loads(path.read_bytes())["com.apple.security.application-groups"], path
+          print("App and WidgetKit target use the existing Hassoun App Group and extension ID; this is not a signed IPA.")
+          PY
+      - name: Check whether manual WidgetKit signing is configured
+        env:
+          APPSTORE_WIDGET_PROFILE: ${{ secrets.IOS_WIDGET_PROVISION_PROFILE_BASE64 }}
+        run: |
+          if [ -n "${APPSTORE_WIDGET_PROFILE:-}" ]; then
+            echo "A widget provisioning profile is configured. Validate its identity and App Group before signing."
+          else
+            echo "No dedicated WidgetKit provisioning profile is configured for the GitHub manual signing path."
+          fi

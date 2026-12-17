@@ -41,6 +41,19 @@ const config: ExpoConfig = {
   plugins: [
     "expo-audio",
     [
+      "expo-widgets",
+      {
+        bundleIdentifier: "ca.wopt.windsorprayertimes.widgets",
+        groupIdentifier: "group.ca.wopt.windsorprayertimes",
+        widgets: [{
+          name: "HassounPrayerWidget",
+          displayName: "Hassoun Prayer Times",
+          description: "Next prayer, today's prayer times and your current prayer location.",
+          ios: { supportedFamilies: ["systemSmall", "systemMedium", "accessoryCircular", "accessoryRectangular", "accessoryInline"] }
+        }]
+      }
+    ],
+    [
       "expo-notifications",
       {
         "icon": "./assets/notification-icon.png",
