@@ -104,6 +104,8 @@ function propsFor(schedule: Schedule, dateKey: string, prayer: PrayerKey, target
     nextPrayer: prayerName(prayer, locale),
     nextTime: displayClock(day[prayer]),
     countdown: countdown(target, now, locale),
+    ...(Platform.OS === "ios" && Number.parseInt(String(Platform.Version), 10) >= 16 && target.getTime() > now.getTime()
+      ? { countdownStartMs: now.getTime(), countdownEndMs: target.getTime() } : {}),
     fajr: displayClock(day.fajr),
     dhuhr: displayClock(day.dhuhr),
     asr: displayClock(day.asr),
