@@ -116,6 +116,27 @@ function audioUrl(ayah: QuranAyah, reciterId: string) {
   return `https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/${absoluteIndex(ayah.surah, ayah.ayah) + 1}.mp3`;
 }
 
+type SharedMushafPage = { page: number; firstAyah: number; companions: number[] };
+function sharedMushafPages(pages: Array<{ page: number; surah: number; ayah: number }>, surahs: Array<{ number: number; ayahCount: number }>) {
+  const counts = new Map(surahs.map(surah => [surah.number, surah.ayahCount]));
+  const index = new Map<number, SharedMushafPage[]>();
+  pages.forEach((start, position) => {
+    const next = pages[position + 1];
+    const segments: Array<{ surah: number; firstAyah: number }> = [];
+    for (let surah = start.surah; surah <= (next?.surah ?? 114); surah += 1) {
+      const firstAyah = surah === start.surah ? start.ayah : 1;
+      const lastAyah = next?.surah === surah ? next.ayah - 1 : (counts.get(surah) ?? 0);
+      if (firstAyah <= lastAyah) segments.push({ surah, firstAyah });
+    }
+    if (segments.length < 2) return;
+    for (const segment of segments) {
+      const item = { page: start.page, firstAyah: segment.firstAyah, companions: segments.filter(other => other.surah !== segment.surah).map(other => other.surah) };
+      index.set(segment.surah, [...(index.get(segment.surah) ?? []), item]);
+    }
+  });
+  return index;
+}
+
 function pageAyahsFor(page: number, pages: Array<{ page: number; surah: number; ayah: number }>) {
   const start = pages[page - 1];
   if (!start) return [] as QuranAyah[];
@@ -174,6 +195,8 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const [query, setQuery] = useState("");
   const [pageJump, setPageJump] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [layoutPickerSurah, setLayoutPickerSurah] = useState<QuranSurah | null>(null);
+  const [layoutOverride, setLayoutOverride] = useState<"mushaf" | "focused" | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [playerVisible, setPlayerVisible] = useState(false);
   const [readerPlayChooserOpen, setReaderPlayChooserOpen] = useState(false);
@@ -211,6 +234,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
 
   const surahs = allSurahs();
   const pages = allPages();
+  const sharedPageIndex = useMemo(() => sharedMushafPages(pages, surahs), [pages, surahs]);
   const pageNumbers = useMemo(() => Array.from({ length: 604 }, (_item, index) => index + 1), []);
   const juzStarts = useMemo(() => {
     const starts: Array<{ juz: number; surah: number; ayah: number; page: number }> = [];
@@ -241,7 +265,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const selectedIsBookmarked = Boolean(selectedAyah && bookmarks.includes(refKey(selectedAyah)));
   const autoSpread = width >= 700;
   const spreadMode = appearance.bookMode === "spread" || (appearance.bookMode === "auto" && autoSpread);
-  const focusedSurah = appearance.surahLayout === "focused" ? position.surah : null;
+  const focusedSurah = (layoutOverride ?? appearance.surahLayout) === "focused" ? position.surah : null;
   const firstFocusedPage = focusedSurah ? pageForAyah(focusedSurah, 1) ?? currentPage : 1;
   const lastFocusedPage = focusedSurah ? pageForAyah(focusedSurah, readerAyahs[readerAyahs.length - 1]?.ayah ?? 1) ?? currentPage : 604;
   const pageInFocus = (page: number) => page >= firstFocusedPage && page <= lastFocusedPage;
@@ -347,13 +371,14 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     void AsyncStorage.setItem(KEYS.radioPlaylist, JSON.stringify(next));
   };
 
-  const openReader = (surah: number, ayah = 1, from: Screen = screen) => {
+  const openReader = (surah: number, ayah = 1, from: Screen = screen, layout?: "mushaf" | "focused") => {
     const target = getAyah(surah, ayah);
     if (!target) return;
     const next = { surah: target.surah, ayah: target.ayah };
     setPosition(next);
     setSelectedAyah(from === "bookmarks" ? target : null);
-    setBackTarget(from === "reader" ? "home" : from);
+    if (from !== "reader" || layout) setLayoutOverride(layout ?? null);
+    if (from !== "reader") setBackTarget(from);
     persistLast(next);
     setScreen("reader");
   };
@@ -452,6 +477,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
 
   const handleBack = () => {
     if (readerPlayChooserOpen) { setReaderPlayChooserOpen(false); return true; }
+    if (layoutPickerSurah) { setLayoutPickerSurah(null); return true; }
     if (appearanceOpen) { setAppearanceOpen(false); return true; }
     if (menuOpen) { setMenuOpen(false); return true; }
     if (screen === "home") { onBackHome(); return true; }
@@ -463,7 +489,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", handleBack);
     return () => subscription.remove();
-  }, [screen, backTarget, menuOpen, appearanceOpen]);
+  }, [screen, backTarget, menuOpen, appearanceOpen, layoutPickerSurah]);
 
   const clearAppNavTimer = () => {
     if (appNavHideTimer.current) {
@@ -862,7 +888,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   );
 
   const surahList = (
-    <View style={styles.flex}>{topBar(tr("Surahs", "السور"), tr("114 Surahs", `${num(114)} سورة`))}<FlatList data={surahs} keyExtractor={(item) => String(item.number)} contentContainerStyle={styles.listContent} renderItem={({ item }) => <Pressable onPress={() => openReader(item.number, 1, "surahs")} style={styles.row}><View style={styles.numberBadge}><Text style={styles.numberText}>{num(item.number)}</Text></View><View style={styles.topCopy}><Text style={[styles.rowTitle, ar && styles.rtl]}>{ar ? item.nameArabic : item.nameTransliterated}</Text><Text style={[styles.rowMeta, ar && styles.rtl]}>{ar ? `${num(item.ayahCount)} آية` : `${item.nameEnglish} • ${item.ayahCount} ayahs`}</Text></View><Text style={styles.rowArabic}>{item.nameArabic}</Text></Pressable>} /></View>
+    <View style={styles.flex}>{topBar(tr("Surahs", "السور"), tr("114 Surahs", `${num(114)} سورة`))}<FlatList data={surahs} keyExtractor={(item) => String(item.number)} contentContainerStyle={styles.listContent} renderItem={({ item }) => <Pressable onPress={() => openReader(item.number, 1, "surahs")} style={styles.row}><View style={styles.numberBadge}><Text style={styles.numberText}>{num(item.number)}</Text></View><View style={styles.topCopy}><Text style={[styles.rowTitle, ar && styles.rtl]}>{ar ? item.nameArabic : item.nameTransliterated}</Text><Text style={[styles.rowMeta, ar && styles.rtl]}>{ar ? `${num(item.ayahCount)} آية` : `${item.nameEnglish} • ${item.ayahCount} ayahs`}</Text></View>{sharedPageIndex.has(item.number) ? <Pressable accessibilityRole="button" accessibilityLabel={tr("Shared Mushaf pages for " + item.nameTransliterated, "الصفحات المشتركة لسورة " + item.nameArabic)} onPress={(event) => { event.stopPropagation(); setLayoutPickerSurah(item); }} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#0b654f", fontSize: 19 }}>◫</Text><Text style={{ color: "#0b654f", fontSize: 9 }}>{tr("Shared", "مشتركة")}</Text></Pressable> : null}<Text style={styles.rowArabic}>{item.nameArabic}</Text></Pressable>} /></View>
   );
 
   const juzList = (
@@ -1031,7 +1057,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const reader = readerSurah ? (
     <View style={styles.flex}>
       {topBar(ar ? readerSurah.nameArabic : readerSurah.nameTransliterated, tr(`Page ${currentPage} • Juz ${currentJuz}`, `الصفحة ${num(currentPage)} • الجزء ${num(currentJuz)}`))}
-      {audioPrefs.readerMode === "mushaf" ? (
+      {(audioPrefs.readerMode === "mushaf" || layoutOverride !== null) ? (
         <View
           style={styles.readerBody}
           onTouchStart={(event) => { handleReaderSurfaceTouchStart(event); handleVerticalTouchStart(event); }}
@@ -1165,6 +1191,32 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
       ) : null}
       {screen === "reader" && playerVisible && !selectedAyah && !menuOpen && !appearanceOpen ? miniPlayer : null}
       {menu}
+      <Modal visible={layoutPickerSurah !== null} transparent animationType="fade" onRequestClose={() => setLayoutPickerSurah(null)}>
+        <View style={styles.readerPlayChooserShade}>
+          <View style={styles.readerPlayChooserCard}>
+            <Text accessibilityRole="header" style={styles.rowTitle}>{tr("Shared Mushaf pages", "صفحات المصحف المشتركة")}</Text>
+            {layoutPickerSurah ? <ScrollView style={{ maxHeight: 460 }} keyboardShouldPersistTaps="handled">
+              {(sharedPageIndex.get(layoutPickerSurah.number) ?? []).map(choice => {
+                const name = (surah: number) => {
+                  const info = getSurah(surah);
+                  return (ar ? info?.nameArabic : info?.nameTransliterated) ?? num(surah);
+                };
+                const open = (layout: "mushaf" | "focused") => {
+                  setLayoutPickerSurah(null);
+                  openReader(layoutPickerSurah.number, choice.firstAyah, "surahs", layout);
+                };
+                return <View key={choice.page} style={{ marginBottom: 18 }}>
+                  <Text style={[styles.rowTitle, ar && styles.rtl]}>{tr("Page " + choice.page, "صفحة " + num(choice.page))}</Text>
+                  <Text style={[styles.rowMeta, ar && styles.rtl]}>{choice.companions.map(name).join(ar ? "، " : ", ")}</Text>
+                  <Pressable accessibilityRole="button" style={styles.primary} onPress={() => open("focused")}><Text style={styles.primaryText}>{tr("Read this surah only", "قراءة هذه السورة فقط")}</Text></Pressable>
+                  <Pressable accessibilityRole="button" style={styles.readerPlayChooserCancel} onPress={() => open("mushaf")}><Text style={styles.readerPlayChooserCancelText}>{tr("Open the shared Mushaf page", "فتح صفحة المصحف المشتركة")}</Text></Pressable>
+                </View>;
+              })}
+            </ScrollView> : null}
+            <Pressable accessibilityRole="button" onPress={() => setLayoutPickerSurah(null)} style={styles.readerPlayChooserCancel}><Text style={styles.readerPlayChooserCancelText}>{tr("Cancel", "إلغاء")}</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal visible={readerPlayChooserOpen} transparent animationType="fade" onRequestClose={() => setReaderPlayChooserOpen(false)}>
         <View style={styles.readerPlayChooserShade}>
           <View style={styles.readerPlayChooserCard}>
@@ -1197,7 +1249,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
           </View>
         </View>
       </Modal>
-      <ReaderSettingsSheet visible={appearanceOpen} locale={locale} appearance={appearance} setAppearance={setAppearance} reset={resetAppearance} onDone={() => setAppearanceOpen(false)} />
+      <ReaderSettingsSheet visible={appearanceOpen} locale={locale} appearance={appearance} setAppearance={(next) => { setLayoutOverride(null); setAppearance(next); }} reset={() => { setLayoutOverride(null); resetAppearance(); }} onDone={() => setAppearanceOpen(false)} />
     </View>
   );
 }

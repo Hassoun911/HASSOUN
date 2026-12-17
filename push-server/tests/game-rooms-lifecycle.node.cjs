@@ -74,5 +74,45 @@ test("Five game types complete through the normal room API", async () => {
  await act("puzzle_answer",a,{answer:"guess"});
  assert.equal((await act("puzzle_answer",b,{answer:"guess"})).state.phase,"results");
  assert.notDeepEqual((await act("next")).state.puzzle.clue,puzzle.clue);
+ // Complete five real rounds per game using the expanded banks.
+ for (const type of ["trivia","imposter","clue","wordrace","wordpuzzle"]) {
+   await create(type, "hard", true);
+   if (type === "imposter") await api("/join",{code,playerId:c,playerName:"Third"});
+   let round=await act("start");
+   const prompts=new Set();
+   for (let n=1;n<=5;n++) {
+     assert.equal(round.state.round,n);
+     if (type==="trivia") {
+       prompts.add(round.state.question.prompt.en);
+       await Promise.all([act("answer",a,{answer:0}),act("answer",b,{answer:1})]);
+     } else if (type==="imposter") {
+       const views=await Promise.all([get(a),get(b),get(c)]);
+       prompts.add(views.find(view=>view.private.word).private.word.en);
+       await Promise.all([act("vote",a,{targetPlayerId:b}),act("vote",b,{targetPlayerId:c}),act("vote",c,{targetPlayerId:b})]);
+     } else if (type==="clue") {
+       const active=round.state.activePlayerId;
+       prompts.add((await get(active)).private.word.en);
+       await act("clue_skip",active);
+     } else if (type==="wordrace") {
+       prompts.add(round.state.letter.en);
+       await Promise.all([act("wordrace_submit",a,{answers:{}}),act("wordrace_submit",b,{answers:{}})]);
+       if(n===1){
+         assert.equal((await get()).state.phase,"review");
+         const now=Date.now;
+         try { Date.now=()=>now()+46_000; assert.equal((await get()).state.phase,"results"); }
+         finally { Date.now=now; }
+       } else await act("wordrace_review",a,{rejected:{}});
+     } else {
+       prompts.add(round.state.puzzle.clue.en);
+       assert.deepEqual(round.state.puzzle,(await get(b)).state.puzzle);
+       await Promise.all([act("puzzle_answer",a,{answer:"one"}),act("puzzle_answer",b,{answer:"two"})]);
+     }
+     assert.equal((await get()).state.phase,"results");
+     if(n<5) round=await act("next");
+   }
+   assert.equal(prompts.size,5,type+" repeated a prompt within a match");
+   assert.equal((await get()).status,"finished");
+   assert.equal(db.prepare("SELECT rounds_played FROM game_results WHERE room_code=?").get(code).rounds_played,5);
+ }
  db.close();
 });

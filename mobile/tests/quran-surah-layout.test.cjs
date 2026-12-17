@@ -19,9 +19,9 @@ const compileBody = s => transformSync(s, { filename: "fixture.ts", configFile: 
 const fragment = source.slice(source.indexOf("  const focusedSurah ="), source.indexOf("  const activeAyahOnVisiblePage"));
 const pageAyahsSrc = source.slice(source.indexOf("function pageAyahsFor("), source.indexOf("function pageSegmentsFor("));
 const pageAyahsFor = new Function("absoluteIndex", "getSurahAyahs", compileBody(pageAyahsSrc) + "; return pageAyahsFor;")(data.absoluteIndex, data.getSurahAyahs);
-const getView = new Function("position", "appearance", "spreadMode", "currentPage", "readerAyahs", "pageForAyah", "pageAyahsFor", "pages", compileBody(fragment) + "; return { visibleReaderPages, readerPageAyahs };");
+const getView = new Function("layoutOverride", "position", "appearance", "spreadMode", "currentPage", "readerAyahs", "pageForAyah", "pageAyahsFor", "pages", compileBody(fragment) + "; return { visibleReaderPages, readerPageAyahs };");
 const view = (surah, ayah, surahLayout, spreadMode) => getView(
-  { surah, ayah }, { surahLayout }, spreadMode, data.pageForAyah(surah, ayah), data.getSurahAyahs(surah),
+  null, { surah, ayah }, { surahLayout }, spreadMode, data.pageForAyah(surah, ayah), data.getSurahAyahs(surah),
   data.pageForAyah, pageAyahsFor, data.allPages()
 );
 const refs = xs => Array.from(xs, v => [v.surah, v.ayah]);
@@ -47,4 +47,21 @@ test("Focused reading keeps continuation pages in long surahs", () => {
     assert.ok(long.readerPageAyahs(page).every(v => v.surah === 2));
   }
   assert.deepEqual(Array.from(view(114, 6, "focused", true).visibleReaderPages), [604]);
+});
+test("Index links every actual shared page to its companion surahs and starting ayah", () => {
+  const sharedSource = source.slice(source.indexOf("type SharedMushafPage"), source.indexOf("function pageAyahsFor("));
+  const buildIndex = new Function("absoluteIndex", compileBody(sharedSource) + "; return sharedMushafPages;")(data.absoluteIndex);
+  const index = buildIndex(data.allPages(), data.allSurahs());
+  assert.equal(index.has(1), false);
+  const tin = index.get(95).find(v=>v.page===597);
+  const alaq = index.get(96).find(v=>v.page===597);
+  assert.ok(tin.companions.includes(96));
+  assert.ok(alaq.companions.includes(95));
+  assert.equal(data.pageForAyah(95, tin.firstAyah),597);
+  assert.equal(data.pageForAyah(96, alaq.firstAyah),597);
+  const lastPage = index.get(114).find(v=>v.page===604);
+  assert.ok(lastPage.companions.includes(112) && lastPage.companions.includes(113));
+  assert.equal(data.pageForAyah(114,lastPage.firstAyah),604);
+  assert.match(source,/openReader\(layoutPickerSurah.number, choice.firstAyah, "surahs", layout\)/);
+  assert.match(source,/layoutOverride \?\? appearance.surahLayout/);
 });
