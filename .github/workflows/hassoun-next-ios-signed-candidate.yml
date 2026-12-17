@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: hassoun-ios-parity-candidate
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   signed-iphone-ipa:
@@ -29,7 +29,7 @@ jobs:
       CI: '1'
       NODE_ENV: production
       IOS_APP_VERSION: '1.0.46'
-      IOS_BUILD_NUMBER: '2026121701'
+      IOS_BUILD_NUMBER: '2026121702'
       IOS_BUNDLE_ID: 'ca.wopt.windsorprayertimes'
       IOS_TEAM_ID: 'WZ49WVUVU4'
     steps:
@@ -197,6 +197,10 @@ jobs:
           grep -q 'hassoun_fajr_athan.wav' app.config.ts
           grep -q 'shared-mushaf-cancel' src/quran/QuranV3.tsx
           grep -q 'five-across' src/HomePrayerPanel.tsx
+          grep -q 'ios-display-exit' src/IosPrayerDisplay.tsx
+          grep -q 'ios-display-full-width-clock' src/IosPrayerDisplay.tsx
+          grep -q 'AUTO_ADVANCE_MS' src/DailyIslamicCards.tsx
+          grep -q 'ISLAMIC_PRACTICE_BANK' src/islamicQuiz.ts
           grep -q 'Sadaqa Jaria' src/HassounSplashAnimation.tsx
           npm run typecheck
           npm run quran:data
