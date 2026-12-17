@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { PrayerAlertPreferences } from "./alertPreferences";
+import { islamicDateLabelForEvent, islamicEventCountdown, type IslamicEventOccurrence } from "./islamicEvents";
 import DailyIslamicCards from "./DailyIslamicCards";
 import type { LoadedPrayerTimes } from "./prayerData";
 import { addDateDays, dateKeyInZone, formatPrayerTime, localToDateInZone } from "./time";
@@ -37,6 +38,9 @@ type Props = {
   onMenu: () => void;
   onToggleLocale: () => void;
   onOpenQibla: () => void;
+  onOpenEvents: () => void;
+  nextIslamicEvent: IslamicEventOccurrence | null;
+  nextIslamicDays: number | null;
   onOpenAlerts: () => void;
   onOpenEmailAlerts?: () => void;
   onToggleAlerts: (enabled: boolean) => void;
@@ -111,6 +115,9 @@ export default function HomePrayerPage({
   onMenu,
   onToggleLocale,
   onOpenQibla,
+  onOpenEvents,
+  nextIslamicEvent,
+  nextIslamicDays,
   onOpenEmailAlerts,
   onTogglePrayerAudio
 }: Props) {
@@ -369,6 +376,23 @@ ${distance}`;
         </View>
       </Modal>
 
+      {nextIslamicEvent && nextIslamicDays !== null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={locale === "ar" ? "يفتح التقويم الإسلامي" : "Opens the Islamic Calendar"}
+          onPress={onOpenEvents}
+          style={({ pressed }) => [styles.homeEventCard, pressed && styles.homeEventPressed]}
+        >
+          <View style={styles.homeEventHeader}>
+            <Text style={styles.homeEventLabel}>{locale === "ar" ? "المناسبة الإسلامية القادمة" : "NEXT ISLAMIC EVENT"}</Text>
+            <Text style={styles.homeEventCountdown}>{islamicEventCountdown(nextIslamicDays, locale)}{nextIslamicDays > 0 ? locale === "ar" ? " متبقي" : " left" : ""}</Text>
+          </View>
+          <Text style={styles.homeEventTitle}>{nextIslamicEvent.emoji} {nextIslamicEvent.name[locale]}</Text>
+          <Text style={styles.homeEventDate}>{new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(`${nextIslamicEvent.dateKey}T12:00:00Z`))} • {islamicDateLabelForEvent(nextIslamicEvent, locale)}</Text>
+          <Text style={styles.homeEventNote}>{nextIslamicEvent.note?.[locale] ?? (locale === "ar" ? "التواريخ الهجرية تقديرية" : "Estimated Hijri date")}</Text>
+        </Pressable>
+      ) : null}
+
       <Pressable onPress={onOpenQibla} style={styles.qiblaCard}>
         <View style={styles.qiblaIconShell}><Text style={styles.qiblaIcon}>🕋</Text></View>
         <View style={styles.qiblaCopy}><Text style={styles.qiblaEyebrow}>{locale === "ar" ? "اتجاه القبلة" : "QIBLA DIRECTION"}</Text><Text style={styles.qiblaTitle}>{locale === "ar" ? "افتح بوصلة القبلة" : "Open the Qibla compass"}</Text><Text style={styles.qiblaText}>{context?.location.label || ""}</Text></View>
@@ -516,6 +540,14 @@ const styles = StyleSheet.create({
   audioTextMuted: { color: "#8a918e" },
   audioTextActive: { color: "#fff" },
   empty: { color: "#75827d", paddingVertical: 30 },
+  homeEventCard: { marginTop: 16, borderRadius: 22, padding: 14, backgroundColor: "#eff5ee", borderColor: "#d9e5db", borderWidth: 1 },
+  homeEventPressed: { opacity: 0.8 },
+  homeEventHeader: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 5 },
+  homeEventLabel: { color: "#55695e", fontSize: 10, letterSpacing: 0.5, fontWeight: "800" },
+  homeEventCountdown: { color: "#214f3e", backgroundColor: "#dceadf", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, fontSize: 11, fontWeight: "800" },
+  homeEventTitle: { color: "#173f35", fontSize: 18, fontWeight: "900", marginTop: 4 },
+  homeEventDate: { color: "#3f5f52", fontSize: 12, marginTop: 3 },
+  homeEventNote: { color: "#55695e", fontSize: 10, marginTop: 4 },
   qiblaCard: { marginTop: 16, borderRadius: 23, backgroundColor: "#fff", borderWidth: 1, borderColor: "#dedfd9", padding: 15, flexDirection: "row", alignItems: "center", gap: 12 },
   qiblaIconShell: { width: 52, height: 52, borderRadius: 17, backgroundColor: "#edf3ef", alignItems: "center", justifyContent: "center" },
   qiblaIcon: { fontSize: 26 },
