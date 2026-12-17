@@ -28,6 +28,7 @@ import AboutHassounPage from "./AboutHassounPage";
 import PrayerCalculationSettingsPage from "./PrayerCalculationSettingsPage";
 import ConnectDisplayPage from "./ConnectDisplayPage";
 import MasjidDisplayPage from "./MasjidDisplayPage";
+import PrayerWidgetPreview, { type WidgetPreviewSchedule } from "./PrayerWidgetPreview";
 
 type SettingsPage = "root" | "about" | "guide" | "contact" | "privacy" | "terms" | "data" | "permissions" | "widgets" | "calculation" | "displays" | "connectDisplay" | "masjidDisplay" | "voiceAssistants";
 
@@ -37,6 +38,7 @@ type Props = {
   onOpenAlerts: () => void;
   onOpenWallDisplays: () => void;
   onOpenEmailAlerts?: () => void;
+  widgetPreview?: WidgetPreviewSchedule;
 };
 
 const PUBLIC_BASE = "https://hassoun.app";
@@ -76,7 +78,7 @@ function LegalCard({ title, children }: { title: string; children: React.ReactNo
   return <View style={styles.legalCard}><Text style={styles.legalTitle}>{title}</Text><View style={styles.legalBody}>{children}</View></View>;
 }
 
-export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOpenWallDisplays, onOpenEmailAlerts }: Props) {
+export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOpenWallDisplays, onOpenEmailAlerts, widgetPreview }: Props) {
   const ar = locale === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const systemColorScheme = useColorScheme();
@@ -250,8 +252,6 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
     const effectivePreviewTheme: HassounWidgetTheme = widgetPrefs.appearance === "light" ? "ivory" : widgetPrefs.appearance === "dark" ? "midnight" : systemColorScheme === "dark" ? "midnight" : "ivory";
     const previewTheme = WIDGET_THEME_META[effectivePreviewTheme];
     const widgetLogo = require("../assets/hassoun-logo.png");
-    const previewTimeSize = widgetPrefs.timeSize === "xlarge" ? 28 : widgetPrefs.timeSize === "large" ? 23 : widgetPrefs.timeSize === "medium" ? 19 : 16;
-    const previewPrayerSize = widgetPrefs.focus === "next" ? 29 : widgetPrefs.focus === "balanced" ? 25 : 21;
     return (
       <ScrollView style={styles.flex} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <BackHeader title={t("Widgets", "الويدجت")} onBack={() => setPage("root")} />
@@ -299,36 +299,8 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
         </View>
 
         <Text style={styles.sectionLabel}>{t("LIVE PREVIEW", "معاينة مباشرة")}</Text>
-        <View style={styles.previewStage}>
-          <View style={[
-            styles.widgetRichPreview,
-            widgetPrefs.layout === "vertical" && styles.widgetRichPreviewVertical,
-            widgetPrefs.layout === "square" && styles.widgetRichPreviewSquare,
-            widgetPrefs.layout === "slim" && styles.widgetRichPreviewSlim,
-            { backgroundColor: previewTheme.bg, borderColor: previewTheme.border }
-          ]}>
-            <View pointerEvents="none" style={styles.previewIslamicPattern}><Text style={[styles.previewPatternText, { color: previewTheme.accent }]}>✦  ◇  ✦  ◇  ✦  ◇  ✦</Text><Text style={[styles.previewPatternMosque, { color: previewTheme.muted }]}>⌒⌒  ◇  ⌒⌒  ◇  ⌒⌒</Text></View>
-            <View style={styles.previewHeaderRow}>
-              {widgetPrefs.showLogo ? <Image source={widgetLogo} style={styles.previewLogo} resizeMode="contain" /> : null}
-              <View style={styles.previewBrandBlock}><Text style={[styles.previewBrand, { color: previewTheme.fg }]}>HASSOUN</Text><Text style={[styles.previewTiny, { color: previewTheme.muted }]}>PRAYER TIMES • WINDSOR</Text></View>
-              {widgetPrefs.layout !== "slim" && <Text style={[styles.previewTiny, { color: previewTheme.muted }]}>Mon, Aug 17</Text>}
-            </View>
-            {widgetPrefs.layout === "slim" ? (
-              <View style={styles.slimPreviewRow}><Text style={[styles.slimPrayer, { color: previewTheme.fg }]}>Dhuhr</Text><Text style={[styles.slimTime, { color: previewTheme.accent }]}>1:36 p.m.</Text><Text style={[styles.slimCountdown, { color: previewTheme.fg }]}>50:34</Text></View>
-            ) : (
-              <>
-                <View style={styles.previewPrayerRow}><View style={styles.previewSide}><Text style={[styles.previewTiny, { color: previewTheme.accent }]}>NEXT PRAYER</Text><Text style={[styles.previewPrayer, { color: previewTheme.fg, fontSize: previewPrayerSize }]}>Dhuhr</Text>{widgetPrefs.showArabicNames ? <Text style={[styles.previewArabic, { color: previewTheme.muted }]}>الظهر</Text> : null}</View>{widgetPrefs.showCountdown ? <View style={[styles.previewCountdownCenter, widgetPrefs.countdownStyle === "circle" && styles.previewCountdownCircle, widgetPrefs.countdownStyle === "pill" && styles.previewCountdownPill, { borderColor: previewTheme.accent }]}><Text style={[styles.previewCountdownBig, { color: widgetPrefs.countdownStyle === "circle" ? "#173f35" : previewTheme.accent }]}>50:34</Text><Text style={[styles.previewCountdownLabel, { color: widgetPrefs.countdownStyle === "circle" ? "#31564b" : previewTheme.muted }]}>LEFT</Text></View> : null}<View style={[styles.previewTimeBlock, styles.previewSide]}><Text style={[styles.previewTiny, { color: previewTheme.muted }]}>ADHAN</Text><Text style={[styles.previewTime, { color: previewTheme.fg, fontSize: previewTimeSize }]}>1:36 p.m.</Text></View></View>
-                {widgetPrefs.showHijri && <Text style={[styles.previewMeta, { color: previewTheme.muted }]}>Rabiʿ I 4, 1448 AH</Text>}
-                {(widgetPrefs.layout === "full" || widgetPrefs.layout === "vertical") && widgetPrefs.showAllPrayers && (
-                  <View style={widgetPrefs.layout === "vertical" ? styles.previewPrayerListVertical : styles.previewPrayerList}>
-                    {["Fajr 5:06", "● Dhuhr 1:36", "Asr 5:26", "Maghrib 8:32", "Isha 9:55"].map((item) => <Text key={item} style={[styles.previewPrayerChip, { color: item.startsWith("●") ? previewTheme.accent : previewTheme.fg, borderColor: previewTheme.muted }]}>{item}</Text>)}
-                  </View>
-                )}
-              </>
-            )}
-          </View>
-        </View>
-        <Text style={styles.previewHint}>{t("The preview changes immediately. After adding the widget, resize it on your Home screen to match the selected shape.", "تتغير المعاينة فوراً. بعد إضافة الويدجت غيّر حجمه على الشاشة الرئيسية ليتناسب مع الشكل المختار.")}</Text>
+        <PrayerWidgetPreview preferences={widgetPrefs} theme={previewTheme} logo={widgetLogo} schedule={widgetPreview} />
+        <Text style={styles.previewHint}>{t("Preview uses your current prayer schedule at a sample size. Your launcher adjusts the widget to the space on your Home screen.", "تستخدم المعاينة مواقيتك الحالية بحجم تقريبي. يتغير تصميم الويدجت حسب المساحة المتاحة على الشاشة الرئيسية.")}</Text>
 
         <Text style={styles.sectionLabel}>{t("SHOW ON WIDGET", "إظهار على الويدجت")}</Text>
         {([
@@ -363,10 +335,7 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
         <Pressable onPress={() => HassounWidget.refresh()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>↻ {t("Refresh widgets", "تحديث الويدجت")}</Text></Pressable>
 
         <LegalCard title={t("🔒 Lock-screen widget", "🔒 ويدجت شاشة القفل") }>
-          <View style={styles.lockPreview}>
-            <View style={styles.lockPreviewTop}><Image source={widgetLogo} style={styles.lockPreviewLogo} resizeMode="contain" /><View><Text style={styles.lockPreviewBrand}>HASSOUN</Text><Text style={styles.lockPreviewSub}>NEXT PRAYER</Text></View><Text style={styles.lockPreviewTime}>Dhuhr  •  1:36</Text></View>
-            <View style={styles.lockPrayerRow}>{["Fajr 5:06", "● Dhuhr 1:36", "Asr 5:26", "Maghrib 8:32", "Isha 9:55"].map((item) => <Text key={item} style={[styles.lockPrayerText, item.startsWith("●") && styles.lockPrayerActive]}>{item}</Text>)}</View>
-          </View>
+          <PrayerWidgetPreview preferences={widgetPrefs} theme={previewTheme} logo={widgetLogo} schedule={widgetPreview} lockScreen />
           <Text style={styles.legalText}>{t("Hassoun now includes a second widget named ‘Hassoun Lock Screen — Transparent’. It has no solid background and is designed specifically for LockStar / compatible lock-screen widget hosts.", "يتضمن Hassoun الآن ويدجت ثانياً باسم «Hassoun Lock Screen — Transparent» بدون خلفية صلبة ومصمم خصيصاً لـ LockStar وشاشات القفل المتوافقة.")}</Text>
           <Text style={styles.legalText}>{t("Samsung’s built-in Brief widget list does not show every third-party app. On Samsung, install Good Lock, open LockStar, edit the Lock screen, choose Add widget, then select Hassoun Lock Screen — Transparent.", "قائمة Brief Widgets في Samsung لا تعرض كل تطبيقات الطرف الثالث. على Samsung ثبّت Good Lock ثم افتح LockStar وعدّل شاشة القفل واختر Add widget ثم Hassoun Lock Screen — Transparent.")}</Text>
           <Pressable onPress={() => Linking.openURL("samsungapps://ProductDetail/com.samsung.android.goodlock").catch(() => Linking.openURL("https://galaxystore.samsung.com/detail/com.samsung.android.goodlock"))} style={styles.inlineButton}><Text style={styles.inlineButtonText}>Samsung Good Lock / LockStar ›</Text></Pressable>
@@ -494,41 +463,7 @@ const styles = StyleSheet.create({
   layoutMockLine: { width: "65%", height: 3, borderRadius: 2, backgroundColor: "#0b7057" },
   layoutTitle: { color: "#173f35", fontSize: 12, fontWeight: "900", marginTop: 7, textAlign: "center" },
   layoutNote: { color: "#7d8a85", fontSize: 10, lineHeight: 14, textAlign: "center", marginTop: 3 },
-  previewStage: { alignItems: "center", marginBottom: 6 },
-  previewIslamicPattern: { position: "absolute", top: 5, left: 4, right: 4, bottom: 4, opacity: .16, justifyContent: "space-between", overflow: "hidden" }, previewPatternText: { fontSize: 22, letterSpacing: 8, textAlign: "center" }, previewPatternMosque: { fontSize: 20, letterSpacing: 7, textAlign: "center", marginBottom: 4 },
-  widgetRichPreview: { width: "100%", minHeight: 184, borderRadius: 25, borderWidth: 1, padding: 14 },
-  widgetRichPreviewSquare: { width: 250, minHeight: 250 },
-  widgetRichPreviewVertical: { width: 220, minHeight: 350 },
-  widgetRichPreviewSlim: { width: "100%", minHeight: 88, paddingVertical: 10 },
-  previewHeaderRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  previewLogo: { width: 42, height: 42 },
-  previewBrandBlock: { flex: 1 },
-  previewBrand: { fontSize: 11, fontWeight: "900" },
-  previewTiny: { fontSize: 9, fontWeight: "800" },
-  previewPrayerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12, gap: 6 }, previewSide: { flex: 1 }, previewCountdownCenter: { minWidth: 64, minHeight: 48, borderRadius: 20, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }, previewCountdownCircle: { width: 66, height: 66, borderRadius: 33, backgroundColor: "#F2E0A8" }, previewCountdownPill: { minWidth: 76, minHeight: 42, borderRadius: 22, backgroundColor: "rgba(0,0,0,.12)" }, previewCountdownBig: { fontSize: 11, fontWeight: "900" }, previewCountdownLabel: { fontSize: 8, fontWeight: "900", marginTop: 1 },
-  previewPrayer: { fontSize: 27, fontWeight: "900" },
-  previewArabic: { fontSize: 10, marginTop: 1 },
-  previewTimeBlock: { alignItems: "flex-end" },
-  previewTime: { fontSize: 18, fontWeight: "900" },
-  previewCountdown: { fontSize: 9, fontWeight: "900", marginTop: 4 },
-  previewMeta: { fontSize: 10, marginTop: 6 },
-  previewPrayerList: { flexDirection: "row", gap: 4, marginTop: 12 },
-  previewPrayerListVertical: { gap: 5, marginTop: 12 },
-  previewPrayerChip: { flex: 1, borderWidth: 1, borderRadius: 9, paddingVertical: 7, paddingHorizontal: 4, textAlign: "center", fontSize: 9, fontWeight: "900" },
-  slimPreviewRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 7 },
-  slimPrayer: { fontSize: 18, fontWeight: "900" },
-  slimTime: { fontSize: 15, fontWeight: "900" },
-  slimCountdown: { fontSize: 11, fontWeight: "900" },
   previewHint: { color: "#74817c", fontSize: 11, lineHeight: 16, marginBottom: 8 },
-  lockPreview: { borderRadius: 18, backgroundColor: "#566A79", padding: 11, marginBottom: 5 },
-  lockPreviewTop: { flexDirection: "row", alignItems: "center", gap: 7 },
-  lockPreviewLogo: { width: 32, height: 32 },
-  lockPreviewBrand: { color: "#F4D26F", fontSize: 9, fontWeight: "900" },
-  lockPreviewSub: { color: "#fff", fontSize: 8, fontWeight: "800" },
-  lockPreviewTime: { color: "#fff", fontSize: 10, fontWeight: "900", marginLeft: "auto" },
-  lockPrayerRow: { flexDirection: "row", gap: 4, marginTop: 9 },
-  lockPrayerText: { flex: 1, color: "#fff", borderWidth: 1, borderColor: "#55FFFFFF", borderRadius: 7, paddingVertical: 6, textAlign: "center", fontSize: 8, fontWeight: "900" },
-  lockPrayerActive: { color: "#F4D26F", borderColor: "#F4D26F" },
   toggleRow: { minHeight: 58, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 17, borderWidth: 1, borderColor: "#e2dfd7", paddingHorizontal: 14, marginBottom: 7 },
   toggleLabel: { color: "#264b41", fontSize: 12, fontWeight: "800" }, optionGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 8 }, optionChip: { minWidth: "22%", flexGrow: 1, minHeight: 43, borderRadius: 14, backgroundColor: "#fff", borderWidth: 1, borderColor: "#dedbd3", alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }, optionChipActive: { backgroundColor: "#0b654f", borderColor: "#0b654f" }, optionChipText: { color: "#53645e", fontSize: 10.5, fontWeight: "900", textAlign: "center" }, optionChipTextActive: { color: "#fff" },
   primaryButton: { minHeight: 52, backgroundColor: "#0b654f", borderRadius: 17, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, marginTop: 10 },

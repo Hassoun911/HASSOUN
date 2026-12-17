@@ -688,7 +688,11 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     </ScrollView>
   );
 
-  const moreScreen = <SettingsHub locale={locale} onToggleLocale={toggleLocale} onOpenAlerts={() => setActiveTab("alerts")} onOpenWallDisplays={() => setRemoteControllerOpen(true)} onOpenEmailAlerts={onOpenEmailAlerts} />;
+  const nextIndex = next ? PRAYER_KEYS.indexOf(next.prayer) : -1;
+  const followingKey = nextIndex < 0 ? undefined : PRAYER_KEYS[(nextIndex + 1) % PRAYER_KEYS.length];
+  const followingDay = next && (nextIndex === PRAYER_KEYS.length - 1 ? addDateDays(next.dateKey, 1) : next.dateKey);
+  const followingTime = followingDay && followingKey ? prayerTimes[followingDay]?.[followingKey] : undefined;
+  const moreScreen = <SettingsHub locale={locale} onToggleLocale={toggleLocale} onOpenAlerts={() => setActiveTab("alerts")} onOpenWallDisplays={() => setRemoteControllerOpen(true)} onOpenEmailAlerts={onOpenEmailAlerts} widgetPreview={{ now, next, day: next ? prayerTimes[next.dateKey] : undefined, following: followingKey && followingTime ? { prayer: followingKey, time: followingTime } : undefined }} />;
 
   const body = isMasjidTv ? masjidTvScreen : tabletWallScreen ?? (activeTab === "quran"
     ? <Quran locale={locale} onBackHome={() => { setQuranAppNavVisible(true); setQuranOwnsAudioSurface(false); setActiveTab("home"); }} onAppNavVisibilityChange={setQuranAppNavVisible} onLocalAudioSurfaceChange={setQuranOwnsAudioSurface} />
