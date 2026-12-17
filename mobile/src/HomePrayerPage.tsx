@@ -1,3 +1,4 @@
+import { NextPrayerSlider } from "./NextPrayerSlider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -138,15 +139,6 @@ function nextPrayer(context: LoadedPrayerTimes, now: Date) {
   return null;
 }
 
-function countdownParts(total: number) {
-  const seconds = Math.max(0, Math.floor(total));
-  return {
-    h: String(Math.floor(seconds / 3600)).padStart(2, "0"),
-    m: String(Math.floor((seconds % 3600) / 60)).padStart(2, "0"),
-    s: String(seconds % 60).padStart(2, "0")
-  };
-}
-
 function hijriLabel(date: Date, locale: Locale, timeZone: string) {
   try {
     return new Intl.DateTimeFormat(locale === "ar" ? "ar-u-ca-islamic-umalqura" : "en-u-ca-islamic-umalqura", {
@@ -191,7 +183,6 @@ export default function HomePrayerPage({
         }).format(new Date(`${next.dateKey}T12:00:00Z`))
     : null;
   const displayPrayers = today ? PRAYER_KEYS : next ? [next.prayer] : [];
-  const countdown = next ? countdownParts(next.secondsRemaining) : null;
   const { layout, select } = usePrayerLayout();
   const { width, fontScale } = useWindowDimensions();
   // Temporarily use the stacked layout when tiles would truncate; never overwrite the saved choice.
@@ -376,24 +367,9 @@ ${distance}`;
       {!context ? <View style={styles.loadingCard}><ActivityIndicator size="small" /><Text style={styles.loadingText}>{locale === "ar" ? "جارٍ فتح مواقيت الصلاة…" : "Opening prayer times…"}</Text></View> : null}
 
       {next ? (
-        <View style={styles.nextCard} testID="home-next-prayer-hero">
-          <View style={styles.nextLeft}>
-            <Text style={styles.eyebrow}>{locale === "ar" ? "الصلاة القادمة" : "NEXT PRAYER"}</Text>
-            <View style={styles.nameRow}><Text style={styles.nextArabic}>{NAMES[next.prayer].ar}</Text><Text style={styles.nextEnglish}>{NAMES[next.prayer].en}</Text></View>
-            <Text style={styles.nextTime}>{formatPrayerTime(next.time, locale)}</Text>
-            {nextDayLabel ? <Text style={styles.tomorrow}>{nextDayLabel}</Text> : null}
-          </View>
-          <View style={styles.countdownCard}>
-            <Text style={styles.countdownTitle}>{locale === "ar" ? "الوقت المتبقي" : "TIME LEFT"}</Text>
-            <View style={styles.countdownValues}>
-              <View style={styles.countdownUnit}><Text style={styles.countdownNumber}>{countdown?.h}</Text><Text style={styles.countdownLabel}>HRS</Text></View>
-              <Text style={styles.colon}>:</Text>
-              <View style={styles.countdownUnit}><Text style={styles.countdownNumber}>{countdown?.m}</Text><Text style={styles.countdownLabel}>MIN</Text></View>
-              <Text style={styles.colon}>:</Text>
-              <View style={styles.countdownUnit}><Text style={styles.countdownNumber}>{countdown?.s}</Text><Text style={styles.countdownLabel}>SEC</Text></View>
-            </View>
-          </View>
-        </View>
+        <NextPrayerSlider locale={locale} arabicName={NAMES[next.prayer].ar} englishName={NAMES[next.prayer].en}
+          prayerTime={formatPrayerTime(next.time, locale)} dayLabel={nextDayLabel || undefined}
+          secondsRemaining={next.secondsRemaining} />
       ) : null}
 
       <View style={styles.prayerSectionHeader}>
