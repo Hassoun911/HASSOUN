@@ -596,6 +596,25 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
   );
 
 
+  const tabletWallScreen = isPortraitWallTablet ? (
+    <TabletWallPrayerDisplay
+      locale={locale}
+      now={now}
+      shortDate={shortDate}
+      hijriDate={hijriDate}
+      locationLabel={wallLocationLabel}
+      today={today}
+      next={next}
+      preferences={phoneAlertPreferences}
+      alertsEnabled={alertsEnabled}
+      onTogglePrayer={(prayer) => void togglePrayerAudio(prayer)}
+      onOpenQibla={() => setActiveTab("qibla")}
+      onTestNotification={() => void testNotification()}
+      onTestAdhan={() => void testAdhan()}
+      onEnableAlerts={() => void toggleAlerts(true)}
+      onRefreshPrayers={() => void refreshHome()}
+    />
+  ) : null;
   const masjidTvScreen = (
     <MasjidTvDisplay
       locale={locale}
@@ -680,7 +699,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
 
   const moreScreen = <SettingsHub locale={locale} onToggleLocale={toggleLocale} onOpenAlerts={() => setActiveTab("alerts")} onOpenWallDisplays={() => setRemoteControllerOpen(true)} onOpenEmailAlerts={onOpenEmailAlerts} />;
 
-  const body = isMasjidTv ? masjidTvScreen : activeTab === "quran"
+  const body = isMasjidTv ? masjidTvScreen : tabletWallScreen ?? (activeTab === "quran"
     ? <Quran locale={locale} onBackHome={() => { setQuranAppNavVisible(true); setQuranOwnsAudioSurface(false); setActiveTab("home"); }} onAppNavVisibilityChange={setQuranAppNavVisible} onLocalAudioSurfaceChange={setQuranOwnsAudioSurface} />
     : activeTab === "quiz"
       ? <QuizGamesHub locale={locale} dateKey={todayKey} stats={quizStats} onStatsChange={setQuizStats} onBackHome={() => setActiveTab("home")} />
@@ -692,7 +711,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
             ? <QiblaDirectionScreen locale={locale} onBack={() => setActiveTab("home")} />
             : activeTab === "more"
               ? moreScreen
-              : homeScreen;
+              : homeScreen);
 
   const navItems: Array<{ tab: AppTab; emoji: string; en: string; ar: string }> = [
     { tab: "home", emoji: "🏠", en: "Home", ar: "الرئيسية" },

@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/hassoun-home-fixes-preview.yml'
       - 'mobile/AppRoot.tsx'
+      - 'mobile/App.tsx'
+      - 'mobile/src/TabletWallPrayerDisplay.tsx'
       - 'mobile/src/HomePrayerPage.tsx'
       - 'mobile/src/HassounSplashAnimation.tsx'
       - 'mobile/src/quran/QuranV3.tsx'
