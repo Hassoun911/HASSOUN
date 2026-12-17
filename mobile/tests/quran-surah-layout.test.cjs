@@ -79,3 +79,17 @@ test("Reciter picker keeps seven reciters and finds English and Arabic variants"
   assert.match(menu,/onPress=\{\(\) => chooseReciter\(item.id\)\}/);
   assert.doesNotMatch(menu,/ScrollView horizontal/);
 });
+
+
+test("Appearance gives both Surah Layout choices a diagram for the actual shared page", () => {
+  const section = settings.slice(settings.indexOf('t("SURAH LAYOUT"'), settings.indexOf('t("PAGE BROWSING"'));
+  assert.match(section, /surah-layout-example-/);
+  assert.match(section, /accessibilityState=\{\{ checked: selected \}\}/);
+  assert.match(section, /surahLayout: mode/);
+  assert.match(section, /surah-layout-diagram-/);
+  for (const label of ["PAGE 597", "At-Tin", "Through verse 8", "Al-‘Alaq begins", "From verse 1", "Next: Al-‘Alaq"]) {
+    assert.ok(section.includes(label), label);
+  }
+  assert.equal(data.pageForAyah(95, 8), 597);
+  assert.equal(data.pageForAyah(96, 1), 597);
+});

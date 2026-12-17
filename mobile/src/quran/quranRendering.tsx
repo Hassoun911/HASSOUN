@@ -440,15 +440,45 @@ export function ReaderSettingsSheet({
 
 
             <Text style={[styles.sectionLabel, ar && styles.rtl]}>{t("SURAH LAYOUT", "عرض السور")}</Text>
-            <View style={styles.layoutRow}>
+            <View accessibilityRole="radiogroup" style={[styles.layoutRow, styles.surahExamplesRow, { direction: ar ? "rtl" : "ltr" }]}>
               {(["mushaf", "focused"] as const).map((mode) => {
+                const original = mode === "mushaf";
                 const selected = appearance.surahLayout === mode;
-                return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => setAppearance((previous) => ({ ...previous, surahLayout: mode }))} style={[styles.layoutChoice, selected && styles.layoutChoiceActive]}>
-                  <Text style={[styles.layoutLabel, selected && styles.layoutLabelActive]}>{mode === "mushaf" ? t("Original Mushaf", "المصحف الأصلي") : t("One surah at a time", "سورة واحدة")}</Text>
-                  <Text style={styles.layoutNote}>{mode === "mushaf" ? t("Keep shared pages as printed", "عرض صفحات المصحف كما هي") : t("Show only the current surah", "عرض السورة الحالية فقط")}</Text>
-                </Pressable>;
+                const label = original ? t("Original Mushaf", "المصحف الأصلي") : t("One surah at a time", "سورة واحدة");
+                const note = original ? t("Keep shared pages as printed", "عرض صفحات المصحف كما هي") : t("Show only the current surah", "عرض السورة الحالية فقط");
+                return (
+                  <Pressable key={mode} testID={`surah-layout-example-${mode}`} accessibilityRole="radio"
+                    accessibilityLabel={label} accessibilityHint={original
+                      ? t("Page 597 example: the end of At-Tin and the start of Al-‘Alaq appear together.", "مثال الصفحة ٥٩٧: تظهر نهاية سورة التين وبداية سورة العلق معاً.")
+                      : t("Page 597 example: only At-Tin appears, with Al-‘Alaq available next.", "مثال الصفحة ٥٩٧: تظهر سورة التين فقط وتليها سورة العلق.")}
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => setAppearance((previous) => ({ ...previous, surahLayout: mode }))}
+                    style={[styles.layoutChoice, styles.surahExampleChoice, selected && styles.layoutChoiceActive]}>
+                    <Text style={[styles.layoutLabel, selected && styles.layoutLabelActive]}>{label}</Text>
+                    <Text style={styles.layoutNote}>{note}</Text>
+                    <View testID={`surah-layout-diagram-${mode}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.surahExamplePaper}>
+                      <Text style={styles.surahExamplePage}>{t("PAGE 597", "الصفحة ٥٩٧")}</Text>
+                      <Text style={styles.surahExampleName}>{t("At-Tin", "التين")}</Text>
+                      <Text style={styles.surahExampleCaption}>{t("Through verse 8", "حتى الآية ٨")}</Text>
+                      <View style={styles.surahExampleLines}>
+                        {(["82%", "68%", "76%"] as const).map(width => <View key={width} style={[styles.surahExampleLine, { width }]} />)}
+                      </View>
+                      {original ? (
+                        <View style={styles.surahExampleSecond}>
+                          <Text style={styles.surahExampleName}>{t("Al-‘Alaq begins", "بداية العلق")}</Text>
+                          <Text style={styles.surahExampleCaption}>{t("From verse 1", "من الآية ١")}</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.surahExampleNext}>
+                          <Text style={styles.surahExampleName}>{t("Next: Al-‘Alaq", "السورة التالية: العلق")}</Text>
+                        </View>
+                      )}
+                    </View>
+                  </Pressable>
+                );
               })}
             </View>
+            <Text style={[styles.surahExampleNote, ar && styles.rtl]}>{t("Example: At-Tin and Al-‘Alaq share page 597.", "مثال: تشترك سورتا التين والعلق في الصفحة ٥٩٧.")}</Text>
 
             <Text style={[styles.sectionLabel, ar && styles.rtl]}>{t("PAGE BROWSING", "طريقة التنقل")}</Text>
             <View style={styles.browseRow}>
@@ -537,6 +567,17 @@ const styles = StyleSheet.create({
   stepValueWrap: { alignItems: "center" },
   stepValue: { color: "#173f35", fontSize: 17, fontWeight: "900" },
   stepCaption: { color: "#8a948f", fontSize: 8, marginTop: 1 },
+  surahExamplesRow: { flexWrap: "wrap", alignItems: "stretch" },
+  surahExampleChoice: { flexBasis: 132, flexGrow: 1, alignItems: "center", justifyContent: "flex-start" },
+  surahExamplePaper: { width: "100%", minHeight: 136, marginTop: 9, paddingHorizontal: 5, paddingVertical: 8, borderWidth: 1, borderColor: "#e4d8b9", borderRadius: 11, backgroundColor: "#f7f1df", alignItems: "center" },
+  surahExamplePage: { color: "#795e23", textAlign: "center", fontSize: 9, fontWeight: "900", marginBottom: 5 },
+  surahExampleName: { color: "#173f35", textAlign: "center", fontSize: 11, fontWeight: "800" },
+  surahExampleCaption: { color: "#48665a", textAlign: "center", fontSize: 9, marginTop: 2 },
+  surahExampleLines: { width: "100%", marginVertical: 6, gap: 3, alignItems: "center" },
+  surahExampleLine: { height: 3, borderRadius: 2, backgroundColor: "#a8bb9f" },
+  surahExampleSecond: { width: "100%", borderTopWidth: 1, borderColor: "#d8c99b", paddingTop: 4 },
+  surahExampleNext: { backgroundColor: "#e2e9d7", paddingVertical: 6, paddingHorizontal: 4, borderRadius: 6, marginTop: 2 },
+  surahExampleNote: { color: "#56635c", fontSize: 11, marginTop: 6 },
   layoutRow: { flexDirection: "row", gap: 7, marginBottom: 15 },
   layoutChoice: { flex: 1, minHeight: 92, borderRadius: 16, borderWidth: 1, borderColor: "#e0ddd6", backgroundColor: "#fff", alignItems: "center", justifyContent: "center", padding: 8 },
   layoutChoiceActive: { borderColor: "#0b7a5d", backgroundColor: "#edf6f2" },

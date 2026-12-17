@@ -8,6 +8,7 @@ on:
       - 'mobile/src/HomePrayerPage.tsx'
       - 'mobile/src/HassounSplashAnimation.tsx'
       - 'mobile/src/quran/QuranV3.tsx'
+      - 'mobile/src/quran/quranRendering.tsx'
 concurrency:
   group: hassoun-home-preview-${{ github.ref }}
   cancel-in-progress: true
