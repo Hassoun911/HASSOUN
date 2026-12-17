@@ -50,7 +50,7 @@ jobs:
           from pathlib import Path
           p=Path('app.config.ts')
           s=p.read_text()
-          for before,after in [('version: "1.0.45"','version: "1.0.46"'),('versionCode: 89','versionCode: 90')]:
+          for before,after in [('version: "1.0.45"','version: "1.0.46"'),('versionCode: 89','versionCode: 91')]:
               assert s.count(before)==1, before
               s=s.replace(before,after)
           p.write_text(s)
@@ -66,7 +66,7 @@ jobs:
           npx --no-install expo config --type public --json | node -e '
             const a=require("node:assert/strict"), c=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
             a.equal(c.owner,"hassoun911"); a.equal(c.slug,"wopt"); a.equal(c.version,"1.0.46");
-            a.equal(c.android.package,"ca.wopt.windsorprayertimes"); a.equal(c.android.versionCode,90);
+            a.equal(c.android.package,"ca.wopt.windsorprayertimes"); a.equal(c.android.versionCode,91);
             a.equal(c.extra.eas.projectId,"69276452-f6f2-4d13-80e8-399ab32746ff");
           '
       - name: Build signed AAB using existing production credentials
@@ -88,28 +88,32 @@ jobs:
             process.stdout.write(url.href);
           ' "$RUNNER_TEMP/hassoun-eas.json")"
           mkdir -p "$RUNNER_TEMP/hassoun-candidate"
-          aab="$RUNNER_TEMP/hassoun-candidate/Hassoun-1.0.46-90.aab"
+          aab="$RUNNER_TEMP/hassoun-candidate/Hassoun-1.0.46-91.aab"
           curl --fail --silent --show-error --location --retry 2 --max-time 180 --proto '=https' "$archive_url" -o "$aab"
           export LANG=C
           jarsigner -verify "$aab" | tee "$RUNNER_TEMP/hassoun-signature.txt"
           grep -Fq 'jar verified.' "$RUNNER_TEMP/hassoun-signature.txt"
           keytool -printcert -jarfile "$aab" | grep 'SHA256:' | tee "$RUNNER_TEMP/hassoun-candidate/upload-certificate-sha256.txt"
+          grep -Fq '49:0A:E2:93:89:2A:8F:19:95:B6:26:34:A8:F3:88:43:94:EB:9E:FA:BC:C5:81:96:26:CB:6A:D9:93:9B:4F:8B' "$RUNNER_TEMP/hassoun-candidate/upload-certificate-sha256.txt"
           curl --fail --silent --show-error --location --retry 2 --max-time 120 --proto '=https' 'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar' -o "$RUNNER_TEMP/bundletool.jar"
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$aab"
           java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$aab" --module=base > "$RUNNER_TEMP/hassoun-candidate/manifest.xml"
           java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$aab" | grep PAGE_ALIGNMENT_16K
           python3 - "$aab" "$RUNNER_TEMP/hassoun-candidate/manifest.xml" <<'PY'
-          import struct,sys,zipfile
+          import json,struct,sys,zipfile
           from xml.etree import ElementTree as ET
           tag='{http://schemas.android.com/apk/res/android}'
           manifest=ET.parse(sys.argv[2]).getroot()
           assert manifest.get('package')=='ca.wopt.windsorprayertimes'
-          assert manifest.get(tag+'versionCode')=='90'
+          assert manifest.get(tag+'versionCode')=='91'
           assert manifest.get(tag+'versionName')=='1.0.46'
           bad=[]
           with zipfile.ZipFile(sys.argv[1]) as archive:
               names=archive.namelist()
               assert 'base/assets/index.android.bundle' in names
+              cfg=json.loads(archive.read('base/assets/app.config'))
+              assert cfg['extra']['pushApiUrl']=='https://wopt-prayer-push.wopt-windsor.workers.dev'
+              assert b'prayer-email-footer' in archive.read('base/assets/index.android.bundle')
               libs=[n for n in names if '/lib/' in n and ('/arm64-v8a/' in n or '/x86_64/' in n) and n.endswith('.so')]
               assert any('/arm64-v8a/' in n for n in libs)
               for name in libs:
@@ -124,7 +128,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Hassoun-Android-Play-Candidate-1.0.46-90
+          name: Hassoun-Android-Play-Candidate-1.0.46-91
           path: ${{ runner.temp }}/hassoun-candidate/
           if-no-files-found: error
           retention-days: 14
