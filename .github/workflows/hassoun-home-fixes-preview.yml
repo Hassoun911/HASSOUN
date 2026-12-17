@@ -15,6 +15,9 @@ on:
       - 'mobile/src/TabletCountdownCard.tsx'
       - 'mobile/src/TabletQuickControls.tsx'
       - 'mobile/src/HomePrayerPage.tsx'
+      - 'mobile/src/DailyIslamicCards.tsx'
+      - 'mobile/src/dailyIslamicContent.ts'
+      - 'mobile/tests/daily-islamic-rotation.test.mjs'
       - 'mobile/src/HassounSplashAnimation.tsx'
       - 'mobile/src/quran/QuranV3.tsx'
       - 'mobile/src/quran/quranRendering.tsx'
@@ -50,6 +53,7 @@ jobs:
       - run: npm run quran:data
       - run: node --test tests/*.test.cjs
       - run: node --test src/quran/quran-english.test.mjs
+      - run: node --experimental-strip-types --test tests/daily-islamic-rotation.test.mjs
       - run: node scripts/test-islamic-quiz.mjs
       - run: node --test ../push-server/tests/game-rooms-lifecycle.node.cjs
       - run: npx --no-install tsc --noEmit
