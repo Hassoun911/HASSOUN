@@ -5,6 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 const API="https://wopt-prayer-push.wopt-windsor.workers.dev";
 const STORAGE="hassoun:web-masjid-tv:v2";
 // This browser's controls are not part of the remotely polled settings.
+const MUTED_KEY="hassoun:web-tablet-muted-prayers:v1";
+const PLAYED_KEY="hassoun:web-tablet-last-adhan:v1";
+const ADHAN_AUDIO={fajr:"/masjid-tv/audio/fajr-adhan.mp3",regular:"/masjid-tv/audio/adhan.mp3"} as const;
 const LOCATION_KEY="hassoun:web-tablet-location:v1";
 const LOCAL_THEME_KEY="hassoun:web-tablet-local-theme:v1";
 const DEVICE_KEY="hassoun:web-tablet-display-device:v2";
@@ -54,6 +57,12 @@ function definedPlace(value: unknown) {
   const place=value.trim();
   return !place || /^(?:mosque location not set|location not set|your masjid(?: name)?|not configured|—)$/i.test(place) ? "" : place.slice(0,100);
 }
+function storedMutedPrayers(): Prayer[] {
+  try { const value=JSON.parse(localStorage.getItem(MUTED_KEY)||"[]");return Array.isArray(value)?PRAYERS.filter(p=>value.includes(p)):[]; } catch { return []; }
+}
+function verifiedTimes(value: unknown): value is Day {
+  return !!value && typeof value==="object" && PRAYERS.every(p=>typeof (value as Day)[p]==="string"&&/^([01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test((value as Day)[p].trim()));
+}
 function fitWallClock(button: HTMLButtonElement, meter: HTMLSpanElement, limit: number) {
   const naturalWidth = meter.getBoundingClientRect().width;
   const wallHeight = button.parentElement?.clientHeight || 0;
@@ -71,6 +80,15 @@ export default function TabletWallDisplayMode(){
   const clockMeter = useRef<HTMLSpanElement>(null);
   const [tablet,setTablet]=useState(false),[now,setNow]=useState(new Date()),[today,setToday]=useState<Day>(FALLBACK),[settings,setSettings]=useState<Record<string,any>>({}),[slide,setSlide]=useState(0),[menu,setMenu]=useState(false),[device,setDevice]=useState<Device|null>(null),[paired,setPaired]=useState(false);
   const [localTheme,setLocalTheme]=useState<Partial<Theme>>({});
+  const [scheduleDay,setScheduleDay]=useState("");
+  const [mutedPrayers,setMutedPrayers]=useState<Prayer[]>([]);
+  const mutedRef=useRef<Prayer[]>([]);
+  const [audioStatus,setAudioStatus]=useState<"idle"|"loading"|"ready"|"error">("idle");
+  const audio=useRef<AudioContext|null>(null);
+  const clips=useRef<Partial<Record<keyof typeof ADHAN_AUDIO,AudioBuffer>>>({});
+  const activeAudio=useRef<{prayer:Prayer;source:AudioBufferSourceNode}|null>(null);
+  const tick=useRef(Date.now());
+  const lastPlayed=useRef("");
   const [localPlace,setLocalPlace]=useState("");
   const [placeDraft,setPlaceDraft]=useState("");
   const localThemeRef=useRef<Partial<Theme>>({});
@@ -78,19 +96,66 @@ export default function TabletWallDisplayMode(){
   useEffect(()=>{
     const enabled=new URLSearchParams(location.search).get("mode")==="tablet";setTablet(enabled);if(!enabled)return;
     document.documentElement.dataset.hassounTabletWall="1";document.body.dataset.hassounTabletWall="1";
+    mutedRef.current=storedMutedPrayers();setMutedPrayers(mutedRef.current);
     try { const place=definedPlace(localStorage.getItem(LOCATION_KEY));setLocalPlace(place);setPlaceDraft(place); } catch {}
-    const initial=localSettings();remoteSettingsRef.current=initial;setSettings(initial);localThemeRef.current=loadLocalTheme();setLocalTheme(localThemeRef.current);const schedule=initial.prayerSchedule&&typeof initial.prayerSchedule==="object"?initial.prayerSchedule:{};const row=schedule[dayKey(new Date())]?.adhan;
-    if(row&&PRAYERS.every(p=>row[p]))setToday(row as Day);else void fetch(DATA_URL).then(r=>r.json()).then((d:{prayer_times?:Record<string,Day>})=>{const x=d.prayer_times?.[dayKey(new Date())];if(x)setToday(x)}).catch(()=>undefined);
+    const initial=localSettings();remoteSettingsRef.current=initial;setSettings(initial);localThemeRef.current=loadLocalTheme();setLocalTheme(localThemeRef.current);
     let d=localDevice();if(!d){d=makeDevice();localStorage.setItem(DEVICE_KEY,JSON.stringify(d))}setDevice(d);
     const clock=window.setInterval(()=>setNow(new Date()),1000);return()=>{window.clearInterval(clock);delete document.documentElement.dataset.hassounTabletWall;delete document.body.dataset.hassounTabletWall};
   },[]);
   useEffect(()=>{if(!tablet||!device)return;let dead=false,timer:number|undefined;
     const register=async()=>{try{await fetch(`${API}/masjid-displays/register`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({deviceId:device.id,pairCode:device.code,deviceSecret:device.secret,name:device.name,settings:{...remoteSettingsRef.current,displayMode:"tablet"}})})}catch{}};
-    const poll=async()=>{if(dead)return;try{const r=await fetch(`${API}/masjid-displays/device/${encodeURIComponent(device.id)}?secret=${encodeURIComponent(device.secret)}`,{cache:"no-store"});if(r.status===404)await register();else if(r.ok){const data=await r.json() as {pairCode?:string;settings?:Record<string,any>;paired?:boolean;controllerCount?:number};if(data.pairCode&&/^\d{6}$/.test(data.pairCode)&&data.pairCode!==device.code){const n={...device,code:data.pairCode};setDevice(n);localStorage.setItem(DEVICE_KEY,JSON.stringify(n))}if(data.settings&&typeof data.settings==="object"){const before=remoteSettingsRef.current;const remoteTheme=data.settings.tabletTheme;const next:Record<string,any>={...before,...data.settings,...(remoteTheme&&typeof remoteTheme==="object"?{tabletTheme:{...before.tabletTheme,...remoteTheme}}:{})};if(JSON.stringify(next)!==JSON.stringify(before)){remoteSettingsRef.current=next;setSettings(next);localStorage.setItem(STORAGE,JSON.stringify(next))}const rr=next.prayerSchedule?.[dayKey(new Date())]?.adhan;if(rr)setToday(rr)}setPaired(Boolean(data.paired)||(Number(data.controllerCount)||0)>0)}}catch{}timer=window.setTimeout(poll,650)};
+    const poll=async()=>{if(dead)return;try{const r=await fetch(`${API}/masjid-displays/device/${encodeURIComponent(device.id)}?secret=${encodeURIComponent(device.secret)}`,{cache:"no-store"});if(r.status===404)await register();else if(r.ok){const data=await r.json() as {pairCode?:string;settings?:Record<string,any>;paired?:boolean;controllerCount?:number};if(data.pairCode&&/^\d{6}$/.test(data.pairCode)&&data.pairCode!==device.code){const n={...device,code:data.pairCode};setDevice(n);localStorage.setItem(DEVICE_KEY,JSON.stringify(n))}if(data.settings&&typeof data.settings==="object"){const before=remoteSettingsRef.current;const remoteTheme=data.settings.tabletTheme;const next:Record<string,any>={...before,...data.settings,...(remoteTheme&&typeof remoteTheme==="object"?{tabletTheme:{...before.tabletTheme,...remoteTheme}}:{})};if(JSON.stringify(next)!==JSON.stringify(before)){remoteSettingsRef.current=next;setSettings(next);localStorage.setItem(STORAGE,JSON.stringify(next))}}setPaired(Boolean(data.paired)||(Number(data.controllerCount)||0)>0)}}catch{}timer=window.setTimeout(poll,650)};
     void register().then(poll);return()=>{dead=true;if(timer)window.clearTimeout(timer)};
   },[tablet,device?.id]);
+  const dateKey=dayKey(now);
+  const localSchedule=settings.prayerSchedule?.[dateKey]?.adhan;
+  useEffect(()=>{
+    if(!tablet)return;
+    if(verifiedTimes(localSchedule)){setToday(Object.fromEntries(PRAYERS.map(p=>[p,localSchedule[p].trim()])) as Day);setScheduleDay(dateKey);return}
+    let live=true;
+    setScheduleDay("");
+    void fetch(DATA_URL).then(r=>r.json()).then((d:{prayer_times?:Record<string,Day>})=>{
+      const times=d.prayer_times?.[dateKey];if(live&&verifiedTimes(times)){setToday(times);setScheduleDay(dateKey)}
+    }).catch(()=>undefined);
+    return ()=>{live=false};
+  },[tablet,dateKey,localSchedule]);
+
   const next=useMemo<Prayer>(()=>{const n=now.getHours()*60+now.getMinutes();for(const p of PRAYERS){const m=mins(today[p]);if(Number.isFinite(m)&&m>n)return p}return "fajr"},[now,today]);
-  const th=themeOf(settings,localTheme);useEffect(()=>{if(!tablet)return;const id=window.setInterval(()=>setSlide(v=>(v+1)%5),Math.max(4,Number(th.sliderSeconds)||8)*1000);return()=>window.clearInterval(id)},[tablet,th.sliderSeconds]);
+  const th=themeOf(settings,localTheme);useEffect(()=>{if(!tablet||menu)return;const timer=window.setTimeout(()=>setSlide(v=>(v+1)%5),Math.max(4,Number(th.sliderSeconds)||8)*1000);return()=>window.clearTimeout(timer)},[tablet,menu,th.sliderSeconds,slide]);
+  useEffect(()=>{
+    const restoreAudioPrompt=()=>{
+      if(document.visibilityState==="visible"&&audio.current?.state!=="running")setAudioStatus(value=>value==="ready"?"idle":value);
+    };
+    document.addEventListener("visibilitychange",restoreAudioPrompt);
+    return ()=>{document.removeEventListener("visibilitychange",restoreAudioPrompt);if(audio.current)void audio.current.close().catch(()=>undefined)};
+  },[]);
+  useEffect(()=>{
+    const current=now.getTime(),previous=tick.current;tick.current=current;
+    if(!tablet||audioStatus!=="ready"||scheduleDay!==dateKey||document.visibilityState!=="visible"||current-previous>15000)return;
+    const ctx=audio.current;
+    if(!ctx||ctx.state!=="running")return;
+    const midnight=new Date(now);midnight.setHours(0,0,0,0);
+    const due=PRAYERS.find(prayer=>{
+      const minute=mins(today[prayer]);if(!Number.isFinite(minute))return false;
+      const at=new Date(midnight);at.setHours(Math.floor(minute/60),minute%60,0,0);
+      return at.getTime()>previous&&at.getTime()<=current;
+    });
+    if(!due||mutedRef.current.includes(due)||activeAudio.current)return;
+    const key=dateKey+":"+due;
+    const start=()=>{
+      if(lastPlayed.current===key||mutedRef.current.includes(due))return;
+      try{if(localStorage.getItem(PLAYED_KEY)===key)return}catch{}
+      const buffer=clips.current[due==="fajr"?"fajr":"regular"];
+      if(!buffer||ctx.state!=="running"||document.visibilityState!=="visible")return;
+      const source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);
+      activeAudio.current={prayer:due,source};
+      source.onended=()=>{if(activeAudio.current?.source===source)activeAudio.current=null;source.disconnect()};
+      source.start();
+      lastPlayed.current=key;try{localStorage.setItem(PLAYED_KEY,key)}catch{}
+    };
+    if(navigator.locks)void navigator.locks.request("hassoun-tablet-adhan",start).catch(()=>undefined);
+    else start();
+  },[tablet,now,today,dateKey,scheduleDay,audioStatus]);
   const secondsVisible = th.showSeconds !== false;
   const periodVisible = false;
   const clockScale = Number(th.clockSize) || 1;
@@ -107,7 +172,7 @@ export default function TabletWallDisplayMode(){
     return () => { resize?.disconnect(); window.removeEventListener("resize", fit); };
   }, [tablet, secondsVisible, periodVisible, clockScale, th.clockFont]);
   if(!tablet)return null;
-  const p=PRAYERS[slide],pt=timeParts(today[p],false);
+  const p=PRAYERS[slide],isMuted=mutedPrayers.includes(p),pt=timeParts(today[p],false);
   const clockParts=new Intl.DateTimeFormat([], {hour:"2-digit",minute:"2-digit",second:secondsVisible?"2-digit":undefined,hour12:true}).formatToParts(now);const clockMain=`${clockParts.find(x=>x.type==="hour")?.value||""}:${clockParts.find(x=>x.type==="minute")?.value||"00"}${th.showSeconds!==false?`:${clockParts.find(x=>x.type==="second")?.value||"00"}`:""}`;const clockPeriod="";
   const date=now.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric",year:"numeric"});const configuredSchedule=settings.prayerSchedule?.[dayKey(now)]?.adhan;
   const locationLabel=localPlace||definedPlace(settings.mosqueLocation)||definedPlace(settings.locationLabel)||(!configuredSchedule?"Windsor, Ontario":"");
@@ -124,6 +189,28 @@ export default function TabletWallDisplayMode(){
     for(const key of Object.keys(PALETTES[0].theme) as Array<keyof Theme>) delete next[key];
     applyLocalTheme(next);
   };
+  function togglePrayerSound(prayer:Prayer) {
+    const wasMuted=mutedRef.current.includes(prayer);
+    const values=wasMuted?mutedRef.current.filter(x=>x!==prayer):[...mutedRef.current,prayer];
+    mutedRef.current=values;setMutedPrayers(values);
+    try{localStorage.setItem(MUTED_KEY,JSON.stringify(values))}catch{}
+    if(!wasMuted&&activeAudio.current?.prayer===prayer){try{activeAudio.current.source.stop()}catch{}}
+  }
+  async function enableTabletAudio(){
+    if(audioStatus==="loading")return;
+    setAudioStatus("loading");
+    try{
+      const BrowserAudio=window.AudioContext||(window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+      if(!BrowserAudio)throw new Error("audio unsupported");
+      const ctx=audio.current??new BrowserAudio();audio.current=ctx;
+      await ctx.resume();
+      const pairs=await Promise.all((Object.keys(ADHAN_AUDIO) as Array<keyof typeof ADHAN_AUDIO>).map(async kind=>{
+        const response=await fetch(ADHAN_AUDIO[kind]);if(!response.ok)throw new Error("Adhan audio unavailable");
+        return [kind,await ctx.decodeAudioData(await response.arrayBuffer())] as const;
+      }));
+      clips.current=Object.fromEntries(pairs);setAudioStatus("ready");
+    }catch{setAudioStatus("error")}
+  }
   const savePlace=()=>{const place=definedPlace(placeDraft);setLocalPlace(place);setPlaceDraft(place);try{localStorage.setItem(LOCATION_KEY,place)}catch{}};
   return <div className="ht-old-root" style={{background:gradient(th.pageGradientA,th.pageGradientB,th.pageGradientAngle)}}>
     <style>{`
@@ -138,6 +225,8 @@ export default function TabletWallDisplayMode(){
       @media(max-height:560px){.ht-old-hero{gap:3px;padding:4px}.ht-old-ornament{display:none}.ht-old-mini{flex-basis:max(69px,12.5vh)}.ht-old-mini-icon{display:none}.ht-old-mini button{padding-block:2px}.ht-old-en{font-size:clamp(20px,5.5dvh,52px)}.ht-old-prayer-time{font-size:clamp(32px,8dvh,64px)}}
 
       .ht-old-root .ht-old-meta{height:auto;min-height:clamp(23px,3dvh,34px);flex:0 0 auto;gap:clamp(5px,1.6vw,13px);font-size:clamp(11px,2.2vw,22px)}.ht-old-root .ht-old-meta .ht-place{flex:0 1 auto}.ht-old-root .ht-old-meta time{flex:0 0 auto;white-space:nowrap}.ht-old-clock{flex:0 0 var(--ht-clock-row,20.5dvh);align-items:flex-start;padding-top:3px;box-sizing:border-box}.ht-old-hero{margin-top:clamp(5px,.9dvh,12px)}.ht-place-form{display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px;margin:8px 0}.ht-place-form label{display:grid;gap:5px;min-width:0}.ht-place-form input{box-sizing:border-box;width:100%;min-height:40px;padding:7px 10px;background:#082d29;border:1px solid #87a9ab;border-radius:9px;color:#fff;font:inherit}.ht-place-form button{min-height:40px;border:1px solid #efd27f;border-radius:9px;background:#f4d17b;color:#173e35;font-weight:800;padding:5px 10px}
+
+      .ht-old-adhan{background:#062b3a66;cursor:pointer;min-height:32px;touch-action:manipulation}.ht-old-adhan[aria-pressed=false]{background:#120f226b}.ht-audio-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px 9px}.ht-audio-enable{border:0;background:none;color:#fff;text-decoration:underline;cursor:pointer;min-height:30px;font-size:clamp(10px,1.4vw,16px);font-weight:750}.ht-audio-enable:disabled{cursor:wait;text-decoration:none}.ht-old-mini button[aria-pressed=true]{outline:2px solid var(--wall-active,#fff);outline-offset:-4px}.ht-old-adhan:focus-visible,.ht-audio-enable:focus-visible{outline:2px solid #fff;outline-offset:3px}
     `}</style>
     {showPlace||th.showDate!==false?<div className="ht-old-meta" style={{color:th.metaColor,fontSize:`calc(clamp(11px,2.2vw,22px) * ${Number(th.metaSize)||1})`}}>{showPlace?<span className="ht-place" title={locationLabel}>✦ {locationLabel}</span>:null}{showPlace&&th.showDate!==false?<span aria-hidden="true">|</span>:null}{th.showDate!==false?<time dateTime={dayKey(now)}>▣ {date}</time>:null}</div>:null}
     <button type="button" className="ht-wall-settings" aria-label="Open display settings — فتح الإعدادات" title="Display settings • الإعدادات" onClick={()=>setMenu(true)} style={{color:th.cardBorder,borderColor:th.cardBorder}}>⚙</button>
@@ -146,9 +235,9 @@ export default function TabletWallDisplayMode(){
       <span aria-hidden="true" ref={clockMeter} className="ht-clock-face ht-clock-meter"><span>{secondsVisible?"00:00:00":"00:00"}</span>{clockPeriod?<span className="ht-old-clock-period">{clockPeriod}</span>:null}</span>
     </button>
     <div className="ht-old-hero" style={{["--gold" as any]:th.cardBorder,["--radius" as any]:`${Number(th.cardRadius)||28}px`,background:gradient(th.cardGradientA,th.cardGradientB,th.cardGradientAngle)}}>
-      <div className="ht-old-ornament" aria-hidden="true">◆</div>{th.showPrayerLabel!==false?<div className="ht-old-label">{th.prayerLabelEmoji||""}{th.prayerLabelText||"PRAYER"}</div>:null}<div className="ht-old-ar" lang="ar" dir="rtl" style={{color:th.arabicColor,fontFamily:th.arabicFont,transform:`scale(${Number(th.arabicSize)||1})`}}>{AR[p]}</div><div className="ht-old-en" style={{color:th.englishColor,fontFamily:`${th.englishFont}, Arial, sans-serif`,transform:`scale(${Number(th.englishSize)||1})`}}>{EN[p]}</div><div className="ht-old-rule" aria-hidden="true">✧</div><div className="ht-old-prayer-time" style={{color:th.prayerTimeColor,fontFamily:`${th.prayerTimeFont}, Arial, sans-serif`,transform:`scale(${Number(th.prayerTimeSize)||1})`}}><span>{pt.main}</span>{pt.period?<span className="ht-old-prayer-period">{pt.period}</span>:null}</div>{th.showAdhan!==false?<div className="ht-old-adhan">{th.adhanEmoji||"🔊"} {th.adhanText||"Adhan On"}</div>:null}
+      <div className="ht-old-ornament" aria-hidden="true">◆</div>{th.showPrayerLabel!==false?<div className="ht-old-label">{th.prayerLabelEmoji||""}{th.prayerLabelText||"PRAYER"}</div>:null}<div className="ht-old-ar" lang="ar" dir="rtl" style={{color:th.arabicColor,fontFamily:th.arabicFont,transform:`scale(${Number(th.arabicSize)||1})`}}>{AR[p]}</div><div className="ht-old-en" style={{color:th.englishColor,fontFamily:`${th.englishFont}, Arial, sans-serif`,transform:`scale(${Number(th.englishSize)||1})`}}>{EN[p]}</div><div className="ht-old-rule" aria-hidden="true">✧</div><div className="ht-old-prayer-time" style={{color:th.prayerTimeColor,fontFamily:`${th.prayerTimeFont}, Arial, sans-serif`,transform:`scale(${Number(th.prayerTimeSize)||1})`}}><span>{pt.main}</span>{pt.period?<span className="ht-old-prayer-period">{pt.period}</span>:null}</div>{th.showAdhan!==false?<div className="ht-audio-actions"><button type="button" className="ht-old-adhan" aria-label={`Adhan for ${EN[p]}`} aria-pressed={!isMuted} onClick={()=>togglePrayerSound(p)}>{isMuted?"🔇 Adhan Off":`${th.adhanEmoji||"🔊"} ${th.adhanText||"Adhan On"}`}</button>{audioStatus!=="ready"?<button className="ht-audio-enable" type="button" disabled={audioStatus==="loading"} onClick={()=>void enableTabletAudio()}>{audioStatus==="error"?"Retry browser sound":audioStatus==="loading"?"Loading sound…":"Enable browser sound"}</button>:null}</div>:null}
     </div>
-    <div className="ht-old-mini">{PRAYERS.map((x,i)=>{const n=x===next,tm=timeParts(today[x],false);return <button key={x} onClick={()=>setSlide(i)} style={{background:gradient(n?th.miniNextA:th.miniGradientA,n?th.miniNextB:th.miniGradientB,180),color:n?th.miniNextText:th.miniTextColor,borderColor:n?th.cardBorder:undefined}}><span className="ht-old-mini-ar" lang="ar" dir="rtl">{AR[x]}</span><span className="ht-old-mini-en">{EN[x]}</span><span className="ht-old-mini-icon" aria-hidden="true">{{fajr:"☾",dhuhr:"☀",asr:"◐",maghrib:"◒",isha:"☾"}[x]}</span><time>{tm.main}{tm.period?<small> {tm.period}</small>:null}</time>{n?<div className="ht-old-mini-next">NEXT</div>:null}</button>})}</div>
+    <div className="ht-old-mini">{PRAYERS.map((x,i)=>{const n=x===next,tm=timeParts(today[x],false);return <button key={x} type="button" aria-pressed={x===p} onClick={()=>setSlide(i)} style={{["--wall-active" as any]:th.cardBorder,background:gradient(n?th.miniNextA:th.miniGradientA,n?th.miniNextB:th.miniGradientB,180),color:n?th.miniNextText:th.miniTextColor,borderColor:n?th.cardBorder:undefined}}><span className="ht-old-mini-ar" lang="ar" dir="rtl">{AR[x]}</span><span className="ht-old-mini-en">{EN[x]}</span><span className="ht-old-mini-icon" aria-hidden="true">{{fajr:"☾",dhuhr:"☀",asr:"◐",maghrib:"◒",isha:"☾"}[x]}</span><time>{tm.main}{tm.period?<small> {tm.period}</small>:null}</time>{n?<div className="ht-old-mini-next">NEXT</div>:null}</button>})}</div>
     {menu?<div className="ht-menu-bg" onMouseDown={e=>{if(e.currentTarget===e.target)setMenu(false)}}><div className="ht-menu" role="dialog" aria-modal="true" aria-labelledby="ht-wall-title" onKeyDown={e=>{if(e.key==="Escape")setMenu(false)}}><div className="ht-menu-head"><div><h2 id="ht-wall-title">Tablet Wall Display</h2><p>Change colors on this screen, or pair it with Hassoun for remote controls.</p></div><button className="ht-close" aria-label="Close display settings" autoFocus onClick={()=>setMenu(false)}>×</button></div><div className="ht-section">CONNECT THIS TABLET / IPAD</div><div className="ht-pair">{qr?<img src={qr} alt="Pairing QR code"/>:null}<div><div>Scan in Hassoun → Settings → Displays → Connect Display</div><div className="ht-code">{device?.code||"------"}</div><span className="ht-status">{paired?"● CONNECTED · LIVE":"○ WAITING FOR APP"}</span><div style={{marginTop:6,fontSize:11,color:"#a9c9c0"}}>You can also enter this 6-digit code manually in the app.</div></div></div><div className="ht-section">QUICK LOCAL CONTROLS</div><label className="ht-check"><span>Show clock seconds</span><input type="checkbox" checked={th.showSeconds!==false} onChange={e=>saveTheme({showSeconds:e.target.checked})}/></label><label className="ht-check"><span>Show clock AM / PM</span><input type="checkbox" checked={th.showClockPeriod!==false} onChange={e=>saveTheme({showClockPeriod:e.target.checked})}/></label><label className="ht-check"><span>Show prayer AM / PM</span><input type="checkbox" checked={th.showPrayerPeriod!==false} onChange={e=>saveTheme({showPrayerPeriod:e.target.checked})}/></label><label className="ht-check"><span>Show Adhan badge</span><input type="checkbox" checked={th.showAdhan!==false} onChange={e=>saveTheme({showAdhan:e.target.checked})}/></label><form className="ht-place-form" onSubmit={e=>{e.preventDefault();savePlace()}}><label>City or mosque label<input type="text" maxLength={100} value={placeDraft} onChange={e=>setPlaceDraft(e.currentTarget.value)} placeholder={locationLabel||"Use paired display location"}/></label><button type="submit">Save label</button></form><p className="ht-local-tip">Leave blank to use the display’s configured location. This label does not change prayer times.</p><div className="ht-section">APPEARANCE</div><p className="ht-local-tip">Changes preview live and stay saved on this screen.</p><div className="ht-presets">{PALETTES.map(({name,theme})=><button key={name} className="ht-preset" type="button" aria-pressed={th.pageGradientA===theme.pageGradientA&&th.pageGradientB===theme.pageGradientB&&th.cardGradientA===theme.cardGradientA&&th.cardGradientB===theme.cardGradientB} style={{background:gradient(theme.pageGradientA,theme.cardGradientA,160)}} onClick={()=>saveTheme(theme)}>{name}</button>)}</div><div className="ht-preview" aria-label="Page background preview" style={{background:gradient(th.pageGradientA,th.pageGradientB,th.pageGradientAngle)}}/>{([["Page color 1","pageGradientA"],["Page color 2","pageGradientB"],["Prayer card color 1","cardGradientA"],["Prayer card color 2","cardGradientB"]] as const).map(([label,key])=><label className="ht-row" key={key}><span>{label}</span><span className="ht-color-value"><input aria-label={label} type="color" value={/^#[0-9a-f]{6}$/i.test(th[key])?th[key]:DEFAULT_THEME[key]} onInput={e=>saveTheme({[key]:e.currentTarget.value})} onChange={e=>saveTheme({[key]:e.currentTarget.value})}/><output>{th[key]}</output></span></label>)}<label className="ht-row"><span>Gradient direction</span><input type="range" min="0" max="360" value={th.pageGradientAngle} onChange={e=>saveTheme({pageGradientAngle:Number(e.target.value)})}/></label><button type="button" className="ht-reset-theme" onClick={usePairedColors}>{paired?"Use paired app colors":"Restore default colors"}</button><button className="ht-action ht-mode-web" onClick={()=>{sessionStorage.setItem("hassoun-web-force-website-session","1");location.href="/?mode=web"}}><span aria-hidden="true" style={{fontSize:24}}>◎</span><span><strong>Website Mode</strong><small>Return to the main website</small></span><span aria-hidden="true">›</span></button><button className="ht-action ht-mode-tv" onClick={()=>{sessionStorage.removeItem("hassoun-web-force-website-session");location.href="/masjid-tv/?mode=tv&activate=1"}}><span aria-hidden="true" style={{fontSize:24}}>▣</span><span><strong>TV Display Mode</strong><small>Switch to the mosque TV display</small></span><span aria-hidden="true">›</span></button></div></div>:null}
   </div>;
 }
