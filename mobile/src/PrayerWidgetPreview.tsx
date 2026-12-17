@@ -29,13 +29,10 @@ export function widgetPreviewShape(requested: HassounWidgetPreferences["layout"]
   return "square";
 }
 
-export function widgetPreviewClock(time: string | undefined, locale: "en" | "ar", includePeriod = true) {
+export function widgetPreviewClock(time: string | undefined) {
   const match = /^(\d{1,2}):(\d{2})$/.exec(time || "");
   if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return "–";
-  const hour = Number(match[1]);
-  const main = `${hour % 12 || 12}:${match[2]}`;
-  if (!includePeriod) return main;
-  return locale === "ar" ? `${main} ${hour < 12 ? "ص" : "م"}` : `${main} ${hour < 12 ? "a.m." : "p.m."}`;
+  return `${Number(match[1]) % 12 || 12}:${match[2]}`;
 }
 
 export function widgetPreviewCountdown(seconds: number) {
@@ -57,7 +54,7 @@ function dateLabel(date: Date | undefined, ar: boolean, hijri: boolean, short: b
   } catch { return ""; }
 }
 
-// Keep numbers and their AM/PM suffix together in both reading directions.
+// Keep 12-hour clock numbers together in both reading directions.
 const isolateTime = (time: string) => `\u2066${time}\u2069`;
 
 export default function PrayerWidgetPreview({ preferences: p, theme, logo, schedule, lockScreen = false }: Props) {
@@ -76,7 +73,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
   const inlineTimer = shape === "full" || (compact && effectiveWidth >= 265);
   const canList = lockScreen || (shape === "full" && effectiveHeight >= 180) || (tall && effectiveHeight >= 230);
   const next = schedule?.next;
-  const nextTime = next && widgetPreviewClock(next.time, p.locale);
+  const nextTime = next && widgetPreviewClock(next.time);
   const meaningful = next && nextTime !== "–" ? next : null;
   const nextName = meaningful ? names[meaningful.prayer][p.locale] : t("Open Hassoun to sync prayer times", "افتح Hassoun لمزامنة مواقيت الصلاة");
   const alternateName = meaningful ? names[meaningful.prayer][ar ? "en" : "ar"] : "";
@@ -100,8 +97,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
   const accent = lockScreen ? "#f4df9f" : theme.accent;
   const direction = ar ? styles.rtl : undefined;
   const textDirection = ar ? styles.textRtl : styles.textLtr;
-  const heroTimeText = meaningful ? widgetPreviewClock(meaningful.time, p.locale, false) : "";
-  const heroPeriod = meaningful && nextTime ? nextTime.slice(heroTimeText.length).trim() : "";
+  const heroTimeText = meaningful ? nextTime : "";
   const countdown = showCount && meaningful ? (
     <View style={[
       styles.count, countStyle === "circle" ? styles.circle : undefined,
@@ -139,7 +135,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
             <Text numberOfLines={1} style={[styles.eyebrow, textDirection, { color: accent }]}>{meaningful ? t("NEXT PRAYER", "الصلاة القادمة") : t("PRAYER TIMES", "مواقيت الصلاة")}</Text>
             <View style={[styles.summary, direction]}>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.name, textDirection, { color: fg, fontSize: meaningful ? nameSize : 13 }]}>{nextName}</Text>
-              {heroTimeText ? <Text numberOfLines={1} style={[styles.time, { color: fg, fontSize: timeSize }]}>{isolateTime(heroTimeText)}{heroPeriod ? <Text style={styles.timeSuffix}> {heroPeriod}</Text> : null}</Text> : null}
+              {heroTimeText ? <Text numberOfLines={1} style={[styles.time, { color: fg, fontSize: timeSize }]}>{isolateTime(heroTimeText)}</Text> : null}
             </View>
             {meaningful && (meaningful.isTomorrow || (p.showArabicNames && (!compact || lockScreen))) ? <View style={[styles.summary, direction]}>
               {p.showArabicNames && (!compact || lockScreen) ? <Text numberOfLines={1} style={[styles.secondary, textDirection, { color: muted }]}>{alternateName}</Text> : null}
@@ -160,7 +156,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
                   <Text numberOfLines={1} style={[styles.listName, tall && textDirection, { color: fg }]}>{names[key][p.locale]}</Text>
                   {tall && p.showArabicNames ? <Text numberOfLines={1} style={[styles.secondary, textDirection, { color: muted }]}>{names[key][ar ? "en" : "ar"]}</Text> : null}
                 </View>
-                <Text numberOfLines={1} style={[styles.listTime, { color: fg }]}>{isolateTime(widgetPreviewClock(schedule.day?.[key], p.locale, tall))}</Text>
+                <Text numberOfLines={1} style={[styles.listTime, { color: fg }]}>{isolateTime(widgetPreviewClock(schedule.day?.[key]))}</Text>
               </View>;
             })}
           </View>
@@ -168,7 +164,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
         {!lockScreen && shape === "full" && !p.showAllPrayers && meaningful && schedule?.following ? <View style={[styles.following, direction]}>
           <Text numberOfLines={1} style={[styles.eyebrow, { color: muted }]}>{t("AFTER NEXT", "الصلاة التالية بعد القادمة")}</Text>
           <Text numberOfLines={1} style={[styles.listName, { color: fg }]}>{names[schedule.following.prayer][p.locale]}</Text>
-          <Text numberOfLines={1} style={[styles.listTime, { color: fg }]}>{isolateTime(widgetPreviewClock(schedule.following.time, p.locale))}</Text>
+          <Text numberOfLines={1} style={[styles.listTime, { color: fg }]}>{isolateTime(widgetPreviewClock(schedule.following.time))}</Text>
         </View> : null}
         {location && effectiveWidth < 280 ? <Text numberOfLines={1} style={[styles.date, styles.center, { color: muted }]}>{location}</Text> : null}
       </View>
@@ -205,7 +201,6 @@ const styles = StyleSheet.create({
   name: { fontWeight: "900", flexShrink: 1 },
   secondary: { fontSize: 9, fontWeight: "600" },
   time: { textAlign: "center", fontWeight: "900", fontVariant: ["tabular-nums"], writingDirection: "ltr" },
-  timeSuffix: { fontSize: 9, fontWeight: "700" },
   count: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 4, paddingHorizontal: 8, minHeight: 22 },
   circle: { flexDirection: "column", width: 52, minHeight: 52, borderRadius: 38 },
   pill: { borderRadius: 20 },
