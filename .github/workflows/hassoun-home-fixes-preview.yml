@@ -4,6 +4,8 @@ on:
     branches: [fix/home-prayer-email-signup]
     paths:
       - '.github/workflows/hassoun-home-fixes-preview.yml'
+      - 'mobile/AppRoot.tsx'
+      - 'mobile/src/HassounSplashAnimation.tsx'
 permissions:
   contents: read
 jobs:

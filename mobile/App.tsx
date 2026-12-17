@@ -47,7 +47,6 @@ import { cancelAndroidPrayerAudio, openExactAlarmSettings, scheduleAndroidTestAd
 import PrayerAlertPreferenceGrid from "./src/PrayerAlertPreferenceGrid";
 import { registerDeviceForServerPush } from "./src/push";
 import Quran from "./src/quran/Quran";
-import HassounSplashAnimation from "./src/HassounSplashAnimation";
 import { addDateDays, formatPrayerTime, windsorDateKey, windsorLocalToDate } from "./src/time";
 import { PRAYER_KEYS, type PrayerFile, type PrayerKey, type PrayerTimes } from "./src/types";
 import bundledSchedule from "./assets/windsor_islamic_association_2026_prayer_times.json";
@@ -134,7 +133,6 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
   const [manualPullDistance, setManualPullDistance] = useState(0);
   const [homeScrollAtTop, setHomeScrollAtTop] = useState(true);
   const [manualRefreshNonce, setManualRefreshNonce] = useState(0);
-  const [startupSplashVisible, setStartupSplashVisible] = useState(true);
   const [wallLocationLabel, setWallLocationLabel] = useState(CITY_LABEL);
   const [remoteControllerOpen, setRemoteControllerOpen] = useState(false);
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
@@ -551,10 +549,6 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
       Alert.alert("Adhan test scheduled", "Lock the phone now. The Fajr Adhan should start by itself in about 30 seconds.");
     } catch (error) { Alert.alert("Adhan test failed", String(error)); }
   };
-
-  if (startupSplashVisible) {
-    return <HassounSplashAnimation onFinished={() => setStartupSplashVisible(false)} />;
-  }
 
   const date = windsorLocalToDate(todayKey, "12:00");
   const shortDate = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(date);
