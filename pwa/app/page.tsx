@@ -6,7 +6,7 @@ import { formatHijriDate, nextScheduleDay, upcomingPrayer } from "./homePrayerDi
 type PrayerKey = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
 type PrayerDay = Record<PrayerKey, string>;
 type PrayerTimes = Record<string, PrayerDay>;
-type Sheet = "month" | "alerts" | "settings" | "install" | null;
+type Sheet = "week" | "month" | "alerts" | "settings" | "install" | null;
 type DevicePlatform = "android" | "ios" | "desktop";
 type AlertKind = "twenty" | "ten" | "prayer";
 type AlertPreferences = Record<AlertKind, boolean>;
@@ -245,14 +245,12 @@ function minutesOf(time: string) {
   return hour * 60 + minute;
 }
 
-function formatPrayerTime(time: string, locale: "en" | "ar") {
+function formatPrayerTime(time: string, locale: "en" | "ar", withPeriod = true) {
   const [hour, minute] = time.split(":").map(Number);
   const date = new Date(2026, 0, 1, hour, minute);
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).format(date);
+  const formatter = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { hour: "numeric", minute: "2-digit", hour12: true });
+  const parts = formatter.formatToParts(date);
+  return withPeriod ? formatter.format(date) : `${parts.find(p=>p.type==="hour")?.value}:${parts.find(p=>p.type==="minute")?.value}`;
 }
 
 function currentWindsorTime(now: Date) {
@@ -298,6 +296,20 @@ export default function Home() {
   const [isInstalled, setIsInstalled] = useState(false);
   const [platform, setPlatform] = useState<DevicePlatform>("desktop");
   const [linkCopied, setLinkCopied] = useState(false);
+  const [phoneHome, setPhoneHome] = useState(false);
+  const [prayerLayout, setPrayerLayout] = useState<"stack" | "across">("stack");
+  useEffect(() => {
+    const phone = window.matchMedia("(max-width: 820px)");
+    const update = () => setPhoneHome(phone.matches);
+    update(); phone.addEventListener("change", update);
+    try { if (window.localStorage.getItem("hassoun:web-home-prayer-layout") === "across") setPrayerLayout("across"); } catch {}
+    return () => phone.removeEventListener("change", update);
+  }, []);
+  function togglePrayerLayout() {
+    const next = prayerLayout === "stack" ? "across" : "stack";
+    setPrayerLayout(next);
+    try { window.localStorage.setItem("hassoun:web-home-prayer-layout", next); } catch {}
+  }
 
   useEffect(() => {
     const savedLocale = window.localStorage.getItem("wpt-locale");
@@ -469,12 +481,14 @@ export default function Home() {
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
-  }).format(now);
+    ...(phoneHome ? { hour12: true } : {}),
+  });
+  const clockText = phoneHome ? clock.formatToParts(now).filter(p=>p.type==="hour"||p.type==="minute"||p.type==="second").map(p=>p.value).join(":") : clock.format(now);
   const weekday = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { weekday: "long" }).format(displayDate);
   const gregorian = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { year: "numeric", month: "long", day: "numeric" }).format(displayDate);
   const hijri = formatHijriDate(selectedDate, locale);
   const monthPrefix = selectedDate.slice(0, 7);
-  const monthRows = Object.entries(prayerTimes).filter(([date]) => date.startsWith(monthPrefix));
+  const monthRows = Object.entries(prayerTimes).filter(([date]) => sheet === "week" ? date >= selectedDate && date <= addDays(selectedDate, 6) : date.startsWith(monthPrefix)).sort(([a],[b])=>a.localeCompare(b));
   const daily = dailyContent[dailyIndex(selectedDate)];
   const enabledAlertCount = Object.values(alertPreferences).filter(Boolean).length;
   const permissionLabel = notificationPermission === "granted"
@@ -558,10 +572,81 @@ export default function Home() {
     window.setTimeout(() => setLinkCopied(false), 1800);
   };
 
-  const sheetTitle = sheet === "month" ? t.monthTitle : sheet === "alerts" ? t.alertsTitle : sheet === "install" ? t.installTitle : t.settingsTitle;
+  const sheetTitle = sheet === "week" ? (locale === "ar" ? "مواقيت الصلاة للأسبوع" : "Weekly prayer times") : sheet === "month" ? t.monthTitle : sheet === "alerts" ? t.alertsTitle : sheet === "install" ? t.installTitle : t.settingsTitle;
 
   return (
-    <main className="app-shell" dir={locale === "ar" ? "rtl" : "ltr"}>
+    <main className="app-shell hassoun-home-apk" data-prayer-layout={prayerLayout} dir={locale === "ar" ? "rtl" : "ltr"}>
+      <style>{`
+.mobile-prayer-shortcuts{display:none}
+@media(max-width:820px){
+ .hassoun-home-apk.app-shell{padding-inline:max(12px,env(safe-area-inset-left))!important;box-sizing:border-box!important}
+ .hassoun-home-apk>.topbar{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:10px!important;min-height:62px!important;height:auto!important;padding:8px 0!important;max-width:100%!important}
+ .hassoun-home-apk>.topbar>.brand{position:static!important;transform:none!important;inset:auto!important;max-width:none!important;flex:1 1 auto!important;min-width:0!important;justify-content:flex-start!important;gap:8px!important}
+ .hassoun-home-apk>.topbar>.brand .brand-mark{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:10px!important}
+ .hassoun-home-apk>.topbar .hassoun-brand-slider{display:block!important;width:auto!important;max-width:none!important;overflow:visible!important;color:var(--ink)}
+ .hassoun-home-apk>.topbar .hassoun-brand-name{animation:none!important;display:block!important;opacity:1!important;transform:none!important}
+ .hassoun-home-apk>.topbar .hassoun-brand-name strong{display:block!important;white-space:normal!important;line-height:1.1!important;font-size:15px!important;font-weight:850}
+ .hassoun-home-apk>.topbar .hassoun-brand-ayah{display:none!important}
+ .hassoun-home-apk>.topbar>.header-actions{flex:0 0 auto!important;gap:6px!important;margin:0!important}
+ .hassoun-home-apk>.topbar>.header-actions button{min-width:40px!important;height:42px!important;min-height:42px!important;padding-inline:7px!important}
+ .hassoun-home-apk>.dashboard{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important;width:100%!important;margin:7px auto 0!important}
+ .hassoun-home-apk>.dashboard>.date-column{display:block!important;position:relative!important;margin:0!important;height:auto!important;min-height:0!important;padding:11px 98px 11px 12px!important;padding-inline:12px 98px!important;border:1px solid var(--line);border-radius:18px!important;background:var(--paper,#fffdf8)}
+ .hassoun-home-apk>.dashboard>.date-column .sync-pill{display:none!important}
+ .hassoun-home-apk>.dashboard>.date-column .eyebrow{font-size:9px!important;margin:0 0 3px!important}
+ .hassoun-home-apk>.dashboard>.date-column h1{font-size:17px!important;line-height:1.18!important;margin:0!important;overflow-wrap:anywhere}
+ .hassoun-home-apk>.dashboard>.date-column .gregorian-date,.hassoun-home-apk>.dashboard>.date-column .hijri-date{font-size:11px!important;margin:4px 0 0!important;line-height:1.3!important}
+ .hassoun-home-apk>.dashboard>.date-column .date-nav{position:absolute!important;top:50%!important;translate:0 -50%;right:auto!important;inset-inline-end:9px!important;margin:0!important;gap:5px!important}
+ .hassoun-home-apk>.dashboard>.date-column .date-nav button{min-width:40px!important;width:40px!important;min-height:42px!important;height:42px!important}
+ .hassoun-home-apk>.dashboard>.next-prayer-card{border-radius:20px!important;padding:13px 14px 11px!important;margin:0!important;height:auto!important;min-height:0!important;display:block!important;width:100%!important;box-shadow:0 12px 28px #073e3326!important}
+ .hassoun-home-apk>.dashboard .next-card-head{min-height:0!important;height:auto!important;display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:10px!important;align-items:start!important;padding:0!important}
+ .hassoun-home-apk>.dashboard .next-card-head h2{font-size:clamp(23px,7.6vw,38px)!important;line-height:1.08!important;margin:4px 0 0!important;white-space:normal!important}
+ .hassoun-home-apk>.dashboard .next-card-head h2 span{font-size:.66em!important;display:inline-block!important;line-height:1.15!important}
+ .hassoun-home-apk>.dashboard .next-card-head .eyebrow{font-size:10px!important;margin:0!important}
+ .hassoun-home-apk>.dashboard .next-card-head .live-clock{position:static!important;max-width:none!important;min-width:0!important;margin:0!important;padding:6px 8px!important;white-space:nowrap!important;text-align:end!important;justify-self:end}
+ .hassoun-home-apk>.dashboard .live-clock span{font-size:8px!important}
+ .hassoun-home-apk>.dashboard .live-clock strong{font-size:14px!important;line-height:1.15!important;font-variant-numeric:tabular-nums}
+ .hassoun-home-apk>.dashboard [data-hassoun-current-location]{font-size:11px!important;line-height:1.2!important;margin-top:5px!important}
+ .hassoun-home-apk>.dashboard .countdown-row{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.17fr)!important;gap:8px!important;margin:10px 0 0!important;padding:0!important;border:0!important}
+ .hassoun-home-apk>.dashboard .countdown-row .countdown-divider{display:none!important}
+ .hassoun-home-apk>.dashboard .countdown-row>div:not(.countdown-divider){min-height:52px!important;padding:6px 9px!important;border-radius:11px!important;background:#022b2466!important;border:1px solid #ffffff24!important}
+ .hassoun-home-apk>.dashboard .countdown-row>div:last-child{background:#e5c56629!important;border-color:#e5c5667a!important}
+ .hassoun-home-apk>.dashboard .countdown-row span{font-size:9px!important}
+ .hassoun-home-apk>.dashboard .countdown-row strong,.hassoun-home-apk>.dashboard .countdown-row strong.countdown{font-size:clamp(21px,6.3vw,31px)!important;line-height:1.1!important;margin:2px 0 0!important;white-space:nowrap}
+ .hassoun-home-apk>.dashboard .source-note{font-size:10px!important;margin:8px 0 0!important;padding-top:6px!important;line-height:1.25!important}
+ .hassoun-home-apk>.prayer-section{width:100%!important;margin:13px auto 0!important}
+ .hassoun-home-apk .mobile-prayer-heading{gap:6px!important;min-height:46px!important;height:auto!important;margin:0 0 7px!important;align-items:center!important}
+ .hassoun-home-apk .mobile-prayer-heading h2{font-size:clamp(16px,4.4vw,23px)!important;margin:0!important;line-height:1.16}
+ .hassoun-home-apk .mobile-prayer-heading .eyebrow{display:none}
+ .hassoun-home-apk .desktop-month-shortcut{display:none!important}
+ .hassoun-home-apk .mobile-prayer-shortcuts{display:flex;gap:4px;flex:0 0 auto}
+ .hassoun-home-apk .mobile-prayer-shortcuts button{color:var(--ink);background:var(--paper,#fffdf8);border:1px solid var(--line);border-radius:10px;min-width:43px;min-height:44px;padding:3px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:inherit;font-size:9px;font-weight:700;line-height:1.2}
+ .hassoun-home-apk .mobile-prayer-shortcuts button span{font-size:17px;line-height:1.1}
+ .hassoun-home-apk .mobile-prayer-shortcuts button[aria-pressed=true]{border-color:var(--green)}
+ .hassoun-home-apk>.prayer-section .prayer-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card{display:grid!important;grid-template-columns:34px minmax(0,1fr) max-content!important;grid-template-rows:auto;align-items:center!important;gap:6px!important;position:relative!important;min-height:56px!important;height:auto!important;border-radius:13px!important;margin:0!important;padding:7px 10px!important;transform:none!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-number{position:static!important;width:28px!important;height:28px!important;margin:0!important;font-size:10px!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-number::before{font-size:16px!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-name{margin:0!important;align-self:center!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-name h3{font-weight:800!important;font-size:15px!important;margin:0!important;line-height:1.1!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-name span{font-size:11px!important;line-height:1.1!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card time{margin:0!important;font-size:19px!important;line-height:1.1!important;white-space:nowrap!important;align-self:center!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.active{background:#0b5847!important;border-color:#d7b45e!important;color:white!important;box-shadow:inset 0 0 0 1px #d7b45e!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.active h3,.hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.active time{color:#fff!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.active .prayer-name span{color:#dbede8!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .prayer-card.wopt-prayer-urgent{border-color:#ef6659!important;box-shadow:inset 0 0 0 1px #ef6659!important}
+ .hassoun-home-apk>.prayer-section .prayer-grid .wopt-card-countdown{display:none!important}
+ .hassoun-home-apk>.daily-light-section .daily-light-grid{display:grid!important;grid-auto-flow:column;grid-template-columns:none!important;grid-auto-columns:93%;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-inline:contain;gap:8px;padding-block:2px 8px}
+ .hassoun-home-apk>.daily-light-section .daily-card{scroll-snap-align:start;padding:13px!important;min-width:0!important}
+ .hassoun-home-apk>.daily-light-section .daily-arabic{height:auto!important;min-height:0!important;margin-top:8px!important}
+}
+@media(min-width:345px) and (max-width:820px){
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px!important}
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-card{display:flex!important;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:6px 2px!important;min-height:83px!important;min-width:0!important;border-radius:11px!important;gap:3px!important}
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-number{width:20px!important;height:20px!important}
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-name h3{font-size:clamp(8px,2.65vw,14px)!important}
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-name span{font-size:clamp(8px,2.4vw,12px)!important}
+ .hassoun-home-apk[data-prayer-layout=across]>.prayer-section .prayer-grid .prayer-card time{font-size:clamp(13px,4.1vw,20px)!important}
+}`}</style>
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
 
@@ -618,10 +703,10 @@ export default function Home() {
               <p className="eyebrow light">{selectedDate === todayKey ? t.next : t.selected}</p>
               <h2>{locale === "ar" ? prayerNames[nextPrayer.key].ar : prayerNames[nextPrayer.key].en} <span>{locale === "ar" ? prayerNames[nextPrayer.key].en : prayerNames[nextPrayer.key].ar}</span></h2>
             </div>
-            <div className="live-clock"><span>{t.local}</span><strong>{clock}</strong></div>
+            <div className="live-clock"><span>{t.local}</span><strong>{clockText}</strong></div>
           </div>
           <div className="countdown-row">
-            <div><span className="next-prayer-begins">{t.begins}{nextPrayer.dayOffset ? (locale === "ar" ? " · غدًا" : " · Tomorrow") : ""}</span><strong>{nextPrayer.time ? formatPrayerTime(nextPrayer.time, locale) : "—"}</strong></div>
+            <div><span className="next-prayer-begins">{t.begins}{nextPrayer.dayOffset ? (locale === "ar" ? " · غدًا" : " · Tomorrow") : ""}</span><strong>{nextPrayer.time ? formatPrayerTime(nextPrayer.time, locale, !phoneHome) : "—"}</strong></div>
             <div className="countdown-divider" />
             <div><span>{t.remaining}</span><strong className="countdown">{nextPrayer.seconds === null ? "—" : humanCountdown(nextPrayer.seconds, locale)}</strong></div>
           </div>
@@ -630,16 +715,21 @@ export default function Home() {
       </section>
 
       <section className="prayer-section" aria-labelledby="daily-prayers">
-        <div className="section-heading">
+        <div className="section-heading mobile-prayer-heading">
           <div><p className="eyebrow">{t.schedule}</p><h2 id="daily-prayers">{t.todays}</h2></div>
-          <button className="text-button" type="button" onClick={() => setSheet("month")}>{t.month} <span>→</span></button>
+          <button className="text-button desktop-month-shortcut" type="button" onClick={() => setSheet("month")}>{t.month} <span>→</span></button>
+          <div className="mobile-prayer-shortcuts">
+            <button type="button" onClick={togglePrayerLayout} aria-pressed={prayerLayout==="across"} aria-label={prayerLayout==="across"?(locale==="ar"?"عرض قائمة الصلوات":"Show stacked prayer cards"):(locale==="ar"?"عرض الصلوات في صف واحد":"Show five prayer cards across")}><span aria-hidden="true">{prayerLayout==="across"?"☷":"▦"}</span>{locale==="ar"?"التخطيط":"Layout"}</button>
+            <button type="button" onClick={()=>setSheet("week")} aria-label={locale==="ar"?"مواقيت الصلاة للأسبوع":"Weekly prayer schedule"}><span aria-hidden="true">▤</span>{locale==="ar"?"الأسبوع":"Week"}</button>
+            <button type="button" onClick={()=>setSheet("month")} aria-label={locale==="ar"?"مواقيت الصلاة للشهر":"Monthly prayer schedule"}><span aria-hidden="true">▦</span>{locale==="ar"?"الشهر":"Month"}</button>
+          </div>
         </div>
         <div className="prayer-grid">
           {prayerOrder.map((key, index) => (
             <article className={`prayer-card ${selectedDate === todayKey && nextPrayer.dayOffset === 0 && key === nextPrayer.key ? "active" : ""}`} key={key}>
               <div className="prayer-number">0{index + 1}</div>
               <div className="prayer-name"><h3>{locale === "ar" ? prayerNames[key].ar : prayerNames[key].en}</h3><span>{locale === "ar" ? prayerNames[key].en : prayerNames[key].ar}</span></div>
-              <time dateTime={selectedTimes[key]}>{formatPrayerTime(selectedTimes[key], locale)}</time>
+              <time dateTime={selectedTimes[key]}>{formatPrayerTime(selectedTimes[key], locale, !phoneHome)}</time>
               {selectedDate === todayKey && nextPrayer.dayOffset === 0 && key === nextPrayer.key && <span className="next-label">{t.next}</span>}
             </article>
           ))}
@@ -681,20 +771,20 @@ export default function Home() {
 
       {sheet && (
         <div className="sheet-backdrop" role="presentation" onMouseDown={() => setSheet(null)}>
-          <section className={`sheet-panel ${sheet === "month" ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={sheetTitle} onMouseDown={(event) => event.stopPropagation()}>
+          <section className={`sheet-panel ${sheet === "month" || sheet === "week" ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={sheetTitle} onMouseDown={(event) => event.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="sheet-header">
               <div><p className="eyebrow">{t.city}</p><h2>{sheetTitle}</h2></div>
               <button type="button" onClick={() => setSheet(null)} aria-label={t.close}>×</button>
             </div>
 
-            {sheet === "month" && (
+            {(sheet === "month" || sheet === "week") && (
               <div className="month-table" role="table">
                 <div className="month-row month-head" role="row"><span>{locale === "ar" ? "التاريخ" : "Date"}</span>{prayerOrder.map((key) => <span key={key}>{locale === "ar" ? prayerNames[key].ar : prayerNames[key].en}</span>)}</div>
                 {monthRows.map(([date, times]) => (
                   <button className={`month-row ${date === selectedDate ? "chosen" : ""}`} type="button" role="row" key={date} onClick={() => { setSelectedDate(date); setSheet(null); }}>
                     <span>{new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { day: "numeric", weekday: "short" }).format(new Date(`${date}T12:00:00`))}</span>
-                    {prayerOrder.map((key) => <span key={key}>{formatPrayerTime(times[key], locale).replace(" ", "")}</span>)}
+                    {prayerOrder.map((key) => <span key={key}>{formatPrayerTime(times[key], locale, !phoneHome).replace(" ", "")}</span>)}
                   </button>
                 ))}
               </div>

@@ -255,10 +255,10 @@ function clockParts(date: Date, timezone: string) {
   return { hour: value("hour"), minute: value("minute"), second: value("second") };
 }
 
-function formatTime(value: string) {
+function formatTime(value: string, withPeriod = true) {
   const [hour, minute] = value.split(":").map(Number);
   const h = hour % 12 || 12;
-  return `${h}:${String(minute).padStart(2, "0")} ${hour < 12 ? "a.m." : "p.m."}`;
+  return `${h}:${String(minute).padStart(2, "0")}${withPeriod ? (hour < 12 ? " a.m." : " p.m.") : ""}`;
 }
 
 function humanCountdown(seconds: number) {
@@ -298,6 +298,7 @@ function applyToHome(cache: LocalPrayerCache, offline: boolean) {
   }
 
   const arabic=document.documentElement.lang.toLowerCase().startsWith("ar");
+  const compact=window.matchMedia("(max-width: 820px)").matches;
   const rawPlace=cache.placeLabel||"Your location";
   const windsorLabel=/windsor/i.test(rawPlace)||(/[؀-ۿ]/.test(rawPlace)&&distanceKm(cache.location.latitude,cache.location.longitude,WINDSOR.latitude,WINDSOR.longitude)<8);
   const localizedPlace=windsorLabel?(arabic?"وندسور، أونتاريو":"Windsor, Ontario"):rawPlace;
@@ -316,7 +317,7 @@ function applyToHome(cache: LocalPrayerCache, offline: boolean) {
     if (!card) return;
     const time = card.querySelector<HTMLElement>("time");
     if (time) {
-      time.textContent = formatTime(state.times[key]);
+      time.textContent = formatTime(state.times[key], !compact);
       time.setAttribute("datetime", state.times[key]);
     }
     card.classList.toggle("active", state.dayOffset === 0 && key === state.key);
@@ -328,13 +329,14 @@ function applyToHome(cache: LocalPrayerCache, offline: boolean) {
   const countdownStrong = document.querySelector<HTMLElement>(".next-prayer-card .countdown");
   if (countdownStrong) countdownStrong.textContent = state.seconds === null ? "—" : humanCountdown(state.seconds);
   const begins = document.querySelectorAll<HTMLElement>(".next-prayer-card .countdown-row strong");
-  if (begins[0]) begins[0].textContent = state.time ? formatTime(state.time) : "—";
+  if (begins[0]) begins[0].textContent = state.time ? formatTime(state.time, !compact) : "—";
   const beginsLabel = arabic ? "وقت الأذان" : "Begins at";
   setText(".next-prayer-begins", beginsLabel + (state.dayOffset ? (arabic ? " · غدًا" : " · Tomorrow") : ""));
 
   const liveClock = document.querySelector<HTMLElement>(".next-prayer-card .live-clock strong");
   if (liveClock) {
-    liveClock.textContent = new Intl.DateTimeFormat("en-CA", { timeZone: cache.location.timezone, hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date());
+    const clock = new Intl.DateTimeFormat("en-CA", { timeZone: cache.location.timezone, hour: "numeric", minute: "2-digit", second: "2-digit", ...(compact ? { hour12: true } : {}) });
+    liveClock.textContent = compact ? clock.formatToParts(new Date()).filter(p=>p.type==="hour"||p.type==="minute"||p.type==="second").map(p=>p.value).join(":") : clock.format(new Date());
   }
 
   const notice = document.querySelector<HTMLElement>(".notice-card");
