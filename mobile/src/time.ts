@@ -66,12 +66,16 @@ export function addDateDays(dateKey: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-export function formatPrayerTime(time: string, locale: "en" | "ar") {
+export function formatPrayerTime(time: string, locale: "en" | "ar", showPeriod = true) {
   const [hour = 0, minute = 0] = time.split(":").map(Number);
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", {
+  const display = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
     timeZone: "UTC"
-  }).format(new Date(Date.UTC(2026, 0, 1, hour, minute)));
+  });
+  const date = new Date(Date.UTC(2026, 0, 1, hour, minute));
+  if (showPeriod) return display.format(date);
+  const parts = display.formatToParts(date);
+  return ["hour", "minute"].map(kind => parts.find(part => part.type === kind)?.value ?? "").join(":");
 }

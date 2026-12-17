@@ -270,7 +270,7 @@ export default function HomePrayerPage({
 
       {next ? (
         <NextPrayerSlider locale={locale} arabicName={NAMES[next.prayer].ar} englishName={NAMES[next.prayer].en}
-          prayerTime={formatPrayerTime(next.time, locale)} dayLabel={nextDayLabel || undefined}
+          prayerTime={formatPrayerTime(next.time, locale, false)} dayLabel={nextDayLabel || undefined}
           secondsRemaining={next.secondsRemaining} />
       ) : null}
 
@@ -307,7 +307,7 @@ export default function HomePrayerPage({
           const urgentRow = active && urgent;
           const muted = !preferences[prayer].athan;
           const rawTime = upcoming?.time ?? today?.[prayer];
-          const time = rawTime ? formatPrayerTime(rawTime, locale) : "—";
+          const time = rawTime ? formatPrayerTime(rawTime, locale, false) : "—";
           const cardDay = active ? nextDayLabel : null;
           const audioLabel = muted ? (locale === "ar" ? "مكتوم" : "MUTED") : (locale === "ar" ? "الأذان" : "ADHAN");
           const nextLabel = locale === "ar" ? "التالي" : "NEXT";
@@ -387,7 +387,7 @@ export default function HomePrayerPage({
                     {PRAYER_KEYS.map(prayer => (
                       <View key={prayer} style={scheduleStyles.prayerColumn}>
                         <Text style={scheduleStyles.prayerName}>{NAMES[prayer][locale]}</Text>
-                        <Text style={scheduleStyles.prayerTime}>{context?.prayerTimes[date]?.[prayer] ? formatPrayerTime(context.prayerTimes[date][prayer], locale) : "—"}</Text>
+                        <Text style={scheduleStyles.prayerTime}>{context?.prayerTimes[date]?.[prayer] ? formatPrayerTime(context.prayerTimes[date][prayer], locale, false) : "—"}</Text>
                       </View>
                     ))}
                   </View>
