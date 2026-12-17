@@ -25,26 +25,96 @@ function find(node, id) {
   return node?.props?.testID === id ? node : node?.props && find(node.props.children, id);
 }
 
-test("Home opens the shared form in both languages and hides it when unavailable", () => {
+test("Home community cards preserve directions, directory and the shared email form", () => {
   const jsx = (type, props) => ({ type, props });
-  const { default: Home } = load("src/HomePrayerPage.tsx", {
-    react: { useEffect() {}, useMemo: f => f(), useRef: current => ({ current }), useState: v => [v, () => {}] },
-    "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s }, useWindowDimensions: () => ({width: 393, fontScale: 1}) },
-    "./time": { dateKeyInZone: () => "2026-12-16" },
-    "./types": { PRAYER_KEYS: [] }
+  const localeModules = { "react/jsx-runtime": { jsx, jsxs: jsx } };
+  let opens = 0, browses = 0, direction;
+  let width = 393, fontScale = 1, enabled = true, hasMosque = true, idx = 0;
+  const mosque = { latitude: 42, longitude: -83, distanceKm: 2.4, name: "Test Mosque" };
+  const native = { StyleSheet: { create: s => s }, useWindowDimensions: () => ({ width, fontScale }),
+    Linking: { openURL: url => { direction = url; } } };
+  const { default: Community } = load("src/HomeCommunityCards.tsx", {
+    react: { useState: () => [[enabled, hasMosque ? mosque : null, "location"][idx++], () => {}], useEffect() {} },
+    ...localeModules, "react-native": native,
+    "./mosqueDirections": load("src/mosqueDirections.ts", { "react-native": native })
   });
-  let opens = 0;
-  const props = { context: null, preferences: {}, onOpenEmailAlerts: () => opens++ };
+  const props = { onOpenEmailAlerts: () => opens++, onOpenNearbyMosques: () => browses++ };
+  const draw = (locale, other={}) => { idx=0; return Community({ ...props, locale, ...other }); };
   for (const [locale, label] of [["en", "Prayer email alerts"], ["ar", "تنبيهات الصلاة عبر البريد"]]) {
-    const card = find(Home({ ...props, locale }), "home-prayer-email-alerts");
-    assert.equal(card.props.accessibilityLabel, label);
-    card.props.onPress();
+    const cards = draw(locale);
+    assert.equal(cards.props.style[0].flexDirection, "row");
+    const email = find(cards, "home-prayer-email-alerts");
+    assert.equal(email.props.accessibilityLabel, label);
+    email.props.onPress();
+    find(cards, "home-mosque-show-more").props.onPress();
+    find(cards, "home-mosque-directions").props.onPress();
   }
   assert.equal(opens, 2);
-  assert.equal(find(Home({ ...props, locale: "en", onOpenEmailAlerts: undefined }), "home-prayer-email-alerts"), undefined);
+  assert.equal(browses, 2);
+  assert.equal(direction, "https://www.google.com/maps/dir/?api=1&destination=42%2C-83&travelmode=driving");
+  width = 318;
+  assert.equal(draw("en").props.style[1].flexDirection, "column");
+  width = 393; fontScale = 1.5;
+  assert.equal(draw("en").props.style[1].flexDirection, "column");
+  hasMosque = false;
+  assert.equal(find(draw("en"), "home-mosque-directions"), undefined);
+  assert.ok(find(draw("en"), "home-mosque-show-more"));
+  enabled = false;
+  assert.equal(find(draw("en"), "home-nearest-mosque"), undefined);
+  assert.ok(find(draw("en"), "home-prayer-email-alerts"));
+  assert.equal(find(draw("en", { onOpenEmailAlerts: undefined }), "home-prayer-email-alerts"), undefined);
+  assert.match(read("src/HomePrayerPage.tsx"), /<HomeCommunityCards[\s\S]*?onOpenEmailAlerts=\{onOpenEmailAlerts\}/);
   assert.match(read("App.tsx"), /<HomePrayerPage[\s\S]*?onOpenEmailAlerts=\{onOpenEmailAlerts\}/);
-  assert.match(read("App.tsx"), /<Pressable onPress=\{onOpenEmailAlerts\}/);
+  assert.match(read("App.tsx"), /onOpenNearbyMosques=\{\(\) => setActiveTab\("mosques"\)\}/);
+  assert.match(read("App.tsx"), /activeTab === "mosques"\s+\? <NearbyMosquesPage[^>]+onBack=\{\(\) => setActiveTab\("home"\)\}/);
+  assert.match(read("src/NearbyMosquesPage.tsx"), /Location\.requestForegroundPermissionsAsync\(\)/);
+});
+
+test("Returning to Home after the directory grants permission fetches the nearest mosque anew", async () => {
+  let granted = false, requests = 0, lookups = 0;
+  const mosque = { latitude: 42, longitude: -83, distanceKm: 2.4, name: "Test Mosque" };
+  const jsx = (type, props) => ({ type, props });
+  const location = {
+    getForegroundPermissionsAsync: async () => ({ granted }),
+    requestForegroundPermissionsAsync: async () => { requests++; granted = true; return { granted }; },
+    getLastKnownPositionAsync: async () => ({ coords: mosque })
+  };
+  const all = [];
+  function mount() {
+    let i = 0;
+    const state = [true, null, "loading"], effects = [];
+    const { default: Community } = load("src/HomeCommunityCards.tsx", {
+      react: {
+        useState: () => { const index = i++; return [state[index], value => { state[index] = value; }]; },
+        useEffect: effect => { effects.push(effect); }
+      },
+      "expo-location": location,
+      "react/jsx-runtime": { jsx, jsxs: jsx },
+      "react-native": { StyleSheet: { create: s => s }, useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
+      "./NearbyMosquesPage": { findNearbyMosques: async () => { lookups++; return [mosque]; } },
+      "./nearestMosquePreference": { loadShowNearestMosqueOnHome: async () => true, subscribeShowNearestMosqueOnHome: () => () => {} }
+    }, { setTimeout, clearTimeout });
+    const render = () => { i = 0; return Community({ locale: "en", onOpenNearbyMosques() {} }); };
+    render();
+    const dispose = effects.map(effect => effect());
+    all.push(...dispose);
+    return { render, state };
+  }
+  try {
+    const before = mount();
+    await new Promise(setImmediate);
+    assert.equal(before.state[2], "location");
+    assert.equal(requests, 0);
+    assert.equal(lookups, 0);
+    assert.ok(find(before.render(), "home-mosque-show-more"));
+    all.splice(0).forEach(cleanup => cleanup?.());
+    await location.requestForegroundPermissionsAsync();
+    const after = mount();
+    await new Promise(setImmediate);
+    assert.equal(lookups, 1);
+    assert.equal(after.state[1], mosque);
+    assert.ok(find(after.render(), "home-mosque-directions"));
+  } finally { all.forEach(cleanup => cleanup?.()); }
 });
 
 test("Shared signup only reports success when the backend accepts it", async () => {
