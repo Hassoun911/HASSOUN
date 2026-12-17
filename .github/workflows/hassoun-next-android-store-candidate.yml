@@ -70,10 +70,12 @@ jobs:
             a.equal(c.extra.eas.projectId,"69276452-f6f2-4d13-80e8-399ab32746ff");
           '
       - name: Verify the native widget is included in the Expo upload
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/hassoun-upload-preview"
-          npx --yes eas-cli@latest build:inspect --platform android --stage archive --profile production --output "$out" --non-interactive
+          npx --yes eas-cli@latest build:inspect --platform android --stage archive --profile production --output "$out"
           widget=$(find "$out" -type d -path '*/modules/hassoun-widget' -print -quit)
           test -n "$widget"
           while IFS= read -r -d '' source; do
