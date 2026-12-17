@@ -12,7 +12,8 @@ import {
   StyleSheet,
   Switch,
   Text,
-  View
+  View,
+  useWindowDimensions
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import QuizGamesHub from "./src/QuizGamesHub";
@@ -21,6 +22,8 @@ import { islamicEventCountdown, islamicEventTimeline } from "./src/islamicEvents
 import SettingsHub from "./src/SettingsHub";
 import HomePrayerPanel from "./src/HomePrayerPanel";
 import DailyIslamicCards from "./src/DailyIslamicCards";
+import IosPrayerDisplay from "./src/IosPrayerDisplay";
+import { displayViewportMode } from "./src/TabletCountdownCard";
 import QiblaDirectionScreen from "./src/QiblaDirectionScreen";
 import HassounWidget from "./modules/hassoun-widget";
 import QuranAudio, { type QuranAudioStatus } from "./modules/quran-audio";
@@ -114,6 +117,9 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
   const [busy, setBusy] = useState(true);
   const [scheduledCount, setScheduledCount] = useState(0);
   const [activeTab, setActiveTab] = useState<AppTab>("home");
+  const [displayExited, setDisplayExited] = useState(false);
+  const viewport = useWindowDimensions();
+  const displayMode = displayViewportMode(viewport.width, viewport.height);
   const [quranAppNavVisible, setQuranAppNavVisible] = useState(true);
   const [quranOwnsAudioSurface, setQuranOwnsAudioSurface] = useState(false);
   const [globalQuranAudio, setGlobalQuranAudio] = useState<QuranAudioStatus>({ available: Boolean(QuranAudio), state: "idle", positionMs: 0, durationMs: 0, speed: 1 });
@@ -308,6 +314,10 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     return <SafeAreaView style={styles.loading} edges={["top", "bottom", "left", "right"]}><ActivityIndicator color="#0b5b47" size="large" /><Text style={styles.loadingText}>Loading local prayer times…</Text></SafeAreaView>;
   }
 
+  if (Platform.OS === "ios" && activeTab === "home" && !displayExited && displayMode !== "app" && today) {
+    return <IosPrayerDisplay locale={locale} mode={displayMode} now={now} timeZone={activeTimeZone} today={today} next={next} onExit={() => setDisplayExited(true)} />;
+  }
+
   const date = windsorLocalToDate(todayKey, "12:00", activeTimeZone);
   const shortDate = new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(date);
   const hijriDate = hijriDateLabel(date, locale, activeTimeZone);
@@ -336,6 +346,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
         </Pressable>
       ) : null}
 
+      {displayExited && displayMode !== "app" ? <Pressable accessibilityRole="button" onPress={() => setDisplayExited(false)} style={styles.emailCard}><Text style={styles.settingTitle}>{locale === "ar" ? "فتح وضع العرض" : "Open display mode"}</Text></Pressable> : null}
       <HomePrayerPanel
         locale={locale}
         today={today}
@@ -345,13 +356,13 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
         preferences={phoneAlertPreferences}
         onTogglePrayer={(prayer) => void togglePrayerAudio(prayer)}
         onOpenQibla={() => setActiveTab("qibla")}
-        onOpenCalendar={() => setActiveTab("events")}
       />
 
       <Pressable onPress={() => setActiveTab("quiz")} style={styles.quizCard}><View style={styles.quizTopRow}><View style={styles.quizIconWrap}><Text style={styles.quizIcon}>🧠</Text></View><View style={styles.quizCopy}><Text style={styles.quizEyebrow}>{locale === "ar" ? "تعلّم كل يوم" : "LEARN EVERY DAY"}</Text><Text style={styles.quizTitle}>{locale === "ar" ? "المسابقة والألعاب الجماعية" : "Quiz & Multiplayer Games"}</Text><Text style={styles.quizDescription}>{locale === "ar" ? "مسابقة يومية + Trivia وImposter وألعاب إسلامية ورياضية جماعية." : "Daily quiz + live Trivia, Imposter and Islamic/sports multiplayer games."}</Text></View><Text style={styles.quizArrow}>›</Text></View><View style={styles.quizStats}><View style={styles.quizStat}><Text style={styles.quizStatEmoji}>{badge.emoji}</Text><Text style={styles.quizStatValue}>{badge.name[locale]}</Text><Text style={styles.quizStatLabel}>{locale === "ar" ? "الشارة" : "Badge"}</Text></View><View style={styles.quizStat}><Text style={styles.quizStatEmoji}>🔥</Text><Text style={styles.quizStatValue}>{quizStats.streak}</Text><Text style={styles.quizStatLabel}>{locale === "ar" ? "سلسلة" : "Streak"}</Text></View><View style={styles.quizStat}><Text style={styles.quizStatEmoji}>🏆</Text><Text style={styles.quizStatValue}>{quizStats.totalWins}</Text><Text style={styles.quizStatLabel}>{locale === "ar" ? "انتصارات" : "Wins"}</Text></View></View>{upcomingBadge ? <Text style={styles.quizNextBadge}>{upcomingBadge.emoji} {locale === "ar" ? "الشارة القادمة" : "Next badge"}: {upcomingBadge.name[locale]} • {Math.max(0, upcomingBadge.minWins - quizStats.totalWins)} {locale === "ar" ? "انتصارات" : "wins"}</Text> : null}</Pressable>
 
       <View style={styles.smartGrid}><Pressable onPress={() => setActiveTab("quran")} style={styles.smartCard}><Text style={styles.smartEmoji}>📖</Text><Text style={styles.smartTitle}>{locale === "ar" ? "القرآن" : "Qur’an"}</Text><Text style={styles.smartText}>{locale === "ar" ? "قارئ القرآن" : "Qur’an reader"}</Text></Pressable><Pressable onPress={() => setActiveTab("alerts")} style={styles.smartCard}><Text style={styles.smartEmoji}>🔔</Text><Text style={styles.smartTitle}>{locale === "ar" ? "التنبيهات" : "Alerts"}</Text><Text style={styles.smartText}>{alertsEnabled ? (locale === "ar" ? "مفعّلة" : "Enabled") : (locale === "ar" ? "اضبط التذكيرات" : "Set reminders")}</Text></Pressable></View>
 
+      <Pressable onPress={() => setActiveTab("events")} style={styles.eventsEntryCard}><View style={styles.eventsEntryIcon}><Text style={styles.eventsEntryEmoji}>🌙</Text></View><View style={styles.eventsEntryCopy}><Text style={styles.eventsEntryEyebrow}>{locale === "ar" ? "التقويم الإسلامي" : "ISLAMIC CALENDAR"}</Text><Text style={styles.eventsEntryTitle}>{locale === "ar" ? "المناسبات الإسلامية" : "Islamic Events"}</Text><Text style={styles.eventsEntryText}>{upcomingIslamicEvent ? `${locale === "ar" ? "القادمة" : "Next"}: ${upcomingIslamicEvent.name[locale]} • ${islamicEventCountdown(upcomingIslamicDays ?? 0, locale)}` : (locale === "ar" ? "شاهد مناسبات السنة" : "View the full year")}</Text></View><Text style={styles.eventsEntryArrow}>›</Text></Pressable>
 
       <View style={styles.inspirationCard}><View style={styles.inspirationIcon}><Text style={styles.inspirationEmoji}>🏮</Text></View><View style={styles.inspirationCopy}><Text style={styles.inspirationEyebrow}>{locale === "ar" ? "إلهام اليوم" : "DAILY INSPIRATION"}</Text><Text style={styles.inspirationText}>{locale === "ar" ? "بذكر الله تطمئن القلوب." : "Hearts find comfort in the remembrance of Allah."}</Text><Text style={styles.inspirationRef}>Qur’an 13:28</Text></View></View>
       <Text style={styles.footer}>{prayerLocation.source === "windsor_islamic_association" ? "Official Windsor Islamic Association schedule" : "Local prayer times by current device location"} • {activeTimeZone}</Text>
