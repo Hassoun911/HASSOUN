@@ -66,3 +66,39 @@ test("Shared signup only reports success when the backend accepts it", async () 
     assert.equal(JSON.parse(init.body).preferences.prayerAlerts, true);
   }
 });
+
+test("After Isha only the hero marks tomorrow’s Fajr; daytime still marks the next row", () => {
+  const jsx = (type, props) => ({ type, props });
+  const { default: Home } = load("src/HomePrayerPage.tsx", {
+    react: { useEffect() {}, useMemo: f => f(), useRef: current => ({ current }), useState: v => [v, () => {}] },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s } },
+    "./time": {
+      dateKeyInZone: () => "2026-12-16",
+      addDateDays: (_, offset) => offset ? "2026-12-17" : "2026-12-16",
+      localToDateInZone: (day, time) => new Date(Date.now() + (day === "2026-12-17" || time === "12:28" ? 60_000 : -60_000)),
+      formatPrayerTime: v => v
+    },
+    "./types": { PRAYER_KEYS: ["fajr", "dhuhr", "asr", "maghrib", "isha"] }
+  });
+  function labels(node) {
+    if (typeof node === "string") return [node];
+    if (Array.isArray(node)) return node.flatMap(labels);
+    return node?.props ? labels(node.props.children) : [];
+  }
+  function screen(dhuhr) {
+    const times = { fajr: "06:22", dhuhr, asr: "14:44", maghrib: "17:04", isha: "18:25" };
+    const preferences = Object.fromEntries(Object.keys(times).map(prayer => [prayer, { athan: true }]));
+    return labels(Home({ locale: "en", preferences, context: {
+      location: { timezone: "America/Toronto" },
+      prayerTimes: { "2026-12-16": times, "2026-12-17": { ...times, fajr: "06:23" } }
+    } }));
+  }
+  const evening = screen("12:29");
+  assert.ok(evening.includes("06:22") && evening.includes("06:23") && evening.includes("Tomorrow"));
+  assert.equal(evening.includes("NEXT"), false);
+  assert.equal(evening.includes("NEXT • TOMORROW"), false);
+  const daytime = screen("12:28");
+  assert.equal(daytime.filter(s => s === "NEXT").length, 1);
+  assert.equal(daytime.includes("Tomorrow"), false);
+});

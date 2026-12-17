@@ -292,11 +292,13 @@ ${distance}`;
       ) : null}
 
       <Text style={styles.sectionTitle}>{locale === "ar" ? "مواقيت الصلاة اليوم" : "Today’s Prayer Times"}</Text>
-      <Text style={styles.sectionHint}>{locale === "ar" ? "جميع الصلوات الخمس ظاهرة، والصلاة القادمة مميزة" : "All five prayers are shown; the next prayer is highlighted"}</Text>
+      <Text style={styles.sectionHint}>{next?.tomorrow
+        ? (locale === "ar" ? "صلاة الغد القادمة معروضة أعلاه" : "Tomorrow’s next prayer is shown above")
+        : (locale === "ar" ? "جميع الصلوات الخمس ظاهرة، والصلاة القادمة مميزة" : "All five prayers are shown; the next prayer is highlighted")}</Text>
 
       <View style={styles.prayerList}>
         {today ? PRAYER_KEYS.map((prayer) => {
-          const active = next?.prayer === prayer;
+          const active = next?.prayer === prayer && !next.tomorrow;
           const muted = !preferences[prayer].athan;
           return (
             <View key={prayer} style={[styles.prayerRow, active && styles.prayerRowActive]}>
@@ -304,7 +306,7 @@ ${distance}`;
               <View style={styles.prayerNames}>
                 <View style={styles.prayerNameLine}>
                   <Text style={[styles.prayerEnglish, active && styles.activeWhite]}>{NAMES[prayer].en}</Text>
-                  {active ? <View style={styles.nextBadge}><Text style={styles.nextBadgeText}>{next?.tomorrow ? (locale === "ar" ? "التالي • غداً" : "NEXT • TOMORROW") : (locale === "ar" ? "التالي" : "NEXT")}</Text></View> : null}
+                  {active ? <View style={styles.nextBadge}><Text style={styles.nextBadgeText}>{locale === "ar" ? "التالي" : "NEXT"}</Text></View> : null}
                 </View>
                 <Text style={[styles.prayerArabic, active && styles.activeSub]}>{NAMES[prayer].ar}</Text>
               </View>
