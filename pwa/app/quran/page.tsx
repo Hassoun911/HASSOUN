@@ -521,7 +521,7 @@ export default function QuranPage() {
           {searchSummary && (
             <div className="quran-search-results">
               <div className="search-results-head"><strong role="status">{searchSummary.occurrences.toLocaleString()} {searchSummary.occurrences === 1 ? "occurrence" : "occurrences"} in {searchSummary.verses.length.toLocaleString()} {searchSummary.verses.length === 1 ? "verse" : "verses"}</strong><button type="button" onClick={clearSearch}>Close</button></div>
-              <p style={{padding:"0 12px",margin:"4px 0 9px",fontSize:"0.8em"}}>{searchSummary.arabic ? "Tanzil Arabic text, without diacritics. Word forms are counted as written, not by root." : "English wording in the Pickthall translation, not Arabic word counts."}{searchSummary.related.length ? " Includes related wording: " + searchSummary.related.join(", ") + "." : ""} Meanings below are from Pickthall.</p>
+              <p style={{padding:"0 12px",margin:"4px 0 9px",fontSize:"0.8em"}}>{searchSummary.arabic ? "Tanzil Arabic text, without diacritics. Word forms are counted as written, not by root." : "English wording in the Pickthall translation, not Arabic word counts."}{searchSummary.related.length ? " Includes related wording: " + searchSummary.related.join(", ") + "." : ""} Meanings below are from <a href="https://www.gutenberg.org/ebooks/16955" target="_blank" rel="noreferrer">Pickthall</a>. Arabic: <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil</a>.</p>
               {!searchSummary.verses.length && <p style={{padding:"0 12px"}}>No matching verses. Try a different spelling or phrase.</p>}
               {searchSummary.verses.slice(0, shown).map(({ verse, key, occurrences, meaning }) => (
                 <button className="quran-search-result" type="button" key={key} onClick={() => { clearSearch(); setSearch(""); openAyah(key); }}>
@@ -652,7 +652,7 @@ export default function QuranPage() {
           })}
           {sharedRead && (sharedError ? <p role="status">This page could not load. Close and try again.</p> : !sharedSegments ? <p role="status">Loading the shared Mushaf page…</p> : <div className="hassoun-shared-text" lang="ar" dir="rtl">
             {sharedSegments.map(segment => <section key={segment.surah}><h3>{quranIndex?.surahs.find(surah => surah.number === segment.surah)?.nameArabic}</h3><p>{segment.ayahs.map(verse => <span key={verse.ayah}>{verse.text} ۝{arabicNumber(verse.ayah)} </span>)}</p></section>)}
-            <small lang="en" dir="ltr">Tanzil Quran Text (Uthmani) · Original verse order, adapted for the website.</small>
+            <small lang="en" dir="ltr"><a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Quran Text (Uthmani)</a> · Original verse order, adapted for the website.</small>
           </div>)}
         </aside>
       </div>}
