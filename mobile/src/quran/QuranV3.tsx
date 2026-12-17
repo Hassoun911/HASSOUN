@@ -897,15 +897,16 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
             ? tr(`Shared p. ${num(shared[0]!.page)}`, `مشتركة ص ${num(shared[0]!.page)}`)
             : tr(`Shared · ${num(shared.length)} pages`, `مشتركة · ${num(shared.length)} صفحات`);
           return (
-            <Pressable onPress={() => openReader(item.number, 1, "surahs")} style={styles.row}>
+            <Pressable onPress={() => openReader(item.number, 1, "surahs")} style={[styles.row, styles.surahIndexRow]}>
               <View style={styles.numberBadge}><Text style={styles.numberText}>{num(item.number)}</Text></View>
               <View style={styles.topCopy}>
                 <Text style={[styles.rowTitle, ar && styles.rtl]}>{ar ? item.nameArabic : item.nameTransliterated}</Text>
                 <Text style={[styles.rowMeta, ar && styles.rtl]}>{ar ? `${num(item.ayahCount)} آية` : `${item.nameEnglish} • ${item.ayahCount} ayahs`}</Text>
               </View>
+              <View style={[styles.sharedChipColumn, width < 390 && styles.sharedChipColumnCompact]}>
               {shared.length ? (
                 <Pressable accessibilityRole="button"
-                  accessibilityLabel={tr(`Shared Mushaf pages for ${item.nameTransliterated}`, `الصفحات المشتركة لسورة ${item.nameArabic}`)}
+                  accessibilityLabel={tr(`${chipLabel}, ${item.nameTransliterated}`, `${chipLabel}، ${item.nameArabic}`)}
                   onPress={(event) => { event.stopPropagation(); setLayoutPickerSurah(item); }} style={styles.sharedChipTarget}>
                   <View style={[styles.sharedChip, ar && styles.sharedChipRtl]}>
                     <View accessible={false} style={styles.sharedBook}><View style={[styles.sharedBookLeaf,styles.sharedBookLeft]}/><View style={[styles.sharedBookLeaf,styles.sharedBookRight]}/></View>
@@ -914,7 +915,10 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
                   </View>
                 </Pressable>
               ) : null}
-              <Text style={styles.rowArabic}>{item.nameArabic}</Text>
+              </View>
+              <View style={[styles.surahArabicColumn, width < 390 && styles.surahArabicColumnCompact]}>
+                <Text style={[styles.rowArabic, styles.surahArabicColumnText]}>{item.nameArabic}</Text>
+              </View>
             </Pressable>
           );
         }}
@@ -1301,13 +1305,19 @@ const styles = StyleSheet.create({
   readerPlayChooserShade: { flex: 1, backgroundColor: "rgba(0,25,20,.56)", justifyContent: "center", padding: 20 },
   readerPlayChooserCard: { width: "100%", maxWidth: 520, maxHeight: "78%", alignSelf: "center", borderRadius: 28, backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#d8c99d", padding: 16, shadowColor: "#000", shadowOpacity: .24, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 16 },
   readerPlayChooserHeader: { flexDirection: "row", alignItems: "center", gap: 11, marginBottom: 12 },
+  surahIndexRow: { gap: 8, paddingHorizontal: 10 },
+  sharedChipColumn: { width: 110, flexShrink: 0, alignItems: "stretch" },
+  sharedChipColumnCompact: { width: 98 },
+  surahArabicColumn: { width: 76, flexShrink: 0 },
+  surahArabicColumnCompact: { width: 56 },
+  surahArabicColumnText: { textAlign: "right" },
   sharedChipTarget: { minHeight: 44, justifyContent: "center", flexShrink: 0 },
-  sharedChip: { minHeight: 28, maxWidth: 113, paddingHorizontal: 6, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#e5f1e9", borderWidth: 1, borderColor: "#bfd9c9" },
+  sharedChip: { minHeight: 28, width: "100%", paddingHorizontal: 5, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#f4f3ef", borderWidth: 1, borderColor: "#d4d3ce" },
   sharedChipRtl: { flexDirection: "row-reverse" },
-  sharedChipLabel: { flexShrink: 1, fontWeight: "800", fontSize: 10, color: "#08604a" },
-  sharedChevron: { fontSize: 16, lineHeight: 20, fontWeight: "700", color: "#08604a" },
+  sharedChipLabel: { flexShrink: 1, fontWeight: "800", fontSize: 10, color: "#111111" },
+  sharedChevron: { fontSize: 16, lineHeight: 20, fontWeight: "700", color: "#111111" },
   sharedBook: { flexDirection: "row", width: 15, height: 13, alignItems: "center" },
-  sharedBookLeaf: { width: 8, height: 11, borderWidth: 1, borderColor: "#08604a" },
+  sharedBookLeaf: { width: 8, height: 11, borderWidth: 1, borderColor: "#111111" },
   sharedBookLeft: { borderTopLeftRadius: 3, borderBottomLeftRadius: 2 },
   sharedBookRight: { marginLeft: -1, borderTopRightRadius: 3, borderBottomRightRadius: 2 },
   sharedSheetShade: { flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: "rgba(15,32,27,.45)" },

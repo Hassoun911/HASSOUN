@@ -6,6 +6,10 @@ on:
       - '.github/workflows/hassoun-home-fixes-preview.yml'
       - 'mobile/AppRoot.tsx'
       - 'mobile/src/HassounSplashAnimation.tsx'
+      - 'mobile/src/quran/QuranV3.tsx'
+concurrency:
+  group: hassoun-home-preview-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
