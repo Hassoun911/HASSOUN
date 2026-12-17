@@ -24,6 +24,8 @@ import HomePrayerPanel from "./src/HomePrayerPanel";
 import DailyIslamicCards from "./src/DailyIslamicCards";
 import IosPrayerDisplay from "./src/IosPrayerDisplay";
 import { displayViewportMode } from "./src/TabletCountdownCard";
+import NearbyMosquesPage from "./src/NearbyMosquesPage";
+import HomeCommunityCards from "./src/HomeCommunityCards";
 import QiblaDirectionScreen from "./src/QiblaDirectionScreen";
 import HassounWidget from "./modules/hassoun-widget";
 import QuranAudio, { type QuranAudioStatus } from "./modules/quran-audio";
@@ -47,7 +49,7 @@ import Quran from "./src/quran/Quran";
 import { addDateDays, formatPrayerTime, windsorDateKey, windsorLocalToDate } from "./src/time";
 import { PRAYER_KEYS, type PrayerKey, type PrayerTimes } from "./src/types";
 
-type AppTab = "home" | "quran" | "quiz" | "alerts" | "events" | "qibla" | "more";
+type AppTab = "home" | "quran" | "quiz" | "alerts" | "events" | "qibla" | "mosques" | "more";
 
 type AppProps = {
   onOpenEmailAlerts?: () => void;
@@ -358,6 +360,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
         onOpenQibla={() => setActiveTab("qibla")}
         onOpenCalendar={() => setActiveTab("events")}
       />
+      <HomeCommunityCards locale={locale} onOpenNearbyMosques={() => setActiveTab("mosques")} onOpenEmailAlerts={onOpenEmailAlerts} />
 
       <Pressable onPress={() => setActiveTab("quiz")} style={styles.quizCard}><View style={styles.quizTopRow}><View style={styles.quizIconWrap}><Text style={styles.quizIcon}>🧠</Text></View><View style={styles.quizCopy}><Text style={styles.quizEyebrow}>{locale === "ar" ? "تعلّم كل يوم" : "LEARN EVERY DAY"}</Text><Text style={styles.quizTitle}>{locale === "ar" ? "المسابقة والألعاب الجماعية" : "Quiz & Multiplayer Games"}</Text><Text style={styles.quizDescription}>{locale === "ar" ? "مسابقة يومية + Trivia وImposter وألعاب إسلامية ورياضية جماعية." : "Daily quiz + live Trivia, Imposter and Islamic/sports multiplayer games."}</Text></View><Text style={styles.quizArrow}>›</Text></View><View style={styles.quizStats}><View style={styles.quizStat}><Text style={styles.quizStatEmoji}>{badge.emoji}</Text><Text style={styles.quizStatValue}>{badge.name[locale]}</Text><Text style={styles.quizStatLabel}>{locale === "ar" ? "الشارة" : "Badge"}</Text></View><View style={styles.quizStat}><Text style={styles.quizStatEmoji}>🔥</Text><Text style={styles.quizStatValue}>{quizStats.streak}</Text><Text style={styles.quizStatLabel}>{locale === "ar" ? "سلسلة" : "Streak"}</Text></View><View style={styles.quizStat}><Text style={styles.quizStatEmoji}>🏆</Text><Text style={styles.quizStatValue}>{quizStats.totalWins}</Text><Text style={styles.quizStatLabel}>{locale === "ar" ? "انتصارات" : "Wins"}</Text></View></View>{upcomingBadge ? <Text style={styles.quizNextBadge}>{upcomingBadge.emoji} {locale === "ar" ? "الشارة القادمة" : "Next badge"}: {upcomingBadge.name[locale]} • {Math.max(0, upcomingBadge.minWins - quizStats.totalWins)} {locale === "ar" ? "انتصارات" : "wins"}</Text> : null}</Pressable>
 
@@ -429,7 +432,9 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
           ? <IslamicEventsPage locale={locale} todayKey={todayKey} onBack={() => setActiveTab("home")} />
           : activeTab === "qibla"
             ? <QiblaDirectionScreen locale={locale} onBack={() => setActiveTab("home")} />
-            : activeTab === "more"
+            : activeTab === "mosques"
+              ? <NearbyMosquesPage locale={locale} onBack={() => setActiveTab("home")} />
+              : activeTab === "more"
               ? moreScreen
               : homeScreen;
 

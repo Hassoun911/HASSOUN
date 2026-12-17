@@ -1,3 +1,4 @@
+import NearbyMosquesPage from "./NearbyMosquesPage";
 import Constants from "expo-constants";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -22,7 +23,7 @@ import BrandMark from "./BrandMark";
 import FeatureGuidePage from "./FeatureGuidePage";
 import AboutHassounPage from "./AboutHassounPage";
 
-type SettingsPage = "root" | "about" | "guide" | "contact" | "privacy" | "terms" | "data" | "permissions" | "widgets";
+type SettingsPage = "root" | "about" | "guide" | "contact" | "privacy" | "terms" | "data" | "permissions" | "widgets" | "mosques";
 
 type Props = {
   locale: "en" | "ar";
@@ -115,6 +116,7 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
       </Section>
 
       <Section title={t("HELP & SUPPORT", "المساعدة والدعم")}>
+        <Row emoji="🕌" title={t("Nearby Mosques", "المساجد القريبة")} text={t("Find nearby mosques and driving directions", "اعثر على المساجد القريبة والاتجاهات")} onPress={() => setPage("mosques")} />
         <Row emoji="🧭" title={t("Learn the App", "تعرّف على التطبيق")} text={t("Easy feature guide with search, steps, examples, emojis and troubleshooting", "دليل سهل للميزات مع البحث والخطوات والأمثلة والإيموجي وحل المشاكل")} onPress={() => setPage("guide")} />
         <Row emoji="✉️" title={t("Contact us", "اتصل بنا")} text={t("Send Hassoun support a message from inside the app", "أرسل رسالة إلى دعم Hassoun من داخل التطبيق")} onPress={() => setPage("contact")} />
         <Row emoji="🔐" title={t("Permissions", "الأذونات")} text={t("Why Hassoun requests location, notifications, alarms and microphone", "لماذا يطلب Hassoun الموقع والتنبيهات والمنبهات والميكروفون")} onPress={() => setPage("permissions")} />
@@ -265,6 +267,7 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
     );
   }
 
+  if (page === "mosques") return <NearbyMosquesPage locale={locale} onBack={() => setPage("root")} />;
   if (page === "guide") return <FeatureGuidePage locale={locale} onBack={() => setPage("root")} />;
 
   if (page === "contact") return <ContactPage locale={locale} version={appVersion} onBack={() => setPage("root")} />;
