@@ -16,6 +16,7 @@ import {
   View,
   useWindowDimensions
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import QuranAudio, { type QuranAudioStatus } from "../../modules/quran-audio";
 import SmartMemorize from "./SmartMemorize";
 import BrandMark from "../BrandMark";
@@ -1346,32 +1347,34 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
       {screen === "reader" && playerVisible && !selectedAyah && !menuOpen && !appearanceOpen ? miniPlayer : null}
       {menu}
       <Modal visible={layoutPickerSurah !== null} transparent animationType="fade" onRequestClose={() => setLayoutPickerSurah(null)}>
-        <View style={styles.sharedSheetShade}>
-          <View style={styles.sharedSheetCard}>
-            <View style={styles.sharedSheetHandle} />
-            <Text accessibilityRole="header" style={[styles.sharedSheetTitle, ar && styles.rtl]}>{tr("Shared Mushaf pages", "صفحات المصحف المشتركة")}</Text>
-            {layoutPickerSurah ? <ScrollView style={{ maxHeight: 460 }} keyboardShouldPersistTaps="handled">
-              {(sharedPageIndex.get(layoutPickerSurah.number) ?? []).map(choice => {
-                const name = (surah: number) => {
-                  const info = getSurah(surah);
-                  return (ar ? info?.nameArabic : info?.nameTransliterated) ?? num(surah);
-                };
-                const open = (layout: "mushaf" | "focused") => {
-                  setLayoutPickerSurah(null);
-                  openReader(layoutPickerSurah.number, choice.firstAyah, "surahs", layout);
-                };
-                return <View key={choice.page} style={{ marginBottom: 18 }}>
-                  <Text style={[styles.rowTitle, ar && styles.rtl]}>{tr("Page " + choice.page, "صفحة " + num(choice.page))}</Text>
-                  <Text style={[styles.rowMeta, ar && styles.rtl]}>{[layoutPickerSurah.number, ...choice.companions].map(name).join(ar ? "، " : ", ")}</Text>
-                  <Pressable accessibilityRole="button" style={styles.primary} onPress={() => open("focused")}><Text style={styles.primaryText}>{tr(`Read ${name(layoutPickerSurah.number)} only`, `قراءة سورة ${name(layoutPickerSurah.number)} فقط`)}</Text></Pressable>
-                  <Pressable accessibilityRole="button" style={styles.readerPlayChooserCancel} onPress={() => open("mushaf")}><Text style={styles.readerPlayChooserCancelText}>{tr("Open the shared Mushaf page", "فتح صفحة المصحف المشتركة")}</Text></Pressable>
-                </View>;
-              })}
-            </ScrollView> : null}
-            <Text style={[styles.rowMeta, ar && styles.rtl]}>{tr("Applies to this opening only.", "ينطبق على هذه القراءة فقط.")}</Text>
-            <Pressable accessibilityRole="button" onPress={() => setLayoutPickerSurah(null)} style={styles.readerPlayChooserCancel}><Text style={styles.readerPlayChooserCancelText}>{tr("Cancel", "إلغاء")}</Text></Pressable>
-          </View>
-        </View>
+        <SafeAreaProvider>
+          <SafeAreaView edges={["top", "bottom", "left", "right"]} style={styles.sharedSheetShade}>
+            <View style={styles.sharedSheetCard}>
+              <View style={styles.sharedSheetHandle} />
+              <Text accessibilityRole="header" style={[styles.sharedSheetTitle, ar && styles.rtl]}>{tr("Shared Mushaf pages", "صفحات المصحف المشتركة")}</Text>
+              {layoutPickerSurah ? <ScrollView style={styles.sharedSheetChoices} keyboardShouldPersistTaps="handled">
+                {(sharedPageIndex.get(layoutPickerSurah.number) ?? []).map(choice => {
+                  const name = (surah: number) => {
+                    const info = getSurah(surah);
+                    return (ar ? info?.nameArabic : info?.nameTransliterated) ?? num(surah);
+                  };
+                  const open = (layout: "mushaf" | "focused") => {
+                    setLayoutPickerSurah(null);
+                    openReader(layoutPickerSurah.number, choice.firstAyah, "surahs", layout);
+                  };
+                  return <View key={choice.page} style={{ marginBottom: 18 }}>
+                    <Text style={[styles.rowTitle, ar && styles.rtl]}>{tr("Page " + choice.page, "صفحة " + num(choice.page))}</Text>
+                    <Text style={[styles.rowMeta, ar && styles.rtl]}>{[layoutPickerSurah.number, ...choice.companions].map(name).join(ar ? "، " : ", ")}</Text>
+                    <Pressable accessibilityRole="button" style={styles.primary} onPress={() => open("focused")}><Text style={styles.primaryText}>{tr(`Read ${name(layoutPickerSurah.number)} only`, `قراءة سورة ${name(layoutPickerSurah.number)} فقط`)}</Text></Pressable>
+                    <Pressable accessibilityRole="button" style={styles.readerPlayChooserCancel} onPress={() => open("mushaf")}><Text style={styles.readerPlayChooserCancelText}>{tr("Open the shared Mushaf page", "فتح صفحة المصحف المشتركة")}</Text></Pressable>
+                  </View>;
+                })}
+                <Text style={[styles.rowMeta, ar && styles.rtl]}>{tr("Applies to this opening only.", "ينطبق على هذه القراءة فقط.")}</Text>
+              </ScrollView> : null}
+              <Pressable testID="shared-mushaf-cancel" accessibilityRole="button" onPress={() => setLayoutPickerSurah(null)} style={[styles.readerPlayChooserCancel, styles.sharedSheetFooter]}><Text style={styles.readerPlayChooserCancelText}>{tr("Cancel", "إلغاء")}</Text></Pressable>
+            </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
       <Modal visible={readerPlayChooserOpen} transparent animationType="fade" onRequestClose={() => setReaderPlayChooserOpen(false)}>
         <View style={styles.readerPlayChooserShade}>
@@ -1440,7 +1443,9 @@ const styles = StyleSheet.create({
   sharedBookLeft: { borderTopLeftRadius: 3, borderBottomLeftRadius: 2 },
   sharedBookRight: { marginLeft: -1, borderTopRightRadius: 3, borderBottomRightRadius: 2 },
   sharedSheetShade: { flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: "rgba(15,32,27,.45)" },
-  sharedSheetCard: { width: "100%", maxWidth: 530, maxHeight: "86%", backgroundColor: "#fffdf8", borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 11, paddingBottom: 24 },
+  sharedSheetCard: { width: "100%", maxWidth: 530, maxHeight: "86%", backgroundColor: "#fffdf8", borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 11, paddingBottom: 12 },
+  sharedSheetChoices: { maxHeight: 460, flexGrow: 0, flexShrink: 1 },
+  sharedSheetFooter: { flexShrink: 0, marginTop: 12, paddingVertical: 8, paddingHorizontal: 12 },
   sharedSheetHandle: { alignSelf: "center", width: 48, height: 4, marginBottom: 16, borderRadius: 2, backgroundColor: "#cfd5cc" },
   sharedSheetTitle: { color: "#173f35", fontSize: 21, fontWeight: "900", marginBottom: 12 },
   readerPlayChooserEyebrow: { color: "#a17825", fontSize: 7.5, fontWeight: "900", letterSpacing: 1 },
