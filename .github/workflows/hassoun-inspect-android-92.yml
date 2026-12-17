@@ -47,3 +47,15 @@ jobs:
             }
           })().catch(()=>process.exitCode=1);
           JS
+
+      - name: Reproduce production bundle without Expo build charges
+        working-directory: mobile
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_PUBLIC_EAS_PROJECT_ID: '69276452-f6f2-4d13-80e8-399ab32746ff'
+          EXPO_PUBLIC_PUSH_API_URL: 'https://wopt-prayer-push.wopt-windsor.workers.dev'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run quran:data
+          npx --no-install expo export --platform android --output-dir "$RUNNER_TEMP/hassoun-android-export"
