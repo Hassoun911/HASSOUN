@@ -151,7 +151,7 @@ export function quranEnglishSource() {
 function normalizeEnglish(value: string) {
   return value.toLowerCase()
     .replace(/\bflesh\s+of\s+(?:a\s+)?(?:swine|pigs?)\b/g, "pork")
-    .replace(/\b(?:pigs?|swine)\b/g, "pork")
+    .replace(/\b(?:pigs?|swine(?:flesh)?)\b/g, "pork")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
