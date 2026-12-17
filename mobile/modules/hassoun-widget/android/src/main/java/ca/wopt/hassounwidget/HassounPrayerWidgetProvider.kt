@@ -148,7 +148,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         else when (layout) {
           "vertical" -> R.layout.hassoun_prayer_widget_vertical
           "square" -> R.layout.hassoun_prayer_widget_square
-          "slim", "compact", "next" -> R.layout.hassoun_prayer_widget_slim
+          "slim", "compact", "next" -> if (fit.width < 190) R.layout.hassoun_prayer_widget_micro else R.layout.hassoun_prayer_widget_slim
           else -> R.layout.hassoun_prayer_widget
         }
       )
@@ -281,7 +281,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.widget_countdown, "setBackgroundResource", background)
           } else {
             val density = context.resources.displayMetrics.density
-            val side = (if (horizontal) 2 else 12).let { (it * density).toInt() }
+            val side = (if (compact && fit.width < 190) 7 else if (horizontal) 2 else 12).let { (it * density).toInt() }
             val vertical = (if (micro) 2 else if (compact || fit.height < 160 || (layout == "vertical" && fit.height < 275)) 4 else 7).let { (it * density).toInt() }
             views.setInt(R.id.widget_countdown_panel, "setBackgroundResource", if (effectiveCountdown == "minimal") R.drawable.hassoun_widget_countdown_minimal else R.drawable.hassoun_widget_timer_mock)
             views.setViewPadding(R.id.widget_countdown_panel, side, vertical, side, vertical)

@@ -81,7 +81,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
   const slim = shape === "slim" && !lockScreen;
   const full = shape === "full" && !lockScreen;
   const tall = shape === "vertical" && !lockScreen;
-  const across = full || (slim && effectiveWidth >= 210) || lockScreen;
+  const across = full || (slim && effectiveWidth >= 190) || lockScreen;
   const tiny = slim && (effectiveWidth < 210 || effectiveHeight < 55);
   const canList = lockScreen || (full && effectiveHeight >= 180) || (tall && effectiveHeight >= 230);
   const next = schedule?.next;
