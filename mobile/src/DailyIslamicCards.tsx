@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { dailyIslamicContentForDate } from "./dailyIslamicContent";
 
 type Props = { locale: "en" | "ar"; date: Date; timeZone: string; todayCard: ReactNode };
@@ -70,6 +70,14 @@ export default function DailyIslamicCards({ locale, date, timeZone, todayCard }:
         <Text style={styles.arabic}>{content.ar}</Text>
         <Text style={styles.english}>{content.en}</Text>
         <Text style={styles.reference}>{content.ref}</Text>
+        <Pressable accessibilityRole="link" onPress={() => {
+          const url = ar && !verse ? content.source.replace("/en/", "/ar/") : content.source;
+          void Linking.openURL(url).catch(() => undefined);
+        }}>
+          <Text style={[styles.reference, { textDecorationLine: "underline" }]}>
+            {verse ? content.sourceLabel : (ar ? "اقرأ الحديث كاملاً" : "Read full Hadith") + " · " + content.sourceLabel}
+          </Text>
+        </Pressable>
       </View>
     );
   };
