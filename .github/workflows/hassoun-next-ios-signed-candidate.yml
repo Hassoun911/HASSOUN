@@ -197,6 +197,7 @@ jobs:
           grep -q 'hassoun_fajr_athan.wav' app.config.ts
           grep -q 'shared-mushaf-cancel' src/quran/QuranV3.tsx
           grep -q 'five-across' src/HomePrayerPanel.tsx
+          grep -Fq 'onOpenCalendar={() => setActiveTab("events")}' App.tsx
           grep -q 'ios-display-exit' src/IosPrayerDisplay.tsx
           grep -q 'ios-display-full-width-clock' src/IosPrayerDisplay.tsx
           grep -q 'AUTO_ADVANCE_MS' src/DailyIslamicCards.tsx
