@@ -120,8 +120,12 @@ test("Launch types both lines and dismisses once without waiting for a native an
   timers[0].fn();
   const captions = () => Splash({ onFinished }).props.children[1].props.children.map(n => n.props.children);
   assert.deepEqual(Array.from(captions()), ["ص", "S"]);
-  assert.ok(timers.at(-1).delay < 850);
-  for (const timer of timers.slice(1)) timer.fn();
+  assert.ok(timers.at(-2).delay - timers.at(-3).delay >= 1500);
+  for (const timer of timers.slice(1, -2)) timer.fn();
+  assert.equal(completed, 0);
+  assert.equal(faded, 0);
+  timers.at(-2).fn();
+  timers.at(-1).fn();
   assert.deepEqual(Array.from(captions()), ["صدقة جارية", "Sadaqa Jaria"]);
   assert.equal(faded, 1);
   assert.equal(completed, 1);
@@ -148,6 +152,7 @@ test("Reduced motion shows the complete bilingual caption without a typing anima
   const captions = Splash({ onFinished }).props.children[1].props.children.map(n => n.props.children);
   assert.deepEqual(Array.from(captions), ["صدقة جارية", "Sadaqa Jaria"]);
   assert.ok(timers.slice(0, -1).every(t => t.cancelled));
+  assert.ok(timers.at(-1).delay >= 1500);
   timers.at(-1).fn();
   assert.equal(fades, 0);
   assert.equal(completed, 1);
@@ -257,6 +262,8 @@ test("Home remembers the last layout, falls back for larger text and pulses only
   screen=render();
   assert.equal(urgent(find(screen,"home-prayer-card-asr")),true);
   assert.equal(urgent(find(screen,"home-prayer-card-fajr")),false);
+  find(screen,"home-prayer-layout-shortcut").props.onPress();
+  assert.equal(find(render(),"home-layout-picker").props.visible,true);
   find(screen,"home-prayer-layout-five-across").props.onPress();
   find(screen,"home-prayer-layout-stacked").props.onPress();
   find(screen,"home-prayer-layout-five-across").props.onPress();
@@ -283,10 +290,60 @@ test("Home remembers the last layout, falls back for larger text and pulses only
   assert.ok(find(screen,"home-prayer-card-asr"));
   assert.equal(find(screen,"home-prayer-layout-five-across").props.accessibilityState.checked,true);
   assert.equal(stored,"five-across");
-  find(screen,"home-prayer-schedule").props.onPress();
+  find(screen,"home-prayer-week-shortcut").props.onPress();
   assert.ok(state.includes("week"));
+  find(screen,"home-prayer-month-shortcut").props.onPress();
+  assert.ok(state.includes("month"));
   width=320;fontScale=1;
   assert.ok(find(render(),"home-prayer-card-asr"));
   width=393;
   assert.ok(find(render(),"home-prayer-tile-asr"));
+});
+
+test("Gallery starts on Today, peeks Verse then Hadith, and changes only on swipe or tap", () => {
+  const jsx = (type, props) => ({ type, props });
+  const state = [], refs = [], scrolls = [];
+  let si,ri;
+  const { default: Gallery } = load("src/DailyIslamicCards.tsx", {
+    react: {
+      useEffect: () => {},
+      useRef: value => { const i = ri++; return refs[i] ?? (refs[i] = {current:value}); },
+      useState: initial => {
+        const i = si++;
+        if (!(i in state)) state[i]=initial;
+        return [state[i], value => state[i]=value];
+      }
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": { StyleSheet: { create: s => s } },
+    "./dailyIslamicContent": {
+      dailyIslamicContentForDate: () => ({
+        ayah: { ar: "العربية", en:"Sample verse", ref:"Qur’an 2:153" },
+        hadith: { ar: "العربية", en:"Sample hadith", ref:"Sahih Muslim 223" }
+      })
+    }
+  });
+  const today = {props:{testID:"test-today"}};
+  const render = (locale="en") => { si=ri=0; return Gallery({ locale, date:new Date(), timeZone:"UTC", todayCard:today }); };
+  let tree = render();
+  assert.ok(find(tree,"test-today"));
+  assert.equal(find(tree,"home-daily-next").props.accessibilityLabel,"Show Verse");
+  find(tree,"home-daily-viewport").props.onLayout({ nativeEvent:{ layout:{width:285} } });
+  tree=render();
+  const pager=find(tree,"home-daily-pager");
+  pager.props.ref.current={scrollTo: props => scrolls.push(props.x)};
+  assert.equal(pager.props.pagingEnabled,true);
+  assert.deepEqual(scrolls,[]);
+  find(tree,"home-daily-next").props.onPress();
+  assert.deepEqual(scrolls,[285]);
+  tree=render();
+  assert.equal(find(tree,"home-daily-next").props.accessibilityLabel,"Show Hadith");
+  assert.equal(find(tree,"home-daily-slide-0").props.accessibilityElementsHidden,true);
+  assert.equal(find(tree,"home-daily-slide-1").props.accessibilityElementsHidden,false);
+  find(tree,"home-daily-pager").props.onMomentumScrollEnd({ nativeEvent:{ contentOffset:{x:570} } });
+  tree=render("ar");
+  assert.equal(find(tree,"home-daily-dot-2").props.accessibilityState.selected,true);
+  assert.equal(find(tree,"home-daily-next").props.accessibilityLabel,"عرض اليوم");
+  find(tree,"home-daily-dot-0").props.onPress();
+  assert.deepEqual(scrolls,[285,0]);
 });

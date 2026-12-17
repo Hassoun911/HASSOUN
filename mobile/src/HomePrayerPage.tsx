@@ -103,6 +103,26 @@ function UrgentPrayerBorder({ opacity, radius }: { opacity: Animated.Value; radi
     style={[styles.urgentBorder, { opacity, borderRadius: radius }]} />;
 }
 
+function PrayerShortcutIcon({ kind }: { kind: "layout" | "week" | "month" }) {
+  const calendar = kind !== "layout";
+  return (
+    <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.shortcutGlyph}>
+      {calendar ? <>
+        <View style={styles.shortcutCalendarRule} />
+        <View style={[styles.shortcutCalendarRing, { left: 4 }]} />
+        <View style={[styles.shortcutCalendarRing, { right: 4 }]} />
+        {Array.from({ length: kind === "week" ? 3 : 6 }, (_, i) => (
+          <View key={i} style={[styles.shortcutCalendarDot, { left: 4 + (i % 3) * 5, top: (kind === "week" ? 9 : 7) + Math.floor(i / 3) * 5 }]} />
+        ))}
+      </> : <>
+        <View style={styles.shortcutLayoutRule} />
+        <View style={[styles.shortcutCalendarRule, { top: 5, left: 10, width: 7 }]} />
+        <View style={[styles.shortcutCalendarRule, { top: 11, left: 10, width: 7 }]} />
+      </>}
+    </View>
+  );
+}
+
 function nextPrayer(context: LoadedPrayerTimes, now: Date) {
   const zone = context.location.timezone;
   const currentKey = dateKeyInZone(now, zone);
@@ -204,6 +224,7 @@ export default function HomePrayerPage({
   // HASSOUN_RELEASE_WEEK_MONTH_V1045
   const [scheduleMode, setScheduleMode] = useState<"week" | "month" | null>(null);
   const [scheduleOffset, setScheduleOffset] = useState(0);
+  const [layoutPickerOpen, setLayoutPickerOpen] = useState(false);
   // Date-only keys are deliberately calculated in UTC, avoiding a Windsor
   // timezone shift on the first of the month.
   const scheduleDays = useMemo(() => {
@@ -332,8 +353,10 @@ ${distance}`;
         <Pressable onPress={onToggleLocale} style={styles.languageButton}><Text style={styles.languageText}>{locale === "en" ? "AR" : "EN"}</Text></Pressable>
       </View>
 
-      <View style={styles.dateHero}>
+      <DailyIslamicCards locale={locale} date={now} timeZone={zone} todayCard={(
+        <View style={styles.dateHero}>
         <View style={styles.dateCopy}>
+          <Text style={styles.dateEyebrow}>{locale === "ar" ? "اليوم" : "TODAY"}</Text>
           <Text style={styles.datePrimary}>{shortDate}</Text>
           {hijri ? <Text style={styles.dateHijri}>🌙 {hijri}</Text> : null}
           <View style={styles.syncRow}>
@@ -341,8 +364,8 @@ ${distance}`;
             <Text style={styles.syncText}>{context ? (context.location.source === "windsor_islamic_association" ? "Windsor Islamic Association • official Adhan time" : context.location.source === "aladhan" ? "Local Adhan calculation • device location" : "Saved prayer schedule") : "Opening saved prayer schedule…"}</Text>
           </View>
         </View>
-        <View style={styles.heroLogoShell}><Image source={require("../assets/hassoun-logo.png")} resizeMode="contain" style={styles.heroLogo} /></View>
       </View>
+      )} />
 
       {!context ? <View style={styles.loadingCard}><ActivityIndicator size="small" /><Text style={styles.loadingText}>{locale === "ar" ? "جارٍ فتح مواقيت الصلاة…" : "Opening prayer times…"}</Text></View> : null}
 
@@ -370,23 +393,51 @@ ${distance}`;
 
       <View style={styles.prayerSectionHeader}>
         <Text style={styles.sectionTitle}>{locale === "ar" ? "مواقيت الصلاة اليوم" : "Today’s Prayer Times"}</Text>
-        <Pressable accessibilityRole="button" testID="home-prayer-schedule"
-          onPress={() => { setScheduleOffset(0); setScheduleMode("week"); }} style={styles.scheduleShortcut}>
-          <Text style={styles.scheduleShortcutText}>{locale === "ar" ? "الجدول" : "Schedule"}</Text>
-        </Pressable>
+        <View style={styles.prayerShortcuts}>
+          {(["layout", "week", "month"] as const).map(kind => (
+            <Pressable key={kind} accessibilityRole="button"
+              accessibilityLabel={kind === "layout" ? (locale === "ar" ? "تخطيط مواقيت الصلاة" : "Prayer layout") :
+                kind === "week" ? (locale === "ar" ? "جدول الصلاة الأسبوعي" : "Weekly prayer schedule") : (locale === "ar" ? "جدول الصلاة الشهري" : "Monthly prayer schedule")}
+              testID={`home-prayer-${kind}-shortcut`}
+              onPress={() => { if (kind === "layout") setLayoutPickerOpen(true); else { setScheduleOffset(0); setScheduleMode(kind); } }}
+              style={styles.prayerShortcut}>
+              <PrayerShortcutIcon kind={kind} />
+              <Text style={styles.scheduleShortcutText}>{kind === "layout" ? (locale === "ar" ? "التخطيط" : "Layout") :
+                kind === "week" ? (locale === "ar" ? "الأسبوع" : "Week") : (locale === "ar" ? "الشهر" : "Month")}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
       <Text style={styles.sectionHint}>{next?.tomorrow
         ? (locale === "ar" ? "صلاة الغد القادمة معروضة أعلاه" : "Tomorrow’s next prayer is shown above")
         : (locale === "ar" ? "جميع الصلوات الخمس ظاهرة، والصلاة القادمة مميزة" : "All five prayers are shown; the next prayer is highlighted")}</Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel={locale === "ar" ? "عرض مواقيت الصلاة" : "Prayer layout"} style={styles.layoutPicker}>
-        {LAYOUTS.map(option => (
-          <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: layout === option }}
-            testID={`home-prayer-layout-${option}`} onPress={() => select(option)}
-            style={[styles.layoutButton, layout === option && styles.layoutButtonSelected]}>
-            <Text style={[styles.layoutButtonText, layout === option && styles.layoutButtonTextSelected]}>{LAYOUT_NAMES[option][locale]}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Modal testID="home-layout-picker" visible={layoutPickerOpen} animationType="slide" transparent onRequestClose={() => setLayoutPickerOpen(false)}>
+        <View style={scheduleStyles.backdrop}>
+          <View accessibilityViewIsModal style={[scheduleStyles.sheet, styles.layoutSheet]}>
+            <View style={scheduleStyles.top}>
+              <Text style={scheduleStyles.heading}>{locale === "ar" ? "تخطيط مواقيت الصلاة" : "Prayer layout"}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={locale === "ar" ? "إغلاق" : "Close layout picker"} onPress={() => setLayoutPickerOpen(false)} hitSlop={10}>
+                <Text style={scheduleStyles.close}>×</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.layoutSavedHint}>{locale === "ar" ? "يُحفظ اختيارك على هذا الجهاز." : "Your choice is saved on this device."}</Text>
+            <View accessibilityRole="radiogroup" style={styles.layoutPicker}>
+              {LAYOUTS.map(option => (
+                <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: layout === option }}
+                  testID={`home-prayer-layout-${option}`} onPress={() => { select(option); setLayoutPickerOpen(false); }}
+                  style={[styles.layoutButton, layout === option && styles.layoutButtonSelected]}>
+                  <View accessible={false} importantForAccessibility="no-hide-descendants"
+                    style={[styles.layoutDiagram, option === "five-across" && styles.layoutDiagramAcross]}>
+                    {[0, 1, 2, 3, 4].map(i => <View key={i} style={styles.layoutDiagramLine} />)}
+                  </View>
+                  <Text style={[styles.layoutButtonText, layout === option && styles.layoutButtonTextSelected]}>{LAYOUT_NAMES[option][locale]}</Text>
+                  {layout === option ? <Text style={styles.layoutSelectedLabel}>{locale === "ar" ? "محدد" : "Selected"}</Text> : null}
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </View>
+      </Modal>
       {layout === "five-across" && !fitsAcross ? (
         <Text style={styles.sectionHint}>{locale === "ar" ? "يظهر الصف الواحد عند توفر مساحة كافية." : "Five across is saved. Showing stacked cards to fit your screen."}</Text>
       ) : null}
@@ -443,7 +494,7 @@ ${distance}`;
       </View>
       {across && today ? <Text style={styles.sectionHint}>{locale === "ar" ? "اضغط على الصلاة لخيارات الأذان." : "Tap a prayer for Adhan options."}</Text> : null}
 
-      <Modal visible={scheduleMode !== null} animationType="slide" transparent onRequestClose={() => setScheduleMode(null)}>
+      <Modal testID="home-prayer-schedule" visible={scheduleMode !== null} animationType="slide" transparent onRequestClose={() => setScheduleMode(null)}>
         <View style={scheduleStyles.backdrop}>
           <View style={scheduleStyles.sheet}>
             <View style={scheduleStyles.top}>
@@ -532,8 +583,6 @@ ${distance}`;
         </Pressable>
       </View>
 
-      <DailyIslamicCards locale={locale} date={now} timeZone={zone} />
-
       {onOpenEmailAlerts ? (
         <Pressable
           accessibilityRole="button"
@@ -621,16 +670,15 @@ const styles = StyleSheet.create({
   subtitle: { color: "#6d7f78", fontSize: 10, fontWeight: "700", marginTop: 1 },
   languageButton: { minWidth: 42, height: 36, borderRadius: 12, backgroundColor: "#0b5b47", alignItems: "center", justifyContent: "center" },
   languageText: { color: "#fff", fontSize: 12, fontWeight: "900" },
-  dateHero: { marginTop: 10, borderRadius: 22, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e0e1dc", padding: 15, flexDirection: "row", alignItems: "center" },
+  dateHero: { flex: 1, borderRadius: 22, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e0e1dc", padding: 15, flexDirection: "row", alignItems: "center" },
   dateCopy: { flex: 1 },
+  dateEyebrow: { color: "#8a6b27", fontSize: 9, letterSpacing: 0.6, fontWeight: "900", marginBottom: 5 },
   datePrimary: { color: "#143e34", fontSize: 18, fontWeight: "900" },
   dateHijri: { color: "#8b753c", fontSize: 11, fontWeight: "800", marginTop: 4 },
   syncRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
   syncDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#2c9a6b" },
   syncDotSaved: { backgroundColor: "#b59b55" },
   syncText: { color: "#7a8580", fontSize: 9, flex: 1 },
-  heroLogoShell: { width: 58, height: 58, borderRadius: 18, overflow: "hidden", backgroundColor: "#f5f1e5" },
-  heroLogo: { width: "100%", height: "100%" },
   loadingCard: { marginTop: 12, borderRadius: 16, backgroundColor: "#fff", padding: 14, flexDirection: "row", gap: 10, alignItems: "center" },
   loadingText: { color: "#315c51", fontWeight: "700" },
   nextCard: { marginTop: 14, borderRadius: 28, backgroundColor: green, padding: 18, borderWidth: 1, borderColor: "#b99a4f", flexDirection: "row", gap: 12 },
@@ -650,13 +698,25 @@ const styles = StyleSheet.create({
   colon: { color: "#e8ca77", fontSize: 20, fontWeight: "900" },
   prayerSectionHeader: { marginTop: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   sectionTitle: { color: "#173f35", fontSize: 19, fontWeight: "900", flex: 1 },
-  scheduleShortcut: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
-  scheduleShortcutText: { color: "#125848", fontSize: 12, fontWeight: "800" },
-  layoutPicker: { flexDirection: "row", alignSelf: "flex-start", borderRadius: 14, backgroundColor: "#e9efe8", marginBottom: 8, paddingHorizontal: 3, gap: 3 },
-  layoutButton: { paddingHorizontal: 11, minHeight: 44, justifyContent: "center", borderRadius: 11 },
-  layoutButtonSelected: { backgroundColor: "#d4e5db" },
-  layoutButtonText: { color: "#456257", fontSize: 11, fontWeight: "700" },
+  prayerShortcuts: { flexDirection: "row", gap: 3 },
+  prayerShortcut: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center", borderRadius: 11, backgroundColor: "#e5efe7", paddingHorizontal: 3, gap: 3 },
+  shortcutGlyph: { width: 21, height: 18, borderRadius: 4, borderWidth: 1.5, borderColor: "#125848" },
+  shortcutCalendarRule: { position: "absolute", top: 4, left: 0, right: 0, height: 1, backgroundColor: "#125848" },
+  shortcutCalendarRing: { position: "absolute", width: 1.5, height: 5, top: -3, backgroundColor: "#125848" },
+  shortcutCalendarDot: { position: "absolute", width: 2, height: 2, borderRadius: 1, backgroundColor: "#125848" },
+  shortcutLayoutRule: { position: "absolute", left: 6, top: 2, bottom: 2, width: 1, backgroundColor: "#125848" },
+  scheduleShortcutText: { color: "#125848", fontSize: 9, fontWeight: "800" },
+  layoutSheet: { maxHeight: "80%", paddingBottom: 24 },
+  layoutSavedHint: { color: "#456257", fontSize: 12, marginTop: 6, marginBottom: 13 },
+  layoutPicker: { flexDirection: "row", gap: 8 },
+  layoutButton: { flex: 1, minWidth: 0, padding: 10, minHeight: 115, justifyContent: "center", alignItems: "center", borderRadius: 14, borderWidth: 1, borderColor: "#d7ded5", backgroundColor: "#fffdf8" },
+  layoutButtonSelected: { backgroundColor: "#e2eee4", borderColor: "#1d5b46" },
+  layoutDiagram: { width: "95%", height: 42, gap: 4, marginBottom: 8 },
+  layoutDiagramAcross: { flexDirection: "row" },
+  layoutDiagramLine: { flex: 1, minHeight: 4, backgroundColor: "#a9cbbb", borderRadius: 4 },
+  layoutButtonText: { color: "#456257", fontSize: 13, fontWeight: "700", textAlign: "center" },
   layoutButtonTextSelected: { color: "#173f35", fontWeight: "900" },
+  layoutSelectedLabel: { color: "#125848", fontSize: 10, marginTop: 3 },
   prayerAcross: { flexDirection: "row", gap: 5, alignItems: "stretch" },
   prayerTile: { flex: 1, minWidth: 0, minHeight: 115, borderRadius: 13, borderWidth: 1, borderColor: "#ded9ce", backgroundColor: "#fffdf8", alignItems: "center", paddingHorizontal: 3, paddingVertical: 8, gap: 3 },
   tileGlyph: { color: "#9b762b", fontSize: 15 },

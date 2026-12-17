@@ -6,7 +6,9 @@ type Props = { onFinished: () => void };
 const ENGLISH = Array.from("Sadaqa Jaria");
 const ARABIC = Array.from("صدقة جارية");
 const LETTERS = Math.max(ENGLISH.length, ARABIC.length);
-const TYPE_MS = 35;
+const TYPE_MS = 40;
+const READ_MS = 1550;
+const FADE_MS = 180;
 
 export default function HassounSplashAnimation({ onFinished }: Props) {
   const opacity = useRef(new Animated.Value(1)).current;
@@ -15,13 +17,13 @@ export default function HassounSplashAnimation({ onFinished }: Props) {
 
   useEffect(() => {
     let active = true;
-    const fade = Animated.timing(opacity, { toValue: 0, duration: 150, useNativeDriver: true });
+    const fade = Animated.timing(opacity, { toValue: 0, duration: FADE_MS, useNativeDriver: true });
     const timers = Array.from({ length: LETTERS }, (_, index) =>
       setTimeout(() => setTyped(index + 1), (index + 1) * TYPE_MS)
     );
-    timers.push(setTimeout(() => fade.start(), LETTERS * TYPE_MS + 175));
+    timers.push(setTimeout(() => fade.start(), LETTERS * TYPE_MS + READ_MS));
     // Always dismiss even if a native fade is interrupted.
-    timers.push(setTimeout(onFinished, LETTERS * TYPE_MS + 350));
+    timers.push(setTimeout(onFinished, LETTERS * TYPE_MS + READ_MS + FADE_MS));
 
     void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
       if (!active || !reduced) return;
@@ -29,7 +31,7 @@ export default function HassounSplashAnimation({ onFinished }: Props) {
       setTyped(LETTERS);
       opacity.setValue(1);
       fade.stop();
-      timers.push(setTimeout(onFinished, 220));
+      timers.push(setTimeout(onFinished, READ_MS));
     }).catch(() => {});
 
     return () => {
