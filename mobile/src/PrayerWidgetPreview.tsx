@@ -100,6 +100,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
   const countSize = across ? (full ? 19 : tiny ? 11 : 16) : 17;
   const metadata = lockScreen || (!slim && (shape !== "square" || effectiveHeight >= 145));
   const canBrand = lockScreen || (!slim && effectiveWidth >= 155 && effectiveHeight >= 145);
+  const locationInHeader = lockScreen || (full && canBrand && effectiveWidth >= 280);
   const g = metadata && p.showGregorian ? dateLabel(schedule?.now, ar, false, false) : "";
   const h = metadata && p.showHijri ? dateLabel(schedule?.now, ar, true, effectiveWidth >= 155) : "";
   const location = metadata && p.showLocation ? t("WINDSOR • CANADA", "وندسور • كندا") : "";
@@ -113,7 +114,10 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
   const squareCountdown = !across && !lockScreen;
   const countAsPanel = across && !tiny;
   const minimal = p.countdownStyle === "minimal";
-  const lockCircle = lockScreen && p.countdownStyle === "circle";
+  const useCircle = p.countdownStyle === "circle";
+  const roundBadge = useCircle && (lockScreen || (full && effectiveHeight >= 180));
+  const outlineOnly = useCircle && !roundBadge;
+  const circleColor = lockScreen ? "#fff7e8" : fg;
   const heroAccessible = prayer
     ? `${prayerName}, ${t("Adhan", "الأذان")} ${clock}${prayer.isTomorrow ? `, ${t("tomorrow", "غداً")}` : ""}`
     : prayerName;
@@ -129,7 +133,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
             {p.showLogo && lockScreen ? <Image accessibilityIgnoresInvertColors source={logo} style={styles.logo} resizeMode="contain" /> : null}
             <View style={styles.brandCopy}>
               <Text adjustsFontSizeToFit minimumFontScale={0.72} numberOfLines={1} style={[styles.brand, direction, { color: fg }]}>HASSOUN</Text>
-              {location && (full || lockScreen) ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.location, direction, { color: muted }]}>{location}</Text> : null}
+              {location && locationInHeader ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.location, direction, { color: muted }]}>{location}</Text> : null}
             </View>
           </View> : null}
           {g || h ? <View style={styles.dates}>
@@ -154,11 +158,14 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
           </View> : null}
           {showCount && prayer ? <View style={[
             styles.count, squareCountdown && styles.countAcross, across && styles.countPanel, full && styles.fullCount,
-            { backgroundColor: minimal ? "transparent" : ink }, lockCircle && styles.circle
+            { backgroundColor: minimal || outlineOnly ? "transparent" : roundBadge && !lockScreen ? theme.bg : ink },
+            outlineOnly && { borderWidth: 1, borderRadius: 24, borderColor: accent },
+            roundBadge && styles.circle,
+            roundBadge && !lockScreen && { borderWidth: 2, borderColor: accent }
           ]}>
-            {countAsPanel ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.73} style={[styles.countLabel, { color: minimal ? muted : "#f4df9f" }]}>{t("TIME LEFT", "الوقت المتبقي")}</Text> : null}
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68} style={[styles.countText, { color: minimal ? fg : "#fff7e8", fontSize: countSize }]}>
-              {isolateTime(widgetPreviewCountdown(prayer.secondsRemaining))}{!across && !tiny ? " " + t("LEFT", "متبقي") : ""}
+            {countAsPanel && !(roundBadge && !lockScreen) ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.73} style={[styles.countLabel, { color: minimal || outlineOnly ? muted : "#f4df9f" }]}>{t("TIME LEFT", "الوقت المتبقي")}</Text> : null}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68} style={[styles.countText, { color: useCircle ? circleColor : minimal ? fg : "#fff7e8", fontSize: roundBadge && !lockScreen ? 12 : countSize }]}>
+              {isolateTime(widgetPreviewCountdown(prayer.secondsRemaining))}{!across && !tiny && !useCircle ? " " + t("LEFT", "متبقي") : ""}
             </Text>
           </View> : null}
         </View>
@@ -185,7 +192,7 @@ export default function PrayerWidgetPreview({ preferences: p, theme, logo, sched
           <Text numberOfLines={1} style={[styles.listName, { color: fg }]}>{names[schedule.following.prayer][p.locale]}</Text>
           <Text numberOfLines={1} style={[styles.listTime, { color: fg }]}>{isolateTime(widgetPreviewClock(schedule.following.time))}</Text>
         </View> : null}
-        {location && !full && !lockScreen ? <Text numberOfLines={1} style={[styles.location, styles.center, { color: muted }]}>{location}</Text> : null}
+        {location && !locationInHeader ? <Text numberOfLines={1} style={[styles.location, styles.center, { color: muted }]}>{location}</Text> : null}
       </View>
       {!lockScreen && p.showAllPrayers && !canList ? <Text style={styles.hint}>{t("Resize to a taller or wider widget to show all five prayers.", "وسّع الويدجت أو زِد ارتفاعه لإظهار الصلوات الخمس.")}</Text> : null}
     </View>

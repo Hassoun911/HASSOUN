@@ -188,11 +188,17 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         "balanced" -> .93f
         else -> 1f
       }
-      val effectiveCountdown = if (!isLockScreen && countdownStyle == "circle") "pill" else countdownStyle
+      val effectiveCountdown = countdownStyle
+      val homeCircle = !isLockScreen && effectiveCountdown == "circle"
+      // Only use a fixed round badge when there is room without clipping the countdown.
+      val roundBadge = homeCircle && layout == "full" && fit.height >= 180 &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+      val locationInHeader = !isLockScreen && showBrand && layout == "full" && fit.width >= 280
       val showBrand = isLockScreen || (!compact && fit.width >= 155 && fit.height >= 145)
 
       bindLaunchIntent(context, views)
       if (!isLockScreen) {
+        views.setInt(R.id.widget_root, "setLayoutDirection", if (locale == "ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR)
         applyTheme(views, theme)
         views.setViewVisibility(R.id.widget_hero_art, if (showLogo) View.VISIBLE else View.GONE)
         // RemoteViews backgrounds can replace the padding set in XML.
@@ -210,9 +216,9 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         views.setViewVisibility(R.id.widget_time_label, if (horizontal && !micro && next != null) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.widget_time_label, if (locale == "ar") "الأذان" else "ADHAN")
         views.setTextViewText(R.id.widget_countdown_label, if (locale == "ar") "الوقت المتبقي" else "TIME LEFT")
-        views.setViewVisibility(R.id.widget_countdown_label, if (horizontal && !micro) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_countdown_label, if (horizontal && !micro && !roundBadge) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_countdown_panel, if (next != null && showCountdown) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.widget_brand_subtitle, if (fit.width >= 280) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_brand_subtitle, if (showLocation && locationInHeader) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_following_row, View.GONE)
       }
 
@@ -266,7 +272,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         if (showCountdown) {
           views.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
           val countFormat = when {
-            !isLockScreen && horizontal -> "%s"
+            !isLockScreen && (horizontal || homeCircle) -> "%s"
             !isLockScreen -> if (locale == "ar") "%s متبقي" else "%s LEFT"
             effectiveCountdown == "minimal" -> if (locale == "ar") "%s متبقي" else "%s left"
             effectiveCountdown == "pill" -> if (locale == "ar") "⏳ %s متبقي" else "⏳ %s left"
@@ -284,12 +290,33 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
             val density = context.resources.displayMetrics.density
             val side = (if (compact && fit.width < 190) 7 else if (horizontal) 2 else 12).let { (it * density).toInt() }
             val vertical = (if (micro) 2 else if (compact || fit.height < 160 || (layout == "vertical" && fit.height < 275)) 4 else 7).let { (it * density).toInt() }
-            views.setInt(R.id.widget_countdown_panel, "setBackgroundResource", if (effectiveCountdown == "minimal") R.drawable.hassoun_widget_countdown_minimal else R.drawable.hassoun_widget_timer_mock)
-            views.setViewPadding(R.id.widget_countdown_panel, side, vertical, side, vertical)
+            val panelBackground = when {
+              roundBadge -> android.R.color.transparent
+              homeCircle -> R.drawable.hassoun_widget_home_countdown_outline
+              effectiveCountdown == "minimal" -> R.drawable.hassoun_widget_countdown_minimal
+              else -> R.drawable.hassoun_widget_timer_mock
+            }
+            val badgeBackground = when {
+              !roundBadge -> android.R.color.transparent
+              theme == "ivory" -> R.drawable.hassoun_widget_countdown_circle_light
+              else -> R.drawable.hassoun_widget_countdown_circle_dark
+            }
+            views.setInt(R.id.widget_countdown_panel, "setBackgroundResource", panelBackground)
+            views.setInt(R.id.widget_countdown, "setBackgroundResource", badgeBackground)
+            val padX = if (roundBadge) 0 else side
+            val padY = if (roundBadge) 0 else vertical
+            views.setViewPadding(R.id.widget_countdown_panel, padX, padY, padX, padY)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+              val badgeSize = if (roundBadge) 58f else -2f // WRAP_CONTENT
+              val badgeUnit = if (roundBadge) TypedValue.COMPLEX_UNIT_DIP else TypedValue.COMPLEX_UNIT_PX
+              views.setViewLayoutWidth(R.id.widget_countdown, badgeSize, badgeUnit)
+              views.setViewLayoutHeight(R.id.widget_countdown, badgeSize, badgeUnit)
+            }
           }
           val countdownSp = when {
             isLockScreen && effectiveCountdown != "circle" -> 10f
             isLockScreen -> 15f
+            roundBadge -> 12f
             compact && fit.width < 155 -> 10f
             compact && micro -> 12f
             compact -> 15f
@@ -300,10 +327,10 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
           views.setTextViewTextSize(R.id.widget_countdown, TypedValue.COMPLEX_UNIT_SP, countdownSp)
           views.setTextColor(R.id.widget_countdown, when {
             isLockScreen -> legacyCountdownText
-            effectiveCountdown == "minimal" && theme == "ivory" -> Color.rgb(20, 72, 61)
+            (homeCircle || effectiveCountdown == "minimal") && theme == "ivory" -> Color.rgb(20, 72, 61)
             else -> Color.rgb(255, 247, 225)
           })
-          if (!isLockScreen && effectiveCountdown == "minimal" && theme == "ivory") {
+          if (!isLockScreen && (homeCircle || effectiveCountdown == "minimal") && theme == "ivory") {
             views.setTextColor(R.id.widget_countdown_label, Color.rgb(112, 81, 31))
           }
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -346,7 +373,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       } else {
         views.setViewVisibility(R.id.widget_hijri, View.GONE)
       }
-      views.setViewVisibility(R.id.widget_location, if (!hideDates && showLocation) View.VISIBLE else View.GONE)
+      views.setViewVisibility(R.id.widget_location, if (!hideDates && showLocation && !locationInHeader) View.VISIBLE else View.GONE)
       views.setTextViewText(R.id.widget_location, if (locale == "ar") "وندسور، كندا" else "Windsor, Canada")
 
       return views
