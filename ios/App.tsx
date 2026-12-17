@@ -141,8 +141,8 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
   const upcomingIslamicDays = islamicTimeline.daysUntilNext;
 
   useEffect(() => {
-    if (Object.keys(prayerTimes).length) HassounWidget.syncPrayerSchedule(JSON.stringify(prayerTimes), locale);
-  }, [prayerTimes, locale]);
+    if (Object.keys(prayerTimes).length) HassounWidget.syncPrayerSchedule(JSON.stringify(prayerTimes), locale, { timeZone: activeTimeZone, locationLabel: activeLocationLabel });
+  }, [prayerTimes, locale, activeTimeZone, activeLocationLabel]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1_000);

@@ -70,15 +70,15 @@ const HassounPrayerWidgetView = (props: HassounPrayerWidgetProps, environment: W
         </VStack>
       </HStack>
       <HStack spacing={8} alignment="center">
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Fajr</Text><Text modifiers={[font({ size: 10 })]}>{props.fajr}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "الفجر" : "Fajr"}</Text><Text modifiers={[font({ size: 10 })]}>{props.fajr}</Text></VStack>
         <Spacer />
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Dhuhr</Text><Text modifiers={[font({ size: 10 })]}>{props.dhuhr}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "الظهر" : "Dhuhr"}</Text><Text modifiers={[font({ size: 10 })]}>{props.dhuhr}</Text></VStack>
         <Spacer />
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Asr</Text><Text modifiers={[font({ size: 10 })]}>{props.asr}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "العصر" : "Asr"}</Text><Text modifiers={[font({ size: 10 })]}>{props.asr}</Text></VStack>
         <Spacer />
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Maghrib</Text><Text modifiers={[font({ size: 10 })]}>{props.maghrib}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "المغرب" : "Maghrib"}</Text><Text modifiers={[font({ size: 10 })]}>{props.maghrib}</Text></VStack>
         <Spacer />
-        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>Isha</Text><Text modifiers={[font({ size: 10 })]}>{props.isha}</Text></VStack>
+        <VStack spacing={1} alignment="center"><Text modifiers={[font({ size: 9, weight: "bold" })]}>{isArabic ? "العشاء" : "Isha"}</Text><Text modifiers={[font({ size: 10 })]}>{props.isha}</Text></VStack>
       </HStack>
       <Text modifiers={[font({ size: 9 })]}>{locationLabel}</Text>
     </VStack>
