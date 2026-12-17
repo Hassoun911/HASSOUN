@@ -35,6 +35,7 @@ type GameState = {
   difficulty?: Difficulty;
   usedIndices?: number[];
   firstIndex?: number;
+  supportsWordRaceReview?: boolean;
   round?: number;
   maxRounds?: number;
   index?: number;
@@ -230,7 +231,7 @@ function newRound(room: RoomRow, players: PlayerRow[], round: number, maxRounds:
   }
   if (room.game_type === "wordrace") {
     const pick = chooseIndex(LETTERS.length, previous, recent);
-    return { phase: "wordrace", round, maxRounds, ...pick, letter: LETTERS[pick.index]!, wordRaceAnswers: {}, endsAt: Date.now() + 90_000 };
+    return { phase: "wordrace", round, maxRounds, supportsWordRaceReview: stored.supportsWordRaceReview, ...pick, letter: LETTERS[pick.index]!, wordRaceAnswers: {}, endsAt: Date.now() + 90_000 };
   }
   return { phase: "puzzle", round, maxRounds, ...chooseIndex(WORD_PUZZLES.length, previous, recent), textAnswers: {}, endsAt: Date.now() + 30_000 };
 }
@@ -282,10 +283,11 @@ async function closeClue(env: Env, room: RoomRow, state: GameState) {
   else await saveState(env, room.code, "playing", state);
 }
 
-async function beginWordRaceReview(env: Env, room: RoomRow, state: GameState) {
+async function beginWordRaceReview(env: Env, room: RoomRow, state: GameState, players: PlayerRow[]) {
   if (state.phase !== "wordrace") return;
   state.phase = "review";
   state.endsAt = undefined;
+  if (!state.supportsWordRaceReview) return closeWordRace(env, room, state, players, {});
   await saveState(env, room.code, "playing", state);
 }
 
@@ -339,7 +341,7 @@ async function maybeExpireRoom(env: Env, room: RoomRow) {
   if (room.game_type === "trivia") await closeTrivia(env, room, state, players);
   else if (room.game_type === "imposter") await closeImposter(env, room, state, players);
   else if (room.game_type === "clue") await closeClue(env, room, state);
-  else if (room.game_type === "wordrace") await beginWordRaceReview(env, room, state);
+  else if (room.game_type === "wordrace") await beginWordRaceReview(env, room, state, players);
   else if (room.game_type === "wordpuzzle") await closePuzzle(env, room, state);
   return (await roomByCode(env, room.code)) ?? room;
 }
@@ -410,7 +412,7 @@ async function createRoom(request: Request, env: Env) {
   if (!setting.enabled) return json({ error: "This game is currently disabled" }, 403);
   const name = cleanName(body.playerName); if (name.length < 2) return json({ error: "Enter your name" }, 400);
   let code = randomCode(); for (let i = 0; i < 5 && await roomByCode(env, code); i++) code = randomCode();
-  const state: GameState = { difficulty: body.gameType === "trivia" ? (body.difficulty === "hard" ? "hard" : "easy") : undefined, phase: "lobby", round: 0, maxRounds: Math.max(1, Math.min(20, setting.max_rounds || DEFAULT_ROUNDS)) };
+  const state: GameState = { supportsWordRaceReview: body.gameType === "wordrace" && body.supportsWordRaceReview === true, difficulty: body.gameType === "trivia" ? (body.difficulty === "hard" ? "hard" : "easy") : undefined, phase: "lobby", round: 0, maxRounds: Math.max(1, Math.min(20, setting.max_rounds || DEFAULT_ROUNDS)) };
   await env.DB.batch([
     env.DB.prepare("INSERT INTO game_rooms (code,game_type,category,status,host_player_id,state_json) VALUES (?,?,?,'lobby',?,?)").bind(code, body.gameType, category, body.playerId, JSON.stringify(state)),
     env.DB.prepare("INSERT INTO game_players (room_code,player_id,name,score,is_host) VALUES (?,?,?,0,1)").bind(code, body.playerId, name)
@@ -502,7 +504,7 @@ async function action(request: Request, env: Env, code: string) {
     const entry: WordRaceEntry = {};
     WORD_RACE_CATEGORIES.forEach((key) => { entry[key] = typeof raw[key] === "string" ? String(raw[key]).trim().slice(0, 50) : ""; });
     state.wordRaceAnswers = { ...(state.wordRaceAnswers ?? {}), [player.player_id]: entry };
-    if (Object.keys(state.wordRaceAnswers).length >= players.length) await beginWordRaceReview(env, room, state); else await saveState(env, code, "playing", state);
+    if (Object.keys(state.wordRaceAnswers).length >= players.length) await beginWordRaceReview(env, room, state, players); else await saveState(env, code, "playing", state);
   } else if (actionType === "wordrace_review" && room.game_type === "wordrace") {
     if (!isHost) return json({ error: "Only the host can review answers" }, 403);
     if (state.phase !== "review") return json({ error: "Answers are not ready for review" }, 409);
