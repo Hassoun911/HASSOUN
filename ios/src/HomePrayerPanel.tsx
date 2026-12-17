@@ -1,3 +1,4 @@
+import { NextPrayerSlider } from "./NextPrayerSlider";
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -41,18 +42,6 @@ const GLYPHS: Record<PrayerKey, string> = {
   maghrib: "◓",
   isha: "☾"
 };
-
-function timeParts(totalSeconds: number) {
-  const seconds = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-  return {
-    hours: String(hours).padStart(2, "0"),
-    minutes: String(minutes).padStart(2, "0"),
-    seconds: String(secs).padStart(2, "0")
-  };
-}
 
 function compactCountdown(totalSeconds: number) {
   const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -105,7 +94,6 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
     });
   })() : [];
 
-  const countdown = next ? timeParts(next.secondsRemaining) : null;
   const urgent = Boolean(next && next.secondsRemaining > 0 && next.secondsRemaining <= 600);
   const warningPulse = useRef(new Animated.Value(0)).current;
 
@@ -137,38 +125,9 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
   return (
     <>
       {next ? (
-        <Animated.View
-          style={[
-            styles.nextCard,
-            urgent && styles.nextCardUrgent,
-            urgent && { borderColor: warningBorder, shadowOpacity: warningShadow }
-          ]}
-        >
-          <View style={[styles.nextAccent, urgent && styles.nextAccentUrgent]} />
-          <View style={styles.nextCopy}>
-            <Text style={[styles.nextEyebrow, urgent && styles.urgentText]}>{urgent ? (locale === "ar" ? "تبقّى أقل من ٥ دقائق" : "LESS THAN 5 MINUTES") : (locale === "ar" ? "الصلاة القادمة" : "NEXT PRAYER")}</Text>
-            <View style={styles.nextNameRow}>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.nextArabic, urgent && styles.urgentTitle]}>{NAMES[next.prayer].ar}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={[styles.nextEnglish, urgent && styles.urgentText]}>{NAMES[next.prayer].en}</Text>
-            </View>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={[styles.nextTime, urgent && styles.urgentTitle]}>{formatPrayerTime(next.time, locale)}</Text>
-            {next.isTomorrow ? <Text style={styles.tomorrowTag}>{locale === "ar" ? "غداً" : "Tomorrow"}</Text> : null}
-          </View>
-
-          <View style={[styles.countdownCard, urgent && styles.countdownCardUrgent]}>
-            <View style={styles.countdownHeading}>
-              <Text style={styles.hourglass}>{urgent ? "⚠️" : "⌛"}</Text>
-              <Text style={[styles.countdownLabel, urgent && styles.urgentText]}>{locale === "ar" ? "الوقت المتبقي" : "TIME REMAINING"}</Text>
-            </View>
-            <View style={styles.countdownRow}>
-              <View style={styles.countUnit}><Text style={[styles.countNumber, urgent && styles.countNumberUrgent]}>{countdown?.hours}</Text><Text style={[styles.countLabel, urgent && styles.urgentText]}>{locale === "ar" ? "س" : "HRS"}</Text></View>
-              <Text style={[styles.colon, urgent && styles.countNumberUrgent]}>:</Text>
-              <View style={styles.countUnit}><Text style={[styles.countNumber, urgent && styles.countNumberUrgent]}>{countdown?.minutes}</Text><Text style={[styles.countLabel, urgent && styles.urgentText]}>{locale === "ar" ? "د" : "MIN"}</Text></View>
-              <Text style={[styles.colon, urgent && styles.countNumberUrgent]}>:</Text>
-              <View style={styles.countUnit}><Text style={[styles.countNumber, urgent && styles.countNumberUrgent]}>{countdown?.seconds}</Text><Text style={[styles.countLabel, urgent && styles.urgentText]}>{locale === "ar" ? "ث" : "SEC"}</Text></View>
-            </View>
-          </View>
-        </Animated.View>
+        <NextPrayerSlider locale={locale} arabicName={NAMES[next.prayer].ar} englishName={NAMES[next.prayer].en}
+          prayerTime={formatPrayerTime(next.time, locale)} dayLabel={next.isTomorrow ? (locale === "ar" ? "غداً" : "Tomorrow") : undefined}
+          secondsRemaining={next.secondsRemaining} urgentBorder={urgent ? warningBorder : undefined} />
       ) : null}
 
 
