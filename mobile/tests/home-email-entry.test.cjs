@@ -103,22 +103,26 @@ test("After Isha only the hero marks tomorrow’s Fajr; daytime still marks the 
   assert.equal(daytime.includes("Tomorrow"), false);
 });
 
-test("The launch overlay uses the approved logo and always dismisses within 400 ms", () => {
+test("Launch types both lines and dismisses once without waiting for a native animation", () => {
   const jsx = (type, props) => ({ type, props });
   const timers = [];
-  let cleanup, completed = 0, stopped = 0, faded = 0;
+  let cleanup, completed = 0, stopped = 0, faded = 0, typed = 0;
   const { default: Splash } = load("src/HassounSplashAnimation.tsx", {
-    react: { useRef: current => ({ current }), useEffect: effect => { cleanup = effect(); } },
-    "react/jsx-runtime": { jsx },
-    "react-native": { Animated: { Value: class {}, timing: () => ({ start: () => faded++, stop: () => stopped++ }) }, StyleSheet: { create: s => s } },
+    react: { useRef: current => ({ current }), useState: () => [typed, value => typed = value], useEffect: effect => { if (!cleanup) cleanup = effect(); } },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": { AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Animated: { Value: class {}, timing: () => ({ start: () => faded++, stop: () => stopped++ }) }, StyleSheet: { create: s => s } },
     "../assets/hassoun-logo.png": 1
   }, { setTimeout: (fn, delay) => { const job = { fn, delay }; timers.push(job); return job; }, clearTimeout: job => { job.cancelled = true; } });
-  const node = Splash({ onFinished: () => completed++ });
-  assert.equal(node.props.children.props.children.props.source, 1);
+  const onFinished = () => completed++;
+  const node = Splash({ onFinished });
+  assert.equal(node.props.children[0].props.children.props.source, 1);
   assert.equal(node.props.pointerEvents, "none");
-  assert.ok(timers[1].delay < 400);
   timers[0].fn();
-  timers[1].fn();
+  const captions = () => Splash({ onFinished }).props.children[1].props.children.map(n => n.props.children);
+  assert.deepEqual(Array.from(captions()), ["ص", "S"]);
+  assert.ok(timers.at(-1).delay < 850);
+  for (const timer of timers.slice(1)) timer.fn();
+  assert.deepEqual(Array.from(captions()), ["صدقة جارية", "Sadaqa Jaria"]);
   assert.equal(faded, 1);
   assert.equal(completed, 1);
   cleanup();
@@ -126,4 +130,26 @@ test("The launch overlay uses the approved logo and always dismisses within 400 
   assert.equal(stopped, 1);
   assert.match(read("AppRoot.tsx"), /<HassounSplashAnimation onFinished=\{dismissStartup\}/);
   assert.doesNotMatch(read("App.tsx"), /HassounSplashAnimation|startupSplashVisible/);
+});
+
+test("Reduced motion shows the complete bilingual caption without a typing animation", async () => {
+  const jsx = (type, props) => ({ type, props });
+  const timers = [];
+  let cleanup, typed = 0, completed = 0, fades = 0;
+  const { default: Splash } = load("src/HassounSplashAnimation.tsx", {
+    react: { useRef: current => ({ current }), useState: () => [typed, v => typed = v], useEffect: effect => { if (!cleanup) cleanup = effect(); } },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": { AccessibilityInfo: { isReduceMotionEnabled: async () => true }, Animated: { Value: class { setValue() {} }, timing: () => ({ start: () => fades++, stop() {} }) }, StyleSheet: { create: s => s } },
+    "../assets/hassoun-logo.png": 1
+  }, { setTimeout: (fn, delay) => { const job = { fn, delay }; timers.push(job); return job; }, clearTimeout: job => { job.cancelled = true; } });
+  const onFinished = () => completed++;
+  Splash({ onFinished });
+  await Promise.resolve();
+  const captions = Splash({ onFinished }).props.children[1].props.children.map(n => n.props.children);
+  assert.deepEqual(Array.from(captions), ["صدقة جارية", "Sadaqa Jaria"]);
+  assert.ok(timers.slice(0, -1).every(t => t.cancelled));
+  timers.at(-1).fn();
+  assert.equal(fades, 0);
+  assert.equal(completed, 1);
+  cleanup();
 });
