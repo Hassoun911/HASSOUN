@@ -207,13 +207,14 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         views.setViewVisibility(R.id.widget_following_row, View.GONE)
       }
 
+      if (!isLockScreen) views.setViewVisibility(R.id.widget_next_suffix, View.GONE)
+
       if (next == null) {
         views.setTextViewText(R.id.widget_next_label, if (locale == "ar") "مواقيت الصلاة" else "PRAYER TIMES")
         views.setTextViewText(R.id.widget_next_name, if (locale == "ar") "افتح Hassoun" else "Open Hassoun")
         views.setTextViewText(R.id.widget_next_secondary, if (locale == "ar") "للمزامنة" else "to sync prayer times")
         views.setViewVisibility(R.id.widget_next_secondary, if (compact) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.widget_next_time, "")
-        if (!isLockScreen) views.setTextViewText(R.id.widget_next_suffix, "")
         views.setViewVisibility(R.id.widget_countdown, View.GONE)
         views.setViewVisibility(R.id.widget_prayer_strip, View.GONE)
       } else {
@@ -224,12 +225,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         val showSecondName = showArabicNames && !compact && fit.height >= 145
         views.setTextViewText(R.id.widget_next_secondary, if (showSecondName) secondaryName else "")
         views.setViewVisibility(R.id.widget_next_secondary, if (showSecondName) View.VISIBLE else View.GONE)
-        if (isLockScreen) {
-          views.setTextViewText(R.id.widget_next_time, formatClock(next.timeText, locale))
-        } else {
-          views.setTextViewText(R.id.widget_next_time, if (compact) formatClock(next.timeText, locale) else formatClockMain(next.timeText))
-          views.setTextViewText(R.id.widget_next_suffix, if (compact) "" else formatClockSuffix(next.timeText, locale))
-        }
+        views.setTextViewText(R.id.widget_next_time, formatWidgetClock(next.timeText))
 
         val sizeScale = (when (timeSize) { "small" -> .82f; "medium" -> .91f; "xlarge" -> 1.12f; else -> 1f }).let { if (!isLockScreen && fit.width < 215) it.coerceAtMost(1f) else it }
         val timeSp = when {
@@ -248,7 +244,6 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
         }
         views.setTextViewTextSize(R.id.widget_next_time, TypedValue.COMPLEX_UNIT_SP, timeSp * sizeScale * focusScale)
         views.setTextViewTextSize(R.id.widget_next_name, TypedValue.COMPLEX_UNIT_SP, prayerNameSp * sizeScale * focusScale)
-        if (!isLockScreen) views.setTextViewTextSize(R.id.widget_next_suffix, TypedValue.COMPLEX_UNIT_SP, if (compact) 8f else 9f)
 
         val delay = (next.targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
         val countdownTextColor = if (theme == "ivory") Color.rgb(181, 126, 42) else Color.rgb(242, 201, 111)
@@ -302,7 +297,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_following_row, View.VISIBLE)
             views.setTextViewText(R.id.widget_following_label, if (locale == "ar") "الصلاة التي تليها" else "AFTER NEXT")
             views.setTextViewText(R.id.widget_following_name, following.name)
-            views.setTextViewText(R.id.widget_following_time, formatClock(following.timeText, locale))
+            views.setTextViewText(R.id.widget_following_time, formatWidgetClock(following.timeText))
             val followingColor = if (theme == "ivory") Color.rgb(13, 83, 66) else Color.rgb(239, 207, 132)
             for(id in listOf(R.id.widget_following_label, R.id.widget_following_name, R.id.widget_following_time)) {
               views.setTextColor(id, followingColor)
@@ -382,7 +377,7 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       prayerKeys.zip(ids).forEachIndexed { index, (key, id) ->
         val name = englishNames[key] ?: key
         val arabic = arabicNames[key] ?: ""
-        val time = formatClock(day.optString(key, "--:--"), locale)
+        val time = formatWidgetClock(day.optString(key, "--:--"))
         val mainName = if (locale == "ar") arabic else name
         val companion = if (locale == "ar") name else arabic
         val title = when {
@@ -516,28 +511,15 @@ class HassounPrayerWidgetProvider : AppWidgetProvider() {
       }
     }
 
-    private fun formatClockMain(raw: String): String {
+    /** Prayer schedule times are always 12-hour without a visible period marker. */
+    private fun formatWidgetClock(raw: String): String {
       val parts = raw.split(":")
-      if (parts.size != 2) return raw
-      val hour24 = parts[0].toIntOrNull() ?: return raw
-      val minute = parts[1].toIntOrNull() ?: return raw
-      val hour = when (val h = hour24 % 12) { 0 -> 12; else -> h }
+      if (parts.size != 2) return "–"
+      val hour24 = parts[0].toIntOrNull() ?: return "–"
+      val minute = parts[1].toIntOrNull() ?: return "–"
+      if (hour24 !in 0..23 || minute !in 0..59) return "–"
+      val hour = (hour24 % 12).let { if (it == 0) 12 else it }
       return String.format(Locale.US, "%d:%02d", hour, minute)
-    }
-
-    private fun formatClockSuffix(raw: String, locale: String = "en"): String {
-      val hour24 = raw.substringBefore(":").toIntOrNull() ?: return ""
-      return if (locale == "ar") (if (hour24 >= 12) "م" else "ص") else (if (hour24 >= 12) "p.m." else "a.m.")
-    }
-
-    private fun formatClock(raw: String, locale: String): String {
-      val parts = raw.split(":")
-      if (parts.size != 2) return raw
-      val hour24 = parts[0].toIntOrNull() ?: return raw
-      val minute = parts[1].toIntOrNull() ?: return raw
-      val suffix = formatClockSuffix(raw, locale)
-      val hour = when (val h = hour24 % 12) { 0 -> 12; else -> h }
-      return String.format(Locale.US, "%d:%02d %s", hour, minute, suffix)
     }
 
     private fun gregorianLabel(date: Date, locale: String, short: Boolean = false): String {
