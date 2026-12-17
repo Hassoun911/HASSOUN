@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/hassoun-home-fixes-preview.yml'
       - 'mobile/AppRoot.tsx'
+      - 'mobile/src/HomePrayerPage.tsx'
       - 'mobile/src/HassounSplashAnimation.tsx'
       - 'mobile/src/quran/QuranV3.tsx'
 concurrency:

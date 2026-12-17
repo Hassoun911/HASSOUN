@@ -376,29 +376,52 @@ ${distance}`;
         </View>
       </Modal>
 
-      {nextIslamicEvent && nextIslamicDays !== null ? (
+      <View testID="home-calendar-qibla-row" style={[styles.islamicToolsRow, { direction: locale === "ar" ? "rtl" : "ltr" }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityHint={locale === "ar" ? "يفتح التقويم الإسلامي" : "Opens the Islamic Calendar"}
           testID="home-next-islamic-event"
           onPress={onOpenEvents}
           style={({ pressed }) => [styles.homeEventCard, pressed && styles.homeEventPressed]}
         >
           <View style={styles.homeEventHeader}>
-            <Text style={styles.homeEventLabel}>{locale === "ar" ? "المناسبة الإسلامية القادمة" : "NEXT ISLAMIC EVENT"}</Text>
-            <Text style={styles.homeEventCountdown}>{islamicEventCountdown(nextIslamicDays, locale)}{nextIslamicDays > 0 ? locale === "ar" ? " متبقي" : " left" : ""}</Text>
+            <View accessible={false} style={styles.homeCalendarGlyph}><View style={styles.homeCalendarGlyphLine} /></View>
+            <Text style={styles.homeEventLabel}>{locale === "ar" ? "التقويم الإسلامي" : "Islamic Calendar"}</Text>
+            <Text accessible={false} style={styles.homeEventChevron}>{locale === "ar" ? "‹" : "›"}</Text>
           </View>
-          <Text style={styles.homeEventTitle}>{nextIslamicEvent.emoji} {nextIslamicEvent.name[locale]}</Text>
-          <Text style={styles.homeEventDate}>{new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(`${nextIslamicEvent.dateKey}T12:00:00Z`))} • {islamicDateLabelForEvent(nextIslamicEvent, locale)}</Text>
-          <Text style={styles.homeEventNote}>{nextIslamicEvent.note?.[locale] ?? (locale === "ar" ? "التواريخ الهجرية تقديرية" : "Estimated Hijri date")}</Text>
+          {nextIslamicEvent && nextIslamicDays !== null ? (
+            <>
+              <Text style={styles.homeEventTitle}>{nextIslamicEvent.name[locale]}</Text>
+              <Text style={styles.homeEventDate}>{new Intl.DateTimeFormat(locale === "ar" ? "ar-CA" : "en-CA", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(`${nextIslamicEvent.dateKey}T12:00:00Z`))} • {islamicDateLabelForEvent(nextIslamicEvent, locale)}</Text>
+              <Text style={styles.homeEventCountdown}>{islamicEventCountdown(nextIslamicDays, locale)}{nextIslamicDays > 0 ? locale === "ar" ? " متبقي" : " left" : ""}</Text>
+              <Text style={styles.homeEventNote}>{nextIslamicEvent.note?.[locale] ?? (locale === "ar" ? "التواريخ الهجرية تقديرية" : "Estimated Hijri date")}</Text>
+            </>
+          ) : (
+            <Text style={styles.homeEventDate}>{locale === "ar" ? "عرض المناسبات القادمة" : "View upcoming dates"}</Text>
+          )}
         </Pressable>
-      ) : null}
 
-      <Pressable onPress={onOpenQibla} style={styles.qiblaCard}>
-        <View style={styles.qiblaIconShell}><Text style={styles.qiblaIcon}>🕋</Text></View>
-        <View style={styles.qiblaCopy}><Text style={styles.qiblaEyebrow}>{locale === "ar" ? "اتجاه القبلة" : "QIBLA DIRECTION"}</Text><Text style={styles.qiblaTitle}>{locale === "ar" ? "افتح بوصلة القبلة" : "Open the Qibla compass"}</Text><Text style={styles.qiblaText}>{context?.location.label || ""}</Text></View>
-        <Text style={styles.chevron}>›</Text>
-      </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={locale === "ar" ? "افتح بوصلة القبلة" : "Open the Qibla compass"}
+          testID="home-qibla-shortcut"
+          onPress={onOpenQibla}
+          style={({ pressed }) => [styles.qiblaCard, pressed && styles.homeEventPressed]}
+        >
+          <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.qiblaDial}>
+            <View style={styles.qiblaDialInner} />
+            <View style={[styles.qiblaTick, { top: 4, width: 2, height: 5 }]} />
+            <View style={[styles.qiblaTick, { bottom: 4, width: 2, height: 5 }]} />
+            <View style={[styles.qiblaTick, { left: 4, width: 5, height: 2 }]} />
+            <View style={[styles.qiblaTick, { right: 4, width: 5, height: 2 }]} />
+            <View style={styles.qiblaNeedle}>
+              <View style={[styles.qiblaNeedleTip, { borderBottomWidth: 22, borderBottomColor: "#1b533b" }]} />
+              <View style={[styles.qiblaNeedleTip, { borderTopWidth: 22, borderTopColor: "#a9c4ab" }]} />
+            </View>
+            <View style={styles.qiblaNeedlePivot} />
+          </View>
+          <Text style={styles.qiblaTitle}>{locale === "ar" ? "القبلة" : "Qibla"}</Text>
+        </Pressable>
+      </View>
 
       <DailyIslamicCards locale={locale} date={now} timeZone={zone} />
 
@@ -541,21 +564,26 @@ const styles = StyleSheet.create({
   audioTextMuted: { color: "#8a918e" },
   audioTextActive: { color: "#fff" },
   empty: { color: "#75827d", paddingVertical: 30 },
-  homeEventCard: { marginTop: 16, borderRadius: 22, padding: 14, backgroundColor: "#eff5ee", borderColor: "#d9e5db", borderWidth: 1 },
+  islamicToolsRow: { marginTop: 16, flexDirection: "row", gap: 10, alignItems: "stretch" },
+  homeEventCard: { flex: 2, minWidth: 0, borderRadius: 22, padding: 12, backgroundColor: "#fffefa", borderColor: "#e0e5db", borderWidth: 1 },
   homeEventPressed: { opacity: 0.8 },
-  homeEventHeader: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 5 },
-  homeEventLabel: { color: "#55695e", fontSize: 10, letterSpacing: 0.5, fontWeight: "800" },
-  homeEventCountdown: { color: "#214f3e", backgroundColor: "#dceadf", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, fontSize: 11, fontWeight: "800" },
-  homeEventTitle: { color: "#173f35", fontSize: 18, fontWeight: "900", marginTop: 4 },
+  homeEventHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
+  homeCalendarGlyph: { width: 14, height: 13, borderRadius: 3, borderWidth: 1.5, borderColor: "#1b533b" },
+  homeCalendarGlyphLine: { marginTop: 3, borderTopWidth: 1, borderColor: "#1b533b" },
+  homeEventLabel: { flex: 1, color: "#173f35", fontSize: 13, fontWeight: "800" },
+  homeEventChevron: { color: "#385e4b", fontSize: 19, lineHeight: 20 },
+  homeEventCountdown: { alignSelf: "flex-start", color: "#214f3e", backgroundColor: "#e9f1e5", borderRadius: 14, paddingHorizontal: 8, paddingVertical: 4, fontSize: 11, fontWeight: "800", marginTop: 7 },
+  homeEventTitle: { color: "#173f35", fontSize: 18, fontWeight: "900", marginTop: 7 },
   homeEventDate: { color: "#3f5f52", fontSize: 12, marginTop: 3 },
-  homeEventNote: { color: "#55695e", fontSize: 10, marginTop: 4 },
-  qiblaCard: { marginTop: 16, borderRadius: 23, backgroundColor: "#fff", borderWidth: 1, borderColor: "#dedfd9", padding: 15, flexDirection: "row", alignItems: "center", gap: 12 },
-  qiblaIconShell: { width: 52, height: 52, borderRadius: 17, backgroundColor: "#edf3ef", alignItems: "center", justifyContent: "center" },
-  qiblaIcon: { fontSize: 26 },
-  qiblaCopy: { flex: 1 },
-  qiblaEyebrow: { color: "#a48132", fontSize: 8, fontWeight: "900", letterSpacing: 1 },
-  qiblaTitle: { color: "#163f35", fontSize: 15, fontWeight: "900", marginTop: 2 },
-  qiblaText: { color: "#7a8782", fontSize: 9, marginTop: 3 },
+  homeEventNote: { color: "#55695e", fontSize: 10, marginTop: 5 },
+  qiblaCard: { flex: 1, minWidth: 88, borderRadius: 22, backgroundColor: "#e3eee3", borderWidth: 1, borderColor: "#c9dcce", paddingHorizontal: 5, paddingVertical: 12, alignItems: "center", justifyContent: "center", gap: 8 },
+  qiblaDial: { width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: "#1b533b", backgroundColor: "#f5faf2", alignItems: "center", justifyContent: "center" },
+  qiblaDialInner: { position: "absolute", width: 50, height: 50, borderRadius: 25, borderWidth: 1, borderColor: "#cedece" },
+  qiblaTick: { position: "absolute", backgroundColor: "#739583", borderRadius: 1 },
+  qiblaNeedle: { transform: [{ rotate: "42deg" }] },
+  qiblaNeedleTip: { width: 0, height: 0, borderLeftWidth: 8, borderRightWidth: 8, borderLeftColor: "transparent", borderRightColor: "transparent" },
+  qiblaNeedlePivot: { position: "absolute", width: 6, height: 6, borderRadius: 3, backgroundColor: "#f5faf2" },
+  qiblaTitle: { color: "#163f35", fontSize: 15, fontWeight: "900", textAlign: "center" },
   chevron: { color: "#a88b48", fontSize: 28 },
   dawahCard: { marginTop: 16, borderRadius: 21, backgroundColor: "#fff", borderWidth: 1, borderColor: "#dcded8", padding: 14 },
   dawahTop: { flexDirection: "row", alignItems: "center", gap: 10 },

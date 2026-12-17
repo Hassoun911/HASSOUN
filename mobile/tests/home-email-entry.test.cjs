@@ -170,8 +170,17 @@ test("Home shows the Calendar’s next event and opens the full calendar on tap"
   });
   const labels = node => typeof node === "string" ? [node] : Array.isArray(node) ? node.flatMap(labels) : node?.props ? labels(node.props.children) : [];
   let opened=0;
+  let openedQibla=0;
   for (const locale of ["en", "ar"]) {
-    const card=find(Home({locale,context:null,preferences:{},nextIslamicEvent:timeline.next,nextIslamicDays:timeline.daysUntilNext,onOpenEvents:()=>opened++}),"home-next-islamic-event");
+    const home = Home({locale,context:null,preferences:{},nextIslamicEvent:timeline.next,nextIslamicDays:timeline.daysUntilNext,onOpenEvents:()=>opened++,onOpenQibla:()=>openedQibla++});
+    const row = find(home,"home-calendar-qibla-row");
+    assert.equal(row.props.style[0].flexDirection,"row");
+    assert.equal(row.props.style[1].direction,locale === "ar" ? "rtl" : "ltr");
+    const card = find(row,"home-next-islamic-event");
+    const qibla = find(row,"home-qibla-shortcut");
+    assert.deepEqual(Array.from(labels(qibla)),[locale === "ar" ? "القبلة" : "Qibla"]);
+    assert.equal(qibla.props.accessibilityRole,"button");
+    qibla.props.onPress();
     const content=labels(card).join(" ");
     assert.ok(content.includes(timeline.next.name[locale]));
     assert.ok(content.includes(events.islamicEventCountdown(20,locale)));
@@ -179,5 +188,9 @@ test("Home shows the Calendar’s next event and opens the full calendar on tap"
     card.props.onPress();
   }
   assert.equal(opened,2);
+  assert.equal(openedQibla,2);
+  const fallback = Home({locale:"en",context:null,preferences:{},nextIslamicEvent:null,nextIslamicDays:null});
+  assert.equal(find(fallback,"home-calendar-qibla-row").props.children.length,2);
+  assert.ok(labels(find(fallback,"home-next-islamic-event")).includes("View upcoming dates"));
   assert.match(read("App.tsx"), /onOpenEvents=\{\(\) => setActiveTab\("events"\)\}/);
 });
