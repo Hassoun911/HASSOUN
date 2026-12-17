@@ -88,3 +88,17 @@ test("The APK Displays menu reaches the tablet Countdown and Quick Controls rout
   assert.match(quick,/Show Adhan badge/);
   assert.doesNotMatch(quick,/schedulePrayerNotifications|scheduleAndroidPrayerAudio/);
 });
+
+test("Both native tablet routes use 12-hour clock digits with no AM/PM",()=>{
+  const card=read("src/TabletCountdownCard.tsx");
+  const src=card.slice(card.indexOf("export function tabletClock12"),card.indexOf("export function nextTabletCountdown"));
+  const {code}=transformSync(src,{filename:"clock.ts",configFile:false,babelrc:false,plugins:["@babel/plugin-transform-typescript"]});
+  const f=new Function(code.replace("export ","")+"; return tabletClock12;")();
+  assert.equal(f(0,3,9,true),"12:03:09");
+  assert.equal(f(12,3,9,false),"12:03");
+  assert.equal(f(14,8,7,true),"02:08:07");
+  assert.equal(f(23,59,59,false),"11:59");
+  assert.match(read("src/MasjidDisplayPage.tsx"),/\{tabletClock12\(forcedClockPartsV1033.hour/);
+  assert.match(source,/return tabletClock12\(now.getHours\(\)/);
+  assert.doesNotMatch(read("src/TabletQuickControls.tsx"),/clock24Hour/);
+});

@@ -3,6 +3,12 @@ import { AccessibilityInfo, Animated, StyleSheet, Text, View } from "react-nativ
 import { addDateDays, localToDateInZone } from "./time";
 import { PRAYER_KEYS, type PrayerTimes } from "./types";
 
+export function tabletClock12(hour: number, minute: number, second: number, showSeconds: boolean) {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const base = `${pad(hour % 12 || 12)}:${pad(minute)}`;
+  return showSeconds ? `${base}:${pad(second)}` : base;
+}
+
 export function nextTabletCountdown(times: PrayerTimes, key: string, now: Date, zone: string) {
   for (const offset of [0, 1]) {
     const dayKey = addDateDays(key, offset);

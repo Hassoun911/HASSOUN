@@ -18,6 +18,7 @@ import {
 import PrayerAudio from "../modules/prayer-audio";
 import type { PrayerAlertPreferences } from "./alertPreferences";
 import { formatPrayerTime } from "./time";
+import { tabletClock12 } from "./TabletCountdownCard";
 import { PRAYER_KEYS, type PrayerDay, type PrayerKey } from "./types";
 import {
   ensureWallDisplayRegistered,
@@ -187,7 +188,9 @@ function remainingLabel(seconds: number, locale: Locale) {
   return locale === "ar" ? `${hours} س ${minutes} د` : `${hours}h ${minutes}m left`;
 }
 function mergeSettings(raw: unknown): WallDisplaySettings { if (!raw || typeof raw !== "object") return DEFAULT_SETTINGS; const partial = raw as Partial<WallDisplaySettings>; return { ...DEFAULT_SETTINGS, ...partial, text: { ...DEFAULT_SETTINGS.text, ...(partial.text || {}) } }; }
-function displayClock(now: Date, showSeconds: boolean) { let hour = now.getHours() % 12; if (hour === 0) hour = 12; const base = `${String(hour).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`; return showSeconds ? `${base}:${String(now.getSeconds()).padStart(2, "0")}` : base; }
+function displayClock(now: Date, showSeconds: boolean) {
+  return tabletClock12(now.getHours(), now.getMinutes(), now.getSeconds(), showSeconds);
+}
 function parsePrayerMinutes(value?: string) { if (!value) return null; const match = /(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?/i.exec(value.trim()); if (!match) return null; let hours = Number(match[1]); const minutes = Number(match[2]); const suffix = match[3]?.toLowerCase(); if (suffix) { if (hours === 12) hours = 0; if (suffix.startsWith("p")) hours += 12; } if (hours > 23 || minutes > 59) return null; return hours * 60 + minutes; }
 function secondsFromPrayer(now: Date, value?: string) { const prayerMinutes = parsePrayerMinutes(value); if (prayerMinutes === null) return null; return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() - prayerMinutes * 60; }
 function recentPrayer(today: PrayerDay | undefined, now: Date): PrayerKey | null { if (!today) return null; let selected: { prayer: PrayerKey; seconds: number } | null = null; for (const prayer of PRAYER_KEYS) { const seconds = secondsFromPrayer(now, today[prayer]); if (seconds === null || seconds < 0 || seconds > 240) continue; if (!selected || seconds < selected.seconds) selected = { prayer, seconds }; } return selected?.prayer ?? null; }

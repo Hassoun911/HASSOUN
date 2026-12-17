@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {test} from "node:test";
-import {tabletFinalCountdown} from "../app/masjid-tv/tablet-countdown.ts";
+import {tabletFinalCountdown,tabletWebClock} from "../app/masjid-tv/tablet-countdown.ts";
 
 const official={"2026-12-16":{fajr:"06:22",maghrib:"17:04"},"2026-12-17":{fajr:"06:23"}};
 const clock=(h,m,s,day=16)=>new Date(2026,11,day,h,m,s);
@@ -25,4 +25,16 @@ test("The tablet-only hero uses a scoped pulse and reduced-motion CSS",()=>{
   assert.match(source,/EN\[finalCountdown.prayer\]/);
   assert.match(source,/ht-final-progress/);
   assert.equal((source.match(/animation:ht-final-pulse/g)||[]).length,1);
+});
+
+test("Web Tablet Mode shows a 12-hour wall clock with optional seconds and never a suffix",()=>{
+  for (const [h,expected] of [[0,"12"],[12,"12"],[14,"02"],[23,"11"]]) {
+    const date=new Date(2026,11,16,h,13,9);
+    assert.equal(tabletWebClock(date,false),expected+":13");
+    assert.equal(tabletWebClock(date,true),expected+":13:09");
+  }
+  const source=readFileSync(new URL("../app/masjid-tv/TabletWallDisplayMode.tsx",import.meta.url),"utf8");
+  assert.match(source,/clockMain=tabletWebClock\(now,th.showSeconds!==false\)/);
+  assert.doesNotMatch(source,/Show clock AM \/ PM|\{clockPeriod\}/);
+  assert.match(source,/Show prayer AM \/ PM/);
 });

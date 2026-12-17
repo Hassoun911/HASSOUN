@@ -5,6 +5,11 @@ type RemoteDays=Record<string,{adhan?:Day}>;
 const pad=(n:number)=>String(n).padStart(2,"0");
 const dayKey=(date:Date)=>`${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}`;
 
+export function tabletWebClock(date: Date, showSeconds: boolean) {
+  const base = `${pad(date.getHours() % 12 || 12)}:${pad(date.getMinutes())}`;
+  return showSeconds ? `${base}:${pad(date.getSeconds())}` : base;
+}
+
 export function tabletFinalCountdown(now: Date, remote: RemoteDays | undefined, official: Record<string,Day>) {
   for (const offset of [0,1]) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);

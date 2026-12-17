@@ -4,7 +4,7 @@ import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from "react
 
 const KEY = "hassoun:native-tablet-quick-controls:v1";
 type Locale = "en" | "ar";
-type QuickTheme = Partial<{showSeconds:boolean;clock24Hour:boolean;showPrayerPeriod:boolean;showAdhan:boolean;pageGradientA:string;pageGradientB:string;pageGradientAngle:number}>;
+type QuickTheme = Partial<{showSeconds:boolean;showPrayerPeriod:boolean;showAdhan:boolean;pageGradientA:string;pageGradientB:string;pageGradientAngle:number}>;
 const COLORS = ["#11aa91","#078f79","#0b5e50","#102c36","#f5f1e7","#efe2cc"];
 
 export function useTabletQuickControls() {
@@ -40,7 +40,6 @@ export default function TabletQuickControls({locale,theme,onChange}: {locale:Loc
   const t=(en:string,ar:string)=>locale==="ar"?ar:en;
   const choices=[
     {key:"showSeconds" as const,label:t("Show clock seconds","إظهار الثواني"),enabled:theme.showSeconds!==false,onChange:(value:boolean)=>onChange({showSeconds:value})},
-    {key:"clock24Hour" as const,label:t("Use 24-hour clock","عرض الساعة بنظام ٢٤ ساعة"),enabled:theme.clock24Hour===true,onChange:(value:boolean)=>onChange({clock24Hour:value})},
     {key:"showPrayerPeriod" as const,label:t("Show prayer AM / PM","إظهار ص / م لأوقات الصلاة"),enabled:theme.showPrayerPeriod!==false,onChange:(value:boolean)=>onChange({showPrayerPeriod:value})},
     {key:"showAdhan" as const,label:t("Show Adhan badge","إظهار شارة الأذان"),enabled:theme.showAdhan!==false,onChange:(value:boolean)=>onChange({showAdhan:value})}
   ];

@@ -1,5 +1,4 @@
 from pathlib import Path
-import re
 path=Path(__file__).resolve().parents[2]/"mobile/src/MasjidDisplayPage.tsx"
 source=path.read_text()
 if "HASSOUN_TABLET_QUICK_CONTROLS" not in source:
@@ -33,4 +32,15 @@ if "HASSOUN_TABLET_QUICK_CONTROLS" not in source:
          't("Pair this screen, or use the quick controls below.", "اربط هذه الشاشة أو استخدم الإعدادات السريعة أدناه.")')
     once('                <Pressable onPress={onBack} style={styles.exit}>','''                <TabletQuickControls locale={locale} theme={remoteTheme} onChange={quickControls.update}/>
                 <Pressable onPress={onBack} style={styles.exit}>''')
+    path.write_text(source)
+
+
+# Tablet clocks are always 12-hour and never display a day-period suffix.
+if "HASSOUN_TABLET_FIXED_12H_CLOCK" not in source:
+    old = 'import TabletCountdownCard, { nextTabletCountdown } from "./TabletCountdownCard";'
+    token = '{forcedClockTextV1033}</Text>'
+    if source.count(old) != 1 or source.count(token) != 1:
+        raise SystemExit("Tablet clock renderer anchor missing or ambiguous")
+    source = source.replace(old, 'import TabletCountdownCard, { nextTabletCountdown, tabletClock12 } from "./TabletCountdownCard";', 1)
+    source = source.replace(token, '{tabletClock12(forcedClockPartsV1033.hour, forcedClockPartsV1033.minute, forcedClockPartsV1033.second, forcedClockShowSecondsV1035)}</Text>{/* HASSOUN_TABLET_FIXED_12H_CLOCK */}', 1)
     path.write_text(source)

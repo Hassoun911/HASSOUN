@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import TabletQuickControls, { TabletSettingsGear, useTabletQuickControls } from "./TabletQuickControls";
-import TabletCountdownCard, { nextTabletCountdown } from "./TabletCountdownCard";
+import TabletCountdownCard, { nextTabletCountdown, tabletClock12 } from "./TabletCountdownCard";
 import { LinearGradient } from "expo-linear-gradient";
 import { useKeepAwake } from "expo-keep-awake";
 import * as NavigationBar from "expo-navigation-bar";
@@ -519,7 +519,7 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
         </View>
 
         <Pressable onPress={() => setSetup(true)} style={[styles.clockButton,{width:"100%",alignSelf:"stretch",justifyContent:"center",alignItems:"center",overflow:"hidden",paddingHorizontal:2,height:clockBandHeight,flexShrink:0}]}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.clock, { width:"100%", maxWidth:"100%", height:"100%", textAlign:"center", textAlignVertical:"center", alignSelf:"stretch", fontSize: Math.max(72,width*.19*clockScale), color: clockColor, fontFamily: clockFont, includeFontPadding:true, letterSpacing:-1 }]}>{forcedClockTextV1033}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.clock, { width:"100%", maxWidth:"100%", height:"100%", textAlign:"center", textAlignVertical:"center", alignSelf:"stretch", fontSize: Math.max(72,width*.19*clockScale), color: clockColor, fontFamily: clockFont, includeFontPadding:true, letterSpacing:-1 }]}>{tabletClock12(forcedClockPartsV1033.hour, forcedClockPartsV1033.minute, forcedClockPartsV1033.second, forcedClockShowSecondsV1035)}</Text>{/* HASSOUN_TABLET_FIXED_12H_CLOCK */}
         </Pressable>
 
         <Animated.View style={{width:"100%",height:heroAvailableHeight,alignItems:"center",justifyContent:"center",transform:[{scale:beatAnim}]}}><LinearGradient colors={[cardA, cardB]} style={[styles.hero, { borderColor: cardBorder, width: `${Math.min(100,Math.max(1,Math.round(mainCardWidthScale*100)))}%`, alignSelf:"center", flexShrink:1, minHeight:100 }, { flex:0, height:heroAvailableHeight }]}>
