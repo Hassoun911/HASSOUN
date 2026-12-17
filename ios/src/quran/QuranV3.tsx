@@ -16,6 +16,7 @@ import {
   View,
   useWindowDimensions
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import QuranAudio, { type QuranAudioStatus } from "../../modules/quran-audio";
 import SmartMemorize from "./SmartMemorize";
 import BrandMark from "../BrandMark";
@@ -114,6 +115,27 @@ function audioUrl(ayah: QuranAyah, reciterId: string) {
   return `https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/${absoluteIndex(ayah.surah, ayah.ayah) + 1}.mp3`;
 }
 
+type SharedMushafPage = { page: number; firstAyah: number; companions: number[] };
+function sharedMushafPages(pages: Array<{ page: number; surah: number; ayah: number }>, surahs: Array<{ number: number; ayahCount: number }>) {
+  const counts = new Map(surahs.map(surah => [surah.number, surah.ayahCount]));
+  const index = new Map<number, SharedMushafPage[]>();
+  pages.forEach((start, position) => {
+    const next = pages[position + 1];
+    const segments: Array<{ surah: number; firstAyah: number }> = [];
+    for (let surah = start.surah; surah <= (next?.surah ?? 114); surah += 1) {
+      const firstAyah = surah === start.surah ? start.ayah : 1;
+      const lastAyah = next?.surah === surah ? next.ayah - 1 : (counts.get(surah) ?? 0);
+      if (firstAyah <= lastAyah) segments.push({ surah, firstAyah });
+    }
+    if (segments.length < 2) return;
+    for (const segment of segments) {
+      const item = { page: start.page, firstAyah: segment.firstAyah, companions: segments.filter(other => other.surah !== segment.surah).map(other => other.surah) };
+      index.set(segment.surah, [...(index.get(segment.surah) ?? []), item]);
+    }
+  });
+  return index;
+}
+
 function pageAyahsFor(page: number, pages: Array<{ page: number; surah: number; ayah: number }>) {
   const start = pages[page - 1];
   if (!start) return [] as QuranAyah[];
@@ -170,6 +192,8 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const [query, setQuery] = useState("");
   const [pageJump, setPageJump] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [layoutPickerSurah, setLayoutPickerSurah] = useState<QuranSurah | null>(null);
+  const [layoutOverride, setLayoutOverride] = useState<"mushaf" | "focused" | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [playerVisible, setPlayerVisible] = useState(true);
   const [readerPlayChooserOpen, setReaderPlayChooserOpen] = useState(false);
@@ -207,6 +231,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
 
   const surahs = allSurahs();
   const pages = allPages();
+  const sharedPageIndex = useMemo(() => sharedMushafPages(pages, surahs), [pages, surahs]);
   const pageNumbers = useMemo(() => Array.from({ length: 604 }, (_item, index) => index + 1), []);
   const juzStarts = useMemo(() => {
     const starts: Array<{ juz: number; surah: number; ayah: number; page: number }> = [];
@@ -237,13 +262,18 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const selectedIsBookmarked = Boolean(selectedAyah && bookmarks.includes(refKey(selectedAyah)));
   const autoSpread = width >= 700;
   const spreadMode = appearance.bookMode === "spread" || (appearance.bookMode === "auto" && autoSpread);
+  const focusedSurah = (layoutOverride ?? appearance.surahLayout) === "focused" ? position.surah : null;
+  const firstFocusedPage = focusedSurah ? pageForAyah(focusedSurah, 1) ?? currentPage : 1;
+  const lastFocusedPage = focusedSurah ? pageForAyah(focusedSurah, readerAyahs[readerAyahs.length - 1]?.ayah ?? 1) ?? currentPage : 604;
+  const pageInFocus = (page: number) => page >= firstFocusedPage && page <= lastFocusedPage;
+  const readerPageAyahs = (page: number) => pageAyahsFor(page, pages).filter((ayah) => focusedSurah === null || ayah.surah === focusedSurah);
   const visibleReaderPages = (() => {
-    if (!spreadMode) return [currentPage];
+    if (!spreadMode || (focusedSurah !== null && currentPage === 1)) return [currentPage];
     const left = currentPage === 1 ? 1 : currentPage % 2 === 0 ? currentPage : currentPage - 1;
-    return left >= 604 ? [604] : [left, left + 1];
+    return (left >= 604 ? [604] : [left, left + 1]).filter(pageInFocus);
   })();
   const activeAyahOnVisiblePage = Boolean(
-    activeAyah && visibleReaderPages.includes(pageForAyah(activeAyah.surah, activeAyah.ayah) ?? -1)
+    activeAyah && (focusedSurah === null || activeAyah.surah === focusedSurah) && visibleReaderPages.includes(pageForAyah(activeAyah.surah, activeAyah.ayah) ?? -1)
   );
   // MULTI_SURAH_PLAY_CHOOSER_V061
   // A Mushaf page may contain the end of one Surah plus one or more new Surahs.
@@ -252,7 +282,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const visibleReaderSurahChoices = (() => {
     const firstVisible = new Map<number, QuranAyah>();
     for (const page of visibleReaderPages) {
-      for (const ayah of pageAyahsFor(page, pages)) {
+      for (const ayah of readerPageAyahs(page)) {
         if (!firstVisible.has(ayah.surah)) firstVisible.set(ayah.surah, ayah);
       }
     }
@@ -315,13 +345,14 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     void AsyncStorage.setItem(KEYS.radioPlaylist, JSON.stringify(next));
   };
 
-  const openReader = (surah: number, ayah = 1, from: Screen = screen) => {
+  const openReader = (surah: number, ayah = 1, from: Screen = screen, layout?: "mushaf" | "focused") => {
     const target = getAyah(surah, ayah);
     if (!target) return;
     const next = { surah: target.surah, ayah: target.ayah };
     setPosition(next);
     setSelectedAyah(null);
-    setBackTarget(from === "reader" ? "home" : from);
+    if (from !== "reader" || layout) setLayoutOverride(layout ?? null);
+    if (from !== "reader") setBackTarget(from);
     persistLast(next);
     setScreen("reader");
   };
@@ -355,6 +386,12 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   };
 
   const turnReaderPage = (direction: -1 | 1) => {
+    if (focusedSurah !== null) {
+      const edge = direction > 0 ? Math.max(...visibleReaderPages) : Math.min(...visibleReaderPages);
+      const target = readerPageAyahs(edge + direction)[0];
+      if (target) openReader(target.surah, target.ayah);
+      return;
+    }
     if (spreadMode) {
       const left = currentPage === 1 ? 1 : currentPage % 2 === 0 ? currentPage : currentPage - 1;
       openPage(direction > 0 ? Math.min(604, left + 2) : Math.max(1, left - 2));
@@ -401,7 +438,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
         verticalGestureStartY.current = null;
       }
     }),
-    [appearance.browseMode, currentPage, spreadMode]
+    [appearance.browseMode, currentPage, spreadMode, focusedSurah, firstFocusedPage, lastFocusedPage]
   );
 
   const handleVerticalTouchStart = (event: { nativeEvent: { pageY: number } }) => {
@@ -555,7 +592,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const playAyah = (ayah: QuranAyah, repeat = false) => playQueue([ayah], repeat);
   const playSurah = (surah: number, repeat = false) => playQueue(getSurahAyahs(surah), repeat);
   const playVisibleReaderPages = (repeat = false) => {
-    const queue = visibleReaderPages.flatMap((page) => pageAyahsFor(page, pages));
+    const queue = visibleReaderPages.flatMap(readerPageAyahs);
     playQueue(queue, repeat);
   };
   const playReaderSurahFromVisibleAyah = (surah: number, startAyah: number, repeat = false) => {
@@ -800,7 +837,42 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   );
 
   const surahList = (
-    <View style={styles.flex}>{topBar(tr("Surahs", "السور"), tr("114 Surahs", `${num(114)} سورة`))}<FlatList data={surahs} keyExtractor={(item) => String(item.number)} contentContainerStyle={styles.listContent} renderItem={({ item }) => <Pressable onPress={() => openReader(item.number, 1, "surahs")} style={styles.row}><View style={styles.numberBadge}><Text style={styles.numberText}>{num(item.number)}</Text></View><View style={styles.topCopy}><Text style={[styles.rowTitle, ar && styles.rtl]}>{ar ? item.nameArabic : item.nameTransliterated}</Text><Text style={[styles.rowMeta, ar && styles.rtl]}>{ar ? `${num(item.ayahCount)} آية` : `${item.nameEnglish} • ${item.ayahCount} ayahs`}</Text></View><Text style={styles.rowArabic}>{item.nameArabic}</Text></Pressable>} /></View>
+    <View style={styles.flex}>
+      {topBar(tr("Surahs", "السور"), tr("114 Surahs", `${num(114)} سورة`))}
+      <FlatList data={surahs} keyExtractor={(item) => String(item.number)} contentContainerStyle={styles.listContent}
+        renderItem={({ item }) => {
+          const shared = sharedPageIndex.get(item.number) ?? [];
+          const chipLabel = shared.length === 1
+            ? tr(`Shared p. ${num(shared[0]!.page)}`, `مشتركة ص ${num(shared[0]!.page)}`)
+            : tr(`Shared · ${num(shared.length)} pages`, `مشتركة · ${num(shared.length)} صفحات`);
+          return (
+            <Pressable onPress={() => openReader(item.number, 1, "surahs")} style={[styles.row, styles.surahIndexRow]}>
+              <View style={styles.numberBadge}><Text style={styles.numberText}>{num(item.number)}</Text></View>
+              <View style={styles.topCopy}>
+                <Text style={[styles.rowTitle, ar && styles.rtl]}>{ar ? item.nameArabic : item.nameTransliterated}</Text>
+                <Text style={[styles.rowMeta, ar && styles.rtl]}>{ar ? `${num(item.ayahCount)} آية` : `${item.nameEnglish} • ${item.ayahCount} ayahs`}</Text>
+              </View>
+              <View style={[styles.sharedChipColumn, width < 390 && styles.sharedChipColumnCompact]}>
+              {shared.length ? (
+                <Pressable accessibilityRole="button"
+                  accessibilityLabel={tr(`${chipLabel}, ${item.nameTransliterated}`, `${chipLabel}، ${item.nameArabic}`)}
+                  onPress={(event) => { event.stopPropagation(); setLayoutPickerSurah(item); }} style={styles.sharedChipTarget}>
+                  <View style={[styles.sharedChip, ar && styles.sharedChipRtl]}>
+                    <View accessible={false} style={styles.sharedBook}><View style={[styles.sharedBookLeaf,styles.sharedBookLeft]}/><View style={[styles.sharedBookLeaf,styles.sharedBookRight]}/></View>
+                    <Text style={styles.sharedChipLabel} numberOfLines={1}>{chipLabel}</Text>
+                    <Text accessible={false} style={styles.sharedChevron}>{ar ? "‹" : "›"}</Text>
+                  </View>
+                </Pressable>
+              ) : null}
+              </View>
+              <View style={[styles.surahArabicColumn, width < 390 && styles.surahArabicColumnCompact]}>
+                <Text style={[styles.rowArabic, styles.surahArabicColumnText]}>{item.nameArabic}</Text>
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+    </View>
   );
 
   const juzList = (
@@ -915,7 +987,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   );
 
   const renderMushafPage = (page: number) => {
-    const segments = pageSegmentsFor(page, pages);
+    const segments = pageSegmentsFor(page, pages).filter(segment => focusedSurah === null || segment.surah === focusedSurah);
     const pageStart = pages[page - 1];
     const pageJuz = pageStart ? juzForAyah(pageStart.surah, pageStart.ayah) ?? currentJuz : currentJuz;
     const firstSurah = segments[0] ? getSurah(segments[0].surah) : undefined;
@@ -969,7 +1041,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const reader = readerSurah ? (
     <View style={styles.flex}>
       {topBar(ar ? readerSurah.nameArabic : readerSurah.nameTransliterated, tr(`Page ${currentPage} • Juz ${currentJuz}`, `الصفحة ${num(currentPage)} • الجزء ${num(currentJuz)}`))}
-      {audioPrefs.readerMode === "mushaf" ? (
+      {(audioPrefs.readerMode === "mushaf" || layoutOverride !== null) ? (
         <View
           style={styles.readerBody}
           onTouchStart={(event) => { handleReaderSurfaceTouchStart(event); if (appearance.browseMode === "vertical") handleVerticalTouchStart(event); }}
@@ -977,7 +1049,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
           {...readerPanResponder.panHandlers}
         >
           <ScrollView
-            key={`mushaf-${currentPage}-${appearance.browseMode}`}
+            key={`mushaf-${currentPage}-${focusedSurah ?? "all"}-${appearance.browseMode}`}
             style={styles.flex}
             contentContainerStyle={[styles.bookCanvas, spreadMode && styles.bookCanvasSpread]}
             showsVerticalScrollIndicator={false}
@@ -1017,7 +1089,12 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
               readerScrollDirection.current = null;
             }}
           >
-            {spreadMode ? <View style={styles.bookSpread}>{spreadLeftPage ? <View style={styles.bookPageSlot}>{renderMushafPage(spreadLeftPage)}</View> : <View style={[styles.bookPageSlot, styles.blankBookPage]} /> }<View style={styles.bookGutter} /><View style={styles.bookPageSlot}>{renderMushafPage(spreadRightPage)}</View></View> : renderMushafPage(currentPage)}
+            {spreadMode ? <View style={styles.bookSpread}>{spreadLeftPage && pageInFocus(spreadLeftPage) ? <View style={styles.bookPageSlot}>{renderMushafPage(spreadLeftPage)}</View> : <View style={[styles.bookPageSlot, styles.blankBookPage]} /> }<View style={styles.bookGutter} /><View style={styles.bookPageSlot}>{pageInFocus(spreadRightPage) ? renderMushafPage(spreadRightPage) : <View style={styles.blankBookPage} />}</View></View> : renderMushafPage(currentPage)}
+            {focusedSurah !== null && focusedSurah < 114 && visibleReaderPages.includes(lastFocusedPage) ? (
+              <Pressable accessibilityRole="button" onPress={() => openReader(focusedSurah + 1, 1)} style={styles.primary}>
+                <Text style={[styles.primaryText, ar && styles.rtl]}>{tr("Next surah: " + (getSurah(focusedSurah + 1)?.nameTransliterated ?? "") + " →", "← السورة التالية: " + (getSurah(focusedSurah + 1)?.nameArabic ?? ""))}</Text>
+              </Pressable>
+            ) : null}
           </ScrollView>
         </View>
       ) : (
@@ -1071,7 +1148,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
 
             <View style={styles.menuElegantCard}><View style={styles.menuCardHeader}><View style={styles.menuCardIcon}><Text>🎧</Text></View><View style={styles.topCopy}><Text style={styles.menuCardTitle}>{tr("Listening", "الاستماع")}</Text><Text style={styles.menuCardSubtitle}>{ar ? activeReciter.ar : activeReciter.en} · {audioPrefs.speed.toFixed(1)}×</Text></View></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reciterRow}>{RECITERS.map((item) => <Pressable key={item.id} onPress={() => updateReciter(item.id)} style={[styles.reciterChip, audioPrefs.reciter === item.id && styles.reciterChipActive]}><Text style={[styles.reciterChipText, audioPrefs.reciter === item.id && styles.reciterChipTextActive]}>{ar ? item.ar : item.en}</Text></Pressable>)}</ScrollView><View style={styles.speedRow}><Text style={styles.speedLabel}>{tr("Speed", "السرعة")}</Text><Pressable onPress={() => updateSpeed(audioPrefs.speed - 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>−</Text></Pressable><Text style={styles.speedValue}>{audioPrefs.speed.toFixed(1)}×</Text><Pressable onPress={() => updateSpeed(audioPrefs.speed + 0.1)} style={styles.speedButton}><Text style={styles.speedButtonText}>+</Text></Pressable></View>{activeAyah ? <View style={styles.transport}><Pressable onPress={() => QuranAudio?.seekBy(-10000)} style={styles.transportButton}><Text>↩ 10</Text></Pressable><Pressable onPress={() => audioStatus.state === "playing" ? QuranAudio?.pause() : QuranAudio?.resume()} style={styles.transportMain}><Text>{audioStatus.state === "playing" ? "⏸" : "▶"}</Text></Pressable><Pressable onPress={() => QuranAudio?.seekBy(10000)} style={styles.transportButton}><Text>10 ↪</Text></Pressable><Pressable onPress={stopAudio} style={styles.transportButton}><Text>⏹</Text></Pressable></View> : null}</View>
 
-            <View style={styles.menuElegantCard}><View style={styles.menuCardHeader}><View style={styles.menuCardIcon}><Text>📖</Text></View><View style={styles.topCopy}><Text style={styles.menuCardTitle}>{tr("Reading", "القراءة")}</Text><Text style={styles.menuCardSubtitle}>{appearance.font === "qcf-v2" ? "King Fahad Complex V2" : appearance.font === "qcf-v1" ? "King Fahad Complex V1" : "QPC Uthmani Hafs"}</Text></View></View><Pressable onPress={() => { setMenuOpen(false); setTimeout(() => setAppearanceOpen(true), 100); }} style={styles.menuSettingRow}><View style={styles.settingGlyph}><Text style={styles.settingGlyphText}>Aa</Text></View><View style={styles.topCopy}><Text style={styles.menuSettingTitle}>{tr("Font, Tajweed & page style", "الخط والتجويد وشكل الصفحة")}</Text><Text style={styles.menuSettingMeta}>{appearance.fontSize} · {appearance.tajweed ? tr("Tajweed on", "التجويد مفعّل") : tr("Tajweed off", "التجويد متوقف")} · {spreadMode ? tr("Open book", "كتاب مفتوح") : tr("Single page", "صفحة واحدة")} · {appearance.browseMode === "horizontal" ? tr("Swipe", "سحب أفقي") : tr("Scroll", "تمرير رأسي")}</Text></View><Text style={styles.menuChevron}>{ar ? "‹" : "›"}</Text></Pressable><View style={styles.readerModeRow}><Pressable onPress={() => persistAudioPrefs({ readerMode: "mushaf" })} style={[styles.readerModeButton, audioPrefs.readerMode === "mushaf" && styles.readerModeButtonActive]}><Text style={[styles.readerModeText, audioPrefs.readerMode === "mushaf" && styles.readerModeTextActive]}>📖 {tr("Mushaf", "المصحف")}</Text></Pressable><Pressable onPress={() => persistAudioPrefs({ readerMode: "study" })} style={[styles.readerModeButton, audioPrefs.readerMode === "study" && styles.readerModeButtonActive]}><Text style={[styles.readerModeText, audioPrefs.readerMode === "study" && styles.readerModeTextActive]}>📿 {tr("Study", "الدراسة")}</Text></Pressable></View><View style={styles.highlightRow}><View style={styles.topCopy}><Text style={styles.highlightTitle}>{tr("Follow recitation", "متابعة التلاوة")}</Text><Text style={styles.highlightMeta}>{tr("Highlight the ayah being recited", "تمييز الآية التي تتم تلاوتها")}</Text></View><Switch value={audioPrefs.highlightAudio} onValueChange={(value) => persistAudioPrefs({ highlightAudio: value })} /></View></View>
+            <View style={styles.menuElegantCard}><View style={styles.menuCardHeader}><View style={styles.menuCardIcon}><Text>📖</Text></View><View style={styles.topCopy}><Text style={styles.menuCardTitle}>{tr("Reading Layout", "تخطيط القراءة")}</Text><Text style={styles.menuCardSubtitle}>{appearance.font === "qcf-v2" ? "King Fahad Complex V2" : appearance.font === "qcf-v1" ? "King Fahad Complex V1" : "QPC Uthmani Hafs"}</Text></View></View><Pressable onPress={() => { setMenuOpen(false); setTimeout(() => setAppearanceOpen(true), 100); }} style={styles.menuSettingRow}><View style={styles.settingGlyph}><Text style={styles.settingGlyphText}>Aa</Text></View><View style={styles.topCopy}><Text style={styles.menuSettingTitle}>{tr("Font, Tajweed & page style", "الخط والتجويد وشكل الصفحة")}</Text><Text style={styles.menuSettingMeta}>{appearance.fontSize} · {appearance.tajweed ? tr("Tajweed on", "التجويد مفعّل") : tr("Tajweed off", "التجويد متوقف")} · {spreadMode ? tr("Open book", "كتاب مفتوح") : tr("Single page", "صفحة واحدة")} · {appearance.browseMode === "horizontal" ? tr("Swipe", "سحب أفقي") : tr("Scroll", "تمرير رأسي")}</Text></View><Text style={styles.menuChevron}>{ar ? "‹" : "›"}</Text></Pressable><View style={styles.readerModeRow}><Pressable onPress={() => persistAudioPrefs({ readerMode: "mushaf" })} style={[styles.readerModeButton, audioPrefs.readerMode === "mushaf" && styles.readerModeButtonActive]}><Text style={[styles.readerModeText, audioPrefs.readerMode === "mushaf" && styles.readerModeTextActive]}>📖 {tr("Mushaf", "المصحف")}</Text></Pressable><Pressable onPress={() => persistAudioPrefs({ readerMode: "study" })} style={[styles.readerModeButton, audioPrefs.readerMode === "study" && styles.readerModeButtonActive]}><Text style={[styles.readerModeText, audioPrefs.readerMode === "study" && styles.readerModeTextActive]}>📿 {tr("Study", "الدراسة")}</Text></Pressable></View><View style={styles.highlightRow}><View style={styles.topCopy}><Text style={styles.highlightTitle}>{tr("Follow recitation", "متابعة التلاوة")}</Text><Text style={styles.highlightMeta}>{tr("Highlight the ayah being recited", "تمييز الآية التي تتم تلاوتها")}</Text></View><Switch value={audioPrefs.highlightAudio} onValueChange={(value) => persistAudioPrefs({ highlightAudio: value })} /></View></View>
 
             <View style={styles.menuElegantCard}><Text style={styles.menuCardTitle}>🧭 {tr("Go to Mushaf page", "الذهاب إلى صفحة المصحف")}</Text><View style={styles.jumpRow}><TextInput value={pageJump} onChangeText={setPageJump} keyboardType="number-pad" placeholder="1–604" style={styles.pageInput} /><Pressable onPress={() => { const page = clamp(Number(pageJump) || 1, 1, 604); const start = pages[page - 1]; if (start) openReader(start.surah, start.ayah, screen); setMenuOpen(false); }} style={styles.jumpButton}><Text style={styles.jumpButtonText}>{tr("Go", "اذهب")}</Text></Pressable></View></View>
 
@@ -1104,6 +1181,36 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
       ) : null}
       {screen === "reader" && playerVisible && !selectedAyah && !menuOpen && !appearanceOpen ? miniPlayer : null}
       {menu}
+      <Modal visible={layoutPickerSurah !== null} transparent animationType="fade" onRequestClose={() => setLayoutPickerSurah(null)}>
+        <SafeAreaProvider>
+          <SafeAreaView edges={["top", "bottom", "left", "right"]} style={styles.sharedSheetShade}>
+            <View style={styles.sharedSheetCard}>
+              <View style={styles.sharedSheetHandle} />
+              <Text accessibilityRole="header" style={[styles.sharedSheetTitle, ar && styles.rtl]}>{tr("Shared Mushaf pages", "صفحات المصحف المشتركة")}</Text>
+              {layoutPickerSurah ? <ScrollView style={styles.sharedSheetChoices} keyboardShouldPersistTaps="handled">
+                {(sharedPageIndex.get(layoutPickerSurah.number) ?? []).map(choice => {
+                  const name = (surah: number) => {
+                    const info = getSurah(surah);
+                    return (ar ? info?.nameArabic : info?.nameTransliterated) ?? num(surah);
+                  };
+                  const open = (layout: "mushaf" | "focused") => {
+                    setLayoutPickerSurah(null);
+                    openReader(layoutPickerSurah.number, choice.firstAyah, "surahs", layout);
+                  };
+                  return <View key={choice.page} style={{ marginBottom: 18 }}>
+                    <Text style={[styles.rowTitle, ar && styles.rtl]}>{tr("Page " + choice.page, "صفحة " + num(choice.page))}</Text>
+                    <Text style={[styles.rowMeta, ar && styles.rtl]}>{[layoutPickerSurah.number, ...choice.companions].map(name).join(ar ? "، " : ", ")}</Text>
+                    <Pressable accessibilityRole="button" style={styles.primary} onPress={() => open("focused")}><Text style={styles.primaryText}>{tr(`Read ${name(layoutPickerSurah.number)} only`, `قراءة سورة ${name(layoutPickerSurah.number)} فقط`)}</Text></Pressable>
+                    <Pressable accessibilityRole="button" style={styles.readerPlayChooserCancel} onPress={() => open("mushaf")}><Text style={styles.readerPlayChooserCancelText}>{tr("Open the shared Mushaf page", "فتح صفحة المصحف المشتركة")}</Text></Pressable>
+                  </View>;
+                })}
+                <Text style={[styles.rowMeta, ar && styles.rtl]}>{tr("Applies to this opening only.", "ينطبق على هذه القراءة فقط.")}</Text>
+              </ScrollView> : null}
+              <Pressable testID="shared-mushaf-cancel" accessibilityRole="button" onPress={() => setLayoutPickerSurah(null)} style={[styles.readerPlayChooserCancel, styles.sharedSheetFooter]}><Text style={styles.readerPlayChooserCancelText}>{tr("Cancel", "إلغاء")}</Text></Pressable>
+            </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </Modal>
       <Modal visible={readerPlayChooserOpen} transparent animationType="fade" onRequestClose={() => setReaderPlayChooserOpen(false)}>
         <View style={styles.readerPlayChooserShade}>
           <View style={styles.readerPlayChooserCard}>
@@ -1146,6 +1253,27 @@ const styles = StyleSheet.create({
   readerPlayChooserShade: { flex: 1, backgroundColor: "rgba(0,25,20,.56)", justifyContent: "center", padding: 20 },
   readerPlayChooserCard: { width: "100%", maxWidth: 520, maxHeight: "78%", alignSelf: "center", borderRadius: 28, backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#d8c99d", padding: 16, shadowColor: "#000", shadowOpacity: .24, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 16 },
   readerPlayChooserHeader: { flexDirection: "row", alignItems: "center", gap: 11, marginBottom: 12 },
+  surahIndexRow: { gap: 8, paddingHorizontal: 10 },
+  sharedChipColumn: { width: 110, flexShrink: 0, alignItems: "stretch" },
+  sharedChipColumnCompact: { width: 98 },
+  surahArabicColumn: { width: 76, flexShrink: 0 },
+  surahArabicColumnCompact: { width: 56 },
+  surahArabicColumnText: { textAlign: "right" },
+  sharedChipTarget: { minHeight: 44, justifyContent: "center", flexShrink: 0 },
+  sharedChip: { minHeight: 28, width: "100%", paddingHorizontal: 5, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#f4f3ef", borderWidth: 1, borderColor: "#d4d3ce" },
+  sharedChipRtl: { flexDirection: "row-reverse" },
+  sharedChipLabel: { flexShrink: 1, fontWeight: "800", fontSize: 10, color: "#111111" },
+  sharedChevron: { fontSize: 16, lineHeight: 20, fontWeight: "700", color: "#111111" },
+  sharedBook: { flexDirection: "row", width: 15, height: 13, alignItems: "center" },
+  sharedBookLeaf: { width: 8, height: 11, borderWidth: 1, borderColor: "#111111" },
+  sharedBookLeft: { borderTopLeftRadius: 3, borderBottomLeftRadius: 2 },
+  sharedBookRight: { marginLeft: -1, borderTopRightRadius: 3, borderBottomRightRadius: 2 },
+  sharedSheetShade: { flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: "rgba(15,32,27,.45)" },
+  sharedSheetCard: { width: "100%", maxWidth: 530, maxHeight: "86%", backgroundColor: "#fffdf8", borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 11, paddingBottom: 12 },
+  sharedSheetChoices: { maxHeight: 460, flexGrow: 0, flexShrink: 1 },
+  sharedSheetFooter: { flexShrink: 0, marginTop: 12, paddingVertical: 8, paddingHorizontal: 12 },
+  sharedSheetHandle: { alignSelf: "center", width: 48, height: 4, marginBottom: 16, borderRadius: 2, backgroundColor: "#cfd5cc" },
+  sharedSheetTitle: { color: "#173f35", fontSize: 21, fontWeight: "900", marginBottom: 12 },
   readerPlayChooserEyebrow: { color: "#a17825", fontSize: 7.5, fontWeight: "900", letterSpacing: 1 },
   readerPlayChooserTitle: { color: "#173f35", fontSize: 19, fontWeight: "900", marginTop: 2 },
   readerPlayChooserNote: { color: "#738079", fontSize: 8.5, lineHeight: 13, marginTop: 4 },
