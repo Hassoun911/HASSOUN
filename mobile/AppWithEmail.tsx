@@ -5,7 +5,6 @@ import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from "
 import {
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View
@@ -191,28 +190,9 @@ function AppWithEmailShell() {
             </Pressable>
           </View>
 
-          <View style={styles.heroCard}>
-            <View style={styles.heroCopy}>
-              <Text style={styles.heroTitle}>{locale === "ar" ? "لا تفوّت أي صلاة" : "Never miss a prayer"}</Text>
-              <Text style={styles.heroBody}>
-                {locale === "ar"
-                  ? "تنبيهات البريد تتبع موقعك ومواقيت الصلاة المحلية تلقائياً."
-                  : "Prayer email alerts follow your location and local prayer times automatically."}
-              </Text>
-            </View>
-            <View style={styles.heroIllustration}>
-              <BrandMark size={70} />
-            </View>
-          </View>
-
-          <ScrollView
-            style={styles.modalScroll}
-            contentContainerStyle={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 18) + 28 }]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <EmailFeatureBoundary locale={locale} onClose={() => setVisible(false)}><EmailSignupCard locale={locale} onComplete={completeSignup} /></EmailFeatureBoundary>
-          </ScrollView>
+          <EmailFeatureBoundary locale={locale} onClose={() => setVisible(false)}>
+            <EmailSignupCard locale={locale} onComplete={completeSignup} />
+          </EmailFeatureBoundary>
         </SafeAreaView>
       </Modal>
     </View>
@@ -277,15 +257,8 @@ const styles = StyleSheet.create({
   closeButton: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7, borderWidth: 1.5, borderColor: "#cbbda7", borderRadius: 15, backgroundColor: "#fffdf8", paddingHorizontal: 13 },
   closeIcon: { color: "#173f35", fontSize: 13, fontWeight: "900" },
   closeText: { color: "#173f35", fontSize: 12, fontWeight: "900" },
-  heroCard: { marginHorizontal: 16, marginTop: 4, borderRadius: 22, backgroundColor: "#efe6d5", borderWidth: 1, borderColor: "#dfd2bc", padding: 17, flexDirection: "row", alignItems: "center", gap: 12 },
-  heroCopy: { flex: 1 },
-  heroTitle: { color: "#173f35", fontSize: 24, lineHeight: 28, fontWeight: "900" },
-  heroBody: { color: "#756d60", fontSize: 12, lineHeight: 18, marginTop: 6 },
-  heroIllustration: { width: 82, height: 82, borderRadius: 24, backgroundColor: "#f8f4eb", alignItems: "center", justifyContent: "center", position: "relative" },
   heroMoon: { position: "absolute", right: 8, top: 5 },
   heroMoonText: { color: "#bf9a55", fontSize: 25, fontWeight: "800" },
   heroDome: { width: 50, height: 50, borderRadius: 25, backgroundColor: "#dce8dc", alignItems: "center", justifyContent: "center", marginTop: 14 },
-  heroDomeText: { color: "#0b6a53", fontSize: 28, fontWeight: "900" },
-  modalScroll: { flex: 1 },
-  modalContent: { paddingHorizontal: 16, paddingTop: 14 }
+  heroDomeText: { color: "#0b6a53", fontSize: 28, fontWeight: "900" }
 });
