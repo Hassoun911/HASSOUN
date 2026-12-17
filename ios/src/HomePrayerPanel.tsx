@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { PrayerAlertPreferences } from "./alertPreferences";
 import { formatPrayerTime } from "./time";
 import { PRAYER_KEYS, type PrayerDay, type PrayerKey, type PrayerTimes } from "./types";
@@ -74,6 +75,24 @@ function PrayerIcon({ prayer, active }: { prayer: PrayerKey; active: boolean }) 
 export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, next, preferences, onTogglePrayer, onOpenQibla }: Props) {
   const [scheduleMode, setScheduleMode] = useState<"week" | "month" | null>(null);
   const [periodOffset, setPeriodOffset] = useState(0);
+  const [cardLayout, setCardLayout] = useState<"stacked" | "five-across">("stacked");
+  const layoutTouched = useRef(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    void AsyncStorage.getItem("hassoun:home-prayer-layout:v2").then(value => {
+      if (mounted && !layoutTouched.current && value === "five-across") setCardLayout(value);
+    }).catch(() => {});
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (mounted) setReduceMotion(value); }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => { mounted = false; subscription.remove(); };
+  }, []);
+  function toggleLayout() {
+    layoutTouched.current = true;
+    const layout = cardLayout === "stacked" ? "five-across" : "stacked";
+    setCardLayout(layout);
+    void AsyncStorage.setItem("hassoun:home-prayer-layout:v2", layout).catch(() => {});
+  }
   const scheduleDays = scheduleMode ? (() => {
     const base = new Date(todayKey + "T12:00:00Z");
     if (scheduleMode === "week") base.setUTCDate(base.getUTCDate() + periodOffset * 7);
@@ -86,11 +105,11 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
   })() : [];
 
   const countdown = next ? timeParts(next.secondsRemaining) : null;
-  const urgent = Boolean(next && !next.isTomorrow && next.secondsRemaining > 0 && next.secondsRemaining <= 300);
+  const urgent = Boolean(next && next.secondsRemaining > 0 && next.secondsRemaining <= 600);
   const warningPulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (!urgent) {
+    if (!urgent || reduceMotion) {
       warningPulse.stopAnimation();
       warningPulse.setValue(0);
       return;
@@ -103,7 +122,7 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
     );
     animation.start();
     return () => animation.stop();
-  }, [urgent, warningPulse]);
+  }, [urgent, reduceMotion, warningPulse]);
 
   const warningBorder = warningPulse.interpolate({
     inputRange: [0, 1],
@@ -187,16 +206,35 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
       </Modal>
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.heading}>{locale === "ar" ? "مواقيت الصلاة اليوم" : "Today’s Prayer Times"}</Text>
+          <Text style={styles.heading}>{next?.isTomorrow ? (locale === "ar" ? "مواقيت الصلاة" : "Prayer Times") : (locale === "ar" ? "مواقيت الصلاة اليوم" : "Today’s Prayer Times")}</Text>
           <View style={calendarStyles.openRow}>
-            <Pressable accessibilityRole="button" onPress={() => { setScheduleMode("week"); setPeriodOffset(0); }} style={calendarStyles.button}><Text style={calendarStyles.buttonText}>{locale === "ar" ? "عرض الأسبوع" : "Show Weekly"}</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => { setScheduleMode("month"); setPeriodOffset(0); }} style={calendarStyles.button}><Text style={calendarStyles.buttonText}>{locale === "ar" ? "عرض الشهر" : "Show Monthly"}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={locale === "ar" ? "تبديل تخطيط الصلاة" : "Switch prayer layout"} onPress={toggleLayout} style={styles.roundTool}><Text style={styles.toolGlyph}>{cardLayout === "stacked" ? "▤" : "▥"}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={locale === "ar" ? "عرض الأسبوع" : "Show Weekly"} onPress={() => { setScheduleMode("week"); setPeriodOffset(0); }} style={styles.roundTool}><Text style={styles.toolGlyph}>▦</Text><Text style={styles.toolCaption}>{locale === "ar" ? "٧" : "7"}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={locale === "ar" ? "عرض الشهر" : "Show Monthly"} onPress={() => { setScheduleMode("month"); setPeriodOffset(0); }} style={styles.roundTool}><Text style={styles.toolGlyph}>▦</Text><Text style={styles.toolCaption}>{locale === "ar" ? "٣١" : "31"}</Text></Pressable>
           </View>
           <Text style={styles.hint}>{locale === "ar" ? "جميع الصلوات الخمس في مكان واحد" : "All five daily prayers at a glance"}</Text>
         </View>
 
-        {today ? PRAYER_KEYS.map((prayer, index) => {
-          const active = next?.prayer === prayer && !next.isTomorrow;
+        {today && cardLayout === "five-across" ? <View style={styles.compactRow}>
+          {PRAYER_KEYS.map(prayer => {
+            const active = next?.prayer === prayer;
+            const tomorrow = Boolean(active && next?.isTomorrow);
+            const hot = active && urgent;
+            const label = NAMES[prayer][locale];
+            const time = formatPrayerTime(tomorrow && next ? next.time : today[prayer], locale);
+            const alertOn = preferences[prayer].athan;
+            return <Animated.View key={prayer} style={[styles.compactCard, active && styles.compactActive, hot && { borderColor: warningBorder, borderWidth: 2 }]}>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: active, checked: alertOn }} accessibilityLabel={`${label}, ${time}${tomorrow ? (locale === "ar" ? "، غداً" : ", tomorrow") : ""}`} onPress={() => onTogglePrayer(prayer)} style={styles.compactPress}>
+                <Text style={[styles.toolGlyph, active && styles.activeText]}>{GLYPHS[prayer]}</Text>
+                <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.compactLabel, active && styles.activeText]}>{label}</Text>
+                <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.compactTime, active && styles.activeText]}>{time}</Text>
+                {tomorrow ? <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.toolCaption, styles.activeSubText]}>{locale === "ar" ? "غداً" : "Tomorrow"}</Text> : null}
+                <Text style={[styles.toolCaption, active && styles.activeSubText]}>{alertOn ? "♪" : "–"}</Text>
+              </Pressable>
+            </Animated.View>;
+          })}
+        </View> : today ? PRAYER_KEYS.map((prayer, index) => {
+          const active = next?.prayer === prayer;
           const muted = !preferences[prayer].athan;
           const rowUrgent = active && urgent;
           const rowStyle = [
@@ -216,7 +254,8 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
                 <Text style={[styles.prayerArabic, active && styles.activeSubText]}>{NAMES[prayer].ar}</Text>
               </View>
               <View style={styles.prayerTimeBlock}>
-                <Text style={[styles.prayerTime, active && styles.activeText]}>{formatPrayerTime(today[prayer], locale)}</Text>
+                <Text style={[styles.prayerTime, active && styles.activeText]}>{formatPrayerTime(active && next?.isTomorrow ? next.time : today[prayer], locale)}</Text>
+                {active && next?.isTomorrow ? <Text style={[styles.rowCountdown, rowUrgent && styles.rowCountdownUrgent]}>{locale === "ar" ? "غداً" : "Tomorrow"}</Text> : null}
                 {active && next ? <Text style={[styles.rowCountdown, rowUrgent && styles.rowCountdownUrgent]}>{locale === "ar" ? "متبقي " : "in "}{compactCountdown(next.secondsRemaining)}</Text> : null}
               </View>
               <Pressable
@@ -285,6 +324,15 @@ const styles = StyleSheet.create({
   sectionHeader: { paddingHorizontal: 5, paddingTop: 3, paddingBottom: 11 },
   heading: { color: deepGreen, fontSize: 20, fontWeight: "900" },
   hint: { color: "#7f8a85", fontSize: 9.5, marginTop: 3 },
+  roundTool: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#edf5f1" },
+  toolGlyph: { fontSize: 19, fontWeight: "800", color: deepGreen, textAlign: "center" },
+  toolCaption: { fontSize: 8, fontWeight: "800", color: deepGreen, textAlign: "center" },
+  compactRow: { flexDirection: "row", gap: 4 },
+  compactCard: { flex: 1, minWidth: 0, backgroundColor: "#edf5f1", borderColor: "#cedfd7", borderWidth: 1, borderRadius: 12 },
+  compactActive: { backgroundColor: green, borderColor: green },
+  compactPress: { flex: 1, paddingVertical: 6, paddingHorizontal: 2, alignItems: "stretch", justifyContent: "center" },
+  compactLabel: { color: deepGreen, textAlign: "center", fontSize: 10, fontWeight: "800" },
+  compactTime: { color: deepGreen, textAlign: "center", fontSize: 11, fontWeight: "900", marginTop: 3 },
   prayerRow: { minHeight: 82, flexDirection: "row", alignItems: "center", paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: "#ece7db", borderRadius: 18 },
   prayerRowActive: { backgroundColor: green, borderBottomColor: green, marginVertical: 3, shadowColor: "#0b4639", shadowOpacity: 0.13, shadowRadius: 7, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
   prayerRowUrgent: { backgroundColor: "#7c2020", borderWidth: 3, borderBottomWidth: 3, shadowColor: warningRed, shadowRadius: 12, elevation: 7 },
