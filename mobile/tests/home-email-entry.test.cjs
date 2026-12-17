@@ -30,7 +30,7 @@ test("Home opens the shared form in both languages and hides it when unavailable
   const { default: Home } = load("src/HomePrayerPage.tsx", {
     react: { useEffect() {}, useMemo: f => f(), useRef: current => ({ current }), useState: v => [v, () => {}] },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s } },
+    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s }, useWindowDimensions: () => ({width: 393, fontScale: 1}) },
     "./time": { dateKeyInZone: () => "2026-12-16" },
     "./types": { PRAYER_KEYS: [] }
   });
@@ -72,7 +72,7 @@ test("After Isha only the hero marks tomorrow’s Fajr; daytime still marks the 
   const { default: Home } = load("src/HomePrayerPage.tsx", {
     react: { useEffect() {}, useMemo: f => f(), useRef: current => ({ current }), useState: v => [v, () => {}] },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s } },
+    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s }, useWindowDimensions: () => ({width: 393, fontScale: 1}) },
     "./time": {
       dateKeyInZone: () => "2026-12-16",
       addDateDays: (_, offset) => offset ? "2026-12-17" : "2026-12-16",
@@ -164,7 +164,7 @@ test("Home shows the Calendar’s next event and opens the full calendar on tap"
   const { default: Home } = load("src/HomePrayerPage.tsx", {
     react: { useEffect(){}, useMemo: f => f(), useRef: current => ({ current }), useState: v => [v, () => {}] },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s } },
+    "react-native": { Animated: { Value: class {} }, StyleSheet: { create: s => s }, useWindowDimensions: () => ({width: 393, fontScale: 1}) },
     "./time": { dateKeyInZone: () => "2026-12-16" },
     "./types": { PRAYER_KEYS: [] }, "./islamicEvents": events
   });
@@ -193,4 +193,100 @@ test("Home shows the Calendar’s next event and opens the full calendar on tap"
   assert.equal(find(fallback,"home-calendar-qibla-row").props.children.length,2);
   assert.ok(labels(find(fallback,"home-next-islamic-event")).includes("View upcoming dates"));
   assert.match(read("App.tsx"), /onOpenEvents=\{\(\) => setActiveTab\("events"\)\}/);
+});
+
+test("Home remembers the last layout, falls back for larger text and pulses only the next prayer", async () => {
+  const jsx = (type, props) => ({ type, props });
+  const preferences = {};
+  const times = { fajr: "06:22", dhuhr: "12:28", asr: "14:44", maghrib: "17:04", isha: "18:25" };
+  const keys = Object.keys(times);
+  const date = new Date("2026-12-16T19:34:00Z");
+  class TestDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [date.getTime()])); }
+  }
+  for (const prayer of keys) preferences[prayer] = { athan: true };
+  let stored, state, refs, si, ri, effects, alert, width=393, fontScale=1, seconds=601;
+  const saves = [], toggles = [];
+  const { default: Home } = load("src/HomePrayerPage.tsx", {
+    react: {
+      useEffect: f => effects.push(f),
+      useMemo: f => f(),
+      useRef: value => { const i=ri++; return refs[i] ?? (refs[i] = { current: value }); },
+      useState: initial => {
+        const i=si++;
+        if (!(i in state)) state[i]=initial;
+        return [state[i],value => state[i]=value];
+      }
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": {
+      Animated: { Value: class {} }, StyleSheet: { create: s => s },
+      useWindowDimensions: () => ({ width, fontScale }),
+      Alert: { alert: (...args) => alert=args }
+    },
+    "@react-native-async-storage/async-storage": {
+      getItem: async key => { assert.equal(key,"hassoun:home-prayer-layout:v1"); return stored; },
+      setItem: async (key,value) => { assert.equal(key,"hassoun:home-prayer-layout:v1"); saves.push(value); stored=value; }
+    },
+    "./time": {
+      dateKeyInZone: () => "2026-12-16",
+      addDateDays: (_,n) => n ? "2026-12-17" : "2026-12-16",
+      localToDateInZone: (day,time) => new Date(+date + 1000 * (day === "2026-12-17" || time === "14:44" ? seconds : -20)),
+      formatPrayerTime: v => v + (v === "06:22" ? " a.m." : " p.m.")
+    },
+    "./types": { PRAYER_KEYS: keys }
+  }, { Date: TestDate });
+  // Keep a small hook fixture for render, remount and AsyncStorage restoration.
+  const remount = () => { state=[];refs=[]; };
+  function render(locale="en",tomorrow=false) {
+    si=0;ri=0;effects=[];
+    return Home({ locale, preferences, onTogglePrayerAudio: key => toggles.push(key), context: {
+      location: { timezone: "America/Toronto" },
+      prayerTimes: { "2026-12-16": tomorrow ? { ...times, asr: "14:45" } : times, "2026-12-17": times }
+    } });
+  }
+  const urgent = node => {
+    if (Array.isArray(node)) return node.some(urgent);
+    return node?.type?.name === "UrgentPrayerBorder" || !!node?.props && urgent(node.props.children);
+  };
+  remount();
+  let screen=render();
+  assert.ok(find(screen,"home-prayer-card-asr"));
+  assert.equal(urgent(screen),false);
+  seconds=600;
+  screen=render();
+  assert.equal(urgent(find(screen,"home-prayer-card-asr")),true);
+  assert.equal(urgent(find(screen,"home-prayer-card-fajr")),false);
+  find(screen,"home-prayer-layout-five-across").props.onPress();
+  find(screen,"home-prayer-layout-stacked").props.onPress();
+  find(screen,"home-prayer-layout-five-across").props.onPress();
+  await new Promise(setImmediate);
+  assert.deepEqual(saves,["five-across","stacked","five-across"]);
+  remount();
+  render();
+  effects[0]();
+  await new Promise(setImmediate);
+  screen=render("ar");
+  assert.ok(find(screen,"home-prayer-tile-asr"));
+  assert.equal(find(screen,"home-prayer-list").props.style[1].direction,"rtl");
+  assert.equal(urgent(find(screen,"home-prayer-tile-asr")),true);
+  assert.equal(urgent(find(screen,"home-prayer-tile-fajr")),false);
+  find(screen,"home-prayer-tile-asr").props.onPress();
+  assert.deepEqual(toggles,[]);
+  alert[2][1].onPress();
+  assert.deepEqual(toggles,["asr"]);
+  screen=render("en",true);
+  assert.equal(urgent(find(screen,"home-prayer-tile-fajr")),false);
+  assert.equal(urgent(find(screen,"home-next-prayer-hero")),true);
+  fontScale=1.4;
+  screen=render();
+  assert.ok(find(screen,"home-prayer-card-asr"));
+  assert.equal(find(screen,"home-prayer-layout-five-across").props.accessibilityState.checked,true);
+  assert.equal(stored,"five-across");
+  find(screen,"home-prayer-schedule").props.onPress();
+  assert.ok(state.includes("week"));
+  width=320;fontScale=1;
+  assert.ok(find(render(),"home-prayer-card-asr"));
+  width=393;
+  assert.ok(find(render(),"home-prayer-tile-asr"));
 });
