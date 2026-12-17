@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { searchWholeQuran, sharedPageAyahs, type Pickthall, type QuranCorpus, type QuranIndex, type SharedPage } from "./quranWebSearch";
 
 type Chapter = {
   id: number;
@@ -36,7 +37,29 @@ type Verse = {
 
 type AudioFile = { verse_key?: string; url?: string; audio_url?: string };
 type Reciter = { id: number; reciter_name: string; style?: string };
-type SearchResult = { verse_key?: string; text?: string; highlighted?: string; translations?: Translation[] };
+type SearchSummary = ReturnType<typeof searchWholeQuran>;
+type ReadingLayout = "mushaf" | "surah";
+const QURAN_ASSETS = "/quran-assets";
+const SEARCH_BATCH = 30;
+let corpusPromise: Promise<QuranCorpus> | undefined;
+let englishPromise: Promise<Pickthall> | undefined;
+async function asset<T>(name: string): Promise<T> {
+  const response = await fetch(`${QURAN_ASSETS}/${name}.json`);
+  if (!response.ok) throw new Error("Qur’an data unavailable");
+  return response.json();
+}
+function loadCorpus() {
+  return corpusPromise ??= asset<QuranCorpus>("tanzil-uthmani").then(data => {
+    if (data.ayahs?.length !== 6236) throw new Error("Incomplete Arabic corpus");
+    return data;
+  }).catch(error => { corpusPromise = undefined; throw error; });
+}
+function loadEnglish() {
+  return englishPromise ??= asset<Pickthall>("pickthall-en").then(data => {
+    if (Object.keys(data.verses ?? {}).length !== 6236) throw new Error("Incomplete English corpus");
+    return data;
+  }).catch(error => { englishPromise = undefined; throw error; });
+}
 type LastRead = { chapterId: number; verseKey: string; page?: number; word?: number; savedAt: number };
 type Bookmark = LastRead & { label: string };
 
@@ -58,6 +81,7 @@ const STORAGE = {
   bookmarks: "wopt-quran-bookmarks",
   settings: "wopt-quran-reader-settings",
   memorized: "wopt-quran-memorize-selection",
+  readingLayout: "hassoun:quran:web-reading-layout:v1",
 };
 
 function stripHtml(value = "") {
@@ -146,7 +170,17 @@ export default function QuranPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searchSummary, setSearchSummary] = useState<SearchSummary | null>(null);
+  const [searchError, setSearchError] = useState("");
+  const [shown, setShown] = useState(SEARCH_BATCH);
+  const [readingLayout, setReadingLayout] = useState<ReadingLayout>("mushaf");
+  const [quranIndex, setQuranIndex] = useState<QuranIndex | null>(null);
+  const [sharedPicker, setSharedPicker] = useState<number | null>(null);
+  const [sharedRead, setSharedRead] = useState<SharedPage | null>(null);
+  const [sharedSegments, setSharedSegments] = useState<ReturnType<typeof sharedPageAyahs> | null>(null);
+  const [sharedError, setSharedError] = useState(false);
+  const searchRequest = useRef(0);
+  const pendingAyah = useRef<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [reciters, setReciters] = useState<Reciter[]>([]);
   const [reciterId, setReciterId] = useState(DEFAULT_RECITER);
@@ -176,6 +210,8 @@ export default function QuranPage() {
   useEffect(() => {
     setSettings(safeJson(STORAGE.settings, settings));
     setBookmarks(safeJson(STORAGE.bookmarks, [] as Bookmark[]));
+    const savedLayout = safeJson<ReadingLayout>(STORAGE.readingLayout, "mushaf");
+    if (savedLayout === "surah") setReadingLayout(savedLayout);
     const savedLast = safeJson<LastRead | null>(STORAGE.last, null);
     setLastRead(savedLast);
     if (savedLast?.chapterId) setChapterId(savedLast.chapterId);
@@ -194,6 +230,19 @@ export default function QuranPage() {
   useEffect(() => {
     window.localStorage.setItem(STORAGE.memorized, JSON.stringify(selectedKeys));
   }, [selectedKeys]);
+
+  useEffect(() => {
+    let active = true;
+    void asset<QuranIndex>("shared-index").then(data => { if (active) setQuranIndex(data); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!sharedRead) return;
+    let active = true;
+    void loadCorpus().then(data => { if (active) setSharedSegments(sharedPageAyahs(data, sharedRead)); }).catch(() => { if (active) setSharedError(true); });
+    return () => { active = false; };
+  }, [sharedRead]);
 
   useEffect(() => {
     Promise.all([
@@ -223,8 +272,11 @@ export default function QuranPage() {
         setLoading(false);
         window.setTimeout(() => {
           const saved = safeJson<LastRead | null>(STORAGE.last, null);
-          const target = saved?.chapterId === chapterId ? saved.verseKey : `${chapterId}:1`;
+          if (cancelled) return;
+          const requested = pendingAyah.current?.startsWith(`${chapterId}:`) ? pendingAyah.current : null;
+          const target = requested || (saved?.chapterId === chapterId ? saved.verseKey : `${chapterId}:1`);
           document.getElementById(`ayah-${target.replace(":", "-")}`)?.scrollIntoView({ block: "center" });
+          if (requested) pendingAyah.current = null;
         }, 250);
       })
       .catch(() => {
@@ -315,41 +367,56 @@ export default function QuranPage() {
     setPlayingKey(null);
   };
 
+  function changeReadingLayout(layout: ReadingLayout) {
+    setReadingLayout(layout);
+    try { window.localStorage.setItem(STORAGE.readingLayout, JSON.stringify(layout)); } catch {}
+  }
+
+  function openAyah(key: string) {
+    const target = Number(key.split(":")[0]);
+    setDrawer(null);
+    setSharedPicker(null);
+    setSharedRead(null);
+    if (target !== chapterId || loading) {
+      pendingAyah.current = key;
+      setChapterId(target);
+    } else {
+      requestAnimationFrame(() => document.getElementById(`ayah-${key.replace(":", "-")}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
+  }
+
+  function openSharedPage(page: SharedPage) {
+    changeReadingLayout("mushaf");
+    setDrawer(null);
+    setSharedPicker(null);
+    setSharedSegments(null);
+    setSharedError(false);
+    setSharedRead(page);
+  }
+
   const performSearch = async () => {
     const query = search.trim();
     if (!query) return;
+    const request = ++searchRequest.current;
     setSearching(true);
-    setSearchResults([]);
-    setError("");
+    setSearchSummary(null);
+    setSearchError("");
+    setShown(SEARCH_BATCH);
     try {
-      const response = await fetch(`${API}/search?q=${encodeURIComponent(query)}&size=30&page=1&language=en`);
-      if (!response.ok) throw new Error("search");
-      const data = await response.json();
-      const results = data.search?.results || data.results || [];
-      setSearchResults(results);
-      if (!results.length) setError("No matching verses found. Try a shorter Arabic or English phrase.");
+      const [corpus, english] = await Promise.all([loadCorpus(), loadEnglish()]);
+      if (request === searchRequest.current) setSearchSummary(searchWholeQuran(query, corpus, english));
     } catch {
-      const normalized = normalizeArabic(query);
-      const local = verses.filter((verse) => normalizeArabic(verseText(verse)).includes(normalized) || stripHtml(verse.translations?.[0]?.text || "").toLowerCase().includes(query.toLowerCase()));
-      setSearchResults(local.map((verse) => ({ verse_key: verse.verse_key, text: verseText(verse), translations: verse.translations })));
-      if (!local.length) setError("Global search is temporarily unavailable. Search within the open Surah returned no matches.");
+      if (request === searchRequest.current) setSearchError("The full Qur’an search index could not load. Try again when connected.");
     } finally {
-      setSearching(false);
+      if (request === searchRequest.current) setSearching(false);
     }
   };
 
-  const openSearchResult = (result: SearchResult) => {
-    const key = result.verse_key;
-    if (!key) return;
-    const targetChapter = Number(key.split(":")[0]);
-    setSearchResults([]);
-    setSearch("");
-    if (targetChapter !== chapterId) {
-      setChapterId(targetChapter);
-      window.setTimeout(() => document.getElementById(`ayah-${key.replace(":", "-")}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 900);
-    } else {
-      document.getElementById(`ayah-${key.replace(":", "-")}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
+  const clearSearch = () => {
+    searchRequest.current++;
+    setSearchSummary(null);
+    setSearchError("");
+    setSearching(false);
   };
 
   const toggleSelection = (key: string) => {
@@ -426,6 +493,7 @@ export default function QuranPage() {
 
   return (
     <main className={`quran-app quran-theme-${settings.theme}`}>
+      <style>{`.quran-app .hassoun-surah-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}.quran-app .surah-list .hassoun-surah-row>button:first-child{width:100%;min-width:0}.quran-app .surah-list .hassoun-surah-row>.hassoun-shared-chip{display:flex !important;align-items:center;gap:4px;min-height:44px;width:auto;padding:5px 7px;font-size:.75rem;text-align:center}.quran-app .hassoun-shared-sheet{max-height:85dvh;overflow-y:auto}.quran-app .hassoun-shared-choices{display:grid;gap:8px;margin:8px 0}.quran-app .hassoun-shared-choices button{min-height:44px}.quran-app .hassoun-shared-text{margin:1em 0;text-align:right}.quran-app .hassoun-shared-text p{line-height:2.2;font-size:clamp(1.35rem,4vw,2.15rem);margin:.4em 0;overflow-wrap:anywhere}`}</style>
       <header className="quran-topbar">
         <a className="quran-brand" href="/" aria-label="Back to prayer times"><span>و</span><div><strong>Windsor Qur’an</strong><small>Read · Listen · Memorize</small></div></a>
         <div className="quran-top-actions">
@@ -444,20 +512,24 @@ export default function QuranPage() {
         </div>
 
         <div className="quran-search-wrap">
-          <div className="quran-search-box">
+          <form className="quran-search-box" onSubmit={event => { event.preventDefault(); void performSearch(); }}>
             <span aria-hidden="true">⌕</span>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => event.key === "Enter" && void performSearch()} placeholder="Search any Arabic or English word, phrase, or paste an ayah…" />
-            <button type="button" onClick={() => void performSearch()} disabled={searching}>{searching ? "Searching…" : "Search"}</button>
-          </div>
-          {searchResults.length > 0 && (
+            <input type="search" aria-label="Search Qur’an in Arabic or English" value={search} onChange={event => { setSearch(event.target.value); clearSearch(); }} dir="auto" placeholder="Search Arabic or English…" />
+            <button type="submit" disabled={searching || !search.trim()}>{searching ? "Searching…" : "Search"}</button>
+          </form>
+          {searchError && <p role="status">{searchError}</p>}
+          {searchSummary && (
             <div className="quran-search-results">
-              <div className="search-results-head"><strong>{searchResults.length} matches</strong><button type="button" onClick={() => setSearchResults([])}>Close</button></div>
-              {searchResults.map((result, index) => (
-                <button className="quran-search-result" type="button" key={`${result.verse_key}-${index}`} onClick={() => openSearchResult(result)}>
-                  <span>{result.verse_key}</span>
-                  <div><p dir="rtl">{stripHtml(result.highlighted || result.text || "")}</p><small>{stripHtml(result.translations?.[0]?.text || "")}</small></div>
+              <div className="search-results-head"><strong role="status">{searchSummary.occurrences.toLocaleString()} {searchSummary.occurrences === 1 ? "occurrence" : "occurrences"} in {searchSummary.verses.length.toLocaleString()} {searchSummary.verses.length === 1 ? "verse" : "verses"}</strong><button type="button" onClick={clearSearch}>Close</button></div>
+              <p style={{padding:"0 12px",margin:"4px 0 9px",fontSize:"0.8em"}}>{searchSummary.arabic ? "Tanzil Arabic text, without diacritics. Word forms are counted as written, not by root." : "English wording in the Pickthall translation, not Arabic word counts."}{searchSummary.related.length ? " Includes related wording: " + searchSummary.related.join(", ") + "." : ""} Meanings below are from Pickthall.</p>
+              {!searchSummary.verses.length && <p style={{padding:"0 12px"}}>No matching verses. Try a different spelling or phrase.</p>}
+              {searchSummary.verses.slice(0, shown).map(({ verse, key, occurrences, meaning }) => (
+                <button className="quran-search-result" type="button" key={key} onClick={() => { clearSearch(); setSearch(""); openAyah(key); }}>
+                  <span>{key}</span>
+                  <div><p dir="rtl" lang="ar">{verse.text}</p><small>{meaning}</small>{occurrences > 1 && <small style={{display:"block"}}>{occurrences} matches in this verse</small>}</div>
                 </button>
               ))}
+              {shown < searchSummary.verses.length && <button type="button" style={{margin:"8px 12px"}} onClick={() => setShown(value => value + SEARCH_BATCH)}>Show more verses ({Math.min(shown, searchSummary.verses.length)} of {searchSummary.verses.length})</button>}
             </div>
           )}
         </div>
@@ -548,10 +620,18 @@ export default function QuranPage() {
       {drawer && (
         <div className="quran-drawer-backdrop" onMouseDown={() => setDrawer(null)}>
           <aside className="quran-drawer" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="quran-drawer-head"><div><p>QUR’AN</p><h2>{drawer === "surahs" ? "Choose a Surah" : drawer === "bookmarks" ? "Saved places" : "Reader settings"}</h2></div><button type="button" onClick={() => setDrawer(null)}>×</button></div>
-            {drawer === "surahs" && <div className="surah-list">{chapters.map((item) => <button className={item.id === chapterId ? "current" : ""} type="button" key={item.id} onClick={() => { setChapterId(item.id); setDrawer(null); window.scrollTo({ top: 0, behavior: "smooth" }); }}><span>{item.id}</span><div><strong>{item.name_simple}</strong><small>{item.translated_name?.name} · {item.verses_count} ayat</small></div><b>{item.name_arabic}</b></button>)}</div>}
+            <div className="quran-drawer-head"><div><p>QUR’AN</p><h2>{drawer === "surahs" ? "Choose a Surah" : drawer === "bookmarks" ? "Saved places" : "Reading Layout"}</h2></div><button type="button" onClick={() => setDrawer(null)}>×</button></div>
+            {drawer === "surahs" && <div className="surah-list">{(chapters.length ? chapters : (quranIndex?.surahs || []).map(item => ({id:item.number,name_simple:item.nameTransliterated,name_arabic:item.nameArabic,translated_name:{name:item.nameEnglish},verses_count:item.ayahCount}))).map(item => {
+              const shared = quranIndex?.shared[item.id] || [];
+              return <div className="hassoun-surah-row" key={item.id}>
+                <button className={item.id === chapterId ? "current" : ""} type="button" onClick={() => { setChapterId(item.id); setDrawer(null); window.scrollTo({top:0, behavior:"smooth"}); }}><span>{item.id}</span><div><strong>{item.name_simple}</strong><small>{item.translated_name?.name} · {item.verses_count} ayat</small></div><b>{item.name_arabic}</b></button>
+                {!!shared.length && <button className="hassoun-shared-chip" type="button" aria-label={`Shared Mushaf pages for ${item.name_simple}`} onClick={() => { setDrawer(null); setSharedPicker(item.id); }}><span aria-hidden="true">▤</span>{shared.length === 1 ? `Shared · ${shared[0].page}` : `Shared · ${shared.length} pages`}</button>}
+              </div>;
+            })}</div>}
             {drawer === "bookmarks" && <div className="bookmark-list">{bookmarks.length ? bookmarks.map((bookmark) => <button type="button" key={`${bookmark.verseKey}-${bookmark.savedAt}`} onClick={() => { setChapterId(bookmark.chapterId); setDrawer(null); window.setTimeout(() => document.getElementById(`ayah-${bookmark.verseKey.replace(":", "-")}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 800); }}><div><strong>{bookmark.label}</strong><small>{bookmark.page ? `Page ${bookmark.page}` : "Saved verse"}{bookmark.word ? ` · word ${bookmark.word}` : ""}</small></div><span>→</span></button>) : <div className="empty-state">Tap a verse, then choose <b>Save</b>. Your bookmarks stay on this device.</div>}</div>}
             {drawer === "settings" && <div className="reader-settings">
+              <label>Shared pages<select value={readingLayout} onChange={event => changeReadingLayout(event.target.value === "surah" ? "surah" : "mushaf")}><option value="mushaf">Original Mushaf</option><option value="surah">One Surah at a time</option></select></label>
+              <p>For pages shared by multiple Surahs, open the page together or jump directly to just the Surah you want using the Shared button in the index.</p>
               <label><span>Arabic size <b>{settings.fontSize}px</b></span><input type="range" min="28" max="64" value={settings.fontSize} onChange={(event) => setSettings((value) => ({ ...value, fontSize: Number(event.target.value) }))} /></label>
               <label><span>Line spacing <b>{settings.lineHeight.toFixed(1)}</b></span><input type="range" min="1.5" max="2.8" step="0.1" value={settings.lineHeight} onChange={(event) => setSettings((value) => ({ ...value, lineHeight: Number(event.target.value) }))} /></label>
               <div className="theme-buttons"><button className={settings.theme === "paper" ? "active" : ""} onClick={() => setSettings((value) => ({ ...value, theme: "paper" }))}>Paper</button><button className={settings.theme === "sepia" ? "active" : ""} onClick={() => setSettings((value) => ({ ...value, theme: "sepia" }))}>Sepia</button><button className={settings.theme === "night" ? "active" : ""} onClick={() => setSettings((value) => ({ ...value, theme: "night" }))}>Night</button></div>
@@ -561,6 +641,21 @@ export default function QuranPage() {
           </aside>
         </div>
       )}
+
+      {(sharedPicker !== null || sharedRead) && <div className="quran-drawer-backdrop" onMouseDown={() => { setSharedPicker(null); setSharedRead(null); }}>
+        <aside role="dialog" aria-modal="true" aria-label={sharedRead ? `Mushaf page ${sharedRead.page}` : "Shared Mushaf pages"} className="quran-drawer hassoun-shared-sheet" onMouseDown={event => event.stopPropagation()}>
+          <div className="quran-drawer-head"><div><p>READING LAYOUT</p><h2>{sharedRead ? `Mushaf page ${sharedRead.page}` : "Shared Mushaf pages"}</h2></div><button type="button" aria-label="Close shared pages" onClick={() => { setSharedPicker(null); setSharedRead(null); }}>×</button></div>
+          {sharedPicker !== null && (quranIndex?.shared[sharedPicker] ?? []).map(page => {
+            const original = <button key="mushaf" type="button" onClick={() => openSharedPage(page)}>Read the shared page</button>;
+            const oneSurah = page.segments.map(segment => <button type="button" key={segment.surah} onClick={() => { changeReadingLayout("surah"); openAyah(`${segment.surah}:${segment.firstAyah}`); }}>{quranIndex?.surahs.find(surah => surah.number === segment.surah)?.nameTransliterated || `Surah ${segment.surah}`} · Read this Surah only</button>);
+            return <section key={page.page}><h3>Page {page.page}</h3><p>{page.segments.map(segment => quranIndex?.surahs.find(surah => surah.number === segment.surah)?.nameTransliterated).filter(Boolean).join(" · ")}</p><div className="hassoun-shared-choices">{readingLayout === "mushaf" ? [original,...oneSurah] : [...oneSurah,original]}</div></section>;
+          })}
+          {sharedRead && (sharedError ? <p role="status">This page could not load. Close and try again.</p> : !sharedSegments ? <p role="status">Loading the shared Mushaf page…</p> : <div className="hassoun-shared-text" lang="ar" dir="rtl">
+            {sharedSegments.map(segment => <section key={segment.surah}><h3>{quranIndex?.surahs.find(surah => surah.number === segment.surah)?.nameArabic}</h3><p>{segment.ayahs.map(verse => <span key={verse.ayah}>{verse.text} ۝{arabicNumber(verse.ayah)} </span>)}</p></section>)}
+            <small lang="en" dir="ltr">Tanzil Quran Text (Uthmani) · Original verse order, adapted for the website.</small>
+          </div>)}
+        </aside>
+      </div>}
 
       {memorizeOpen && (
         <div className="memorize-overlay">
