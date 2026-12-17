@@ -26,6 +26,7 @@ export type QuranAppearance = {
   textColor: string;
   pageTheme: QuranPageTheme;
   bookMode: QuranBookMode;
+  surahLayout: "mushaf" | "focused";
   browseMode: QuranBrowseMode;
   tajweed: boolean;
 };
@@ -37,6 +38,7 @@ export const DEFAULT_QURAN_APPEARANCE: QuranAppearance = {
   textColor: "#111111",
   pageTheme: "paper",
   bookMode: "auto",
+  surahLayout: "mushaf",
   browseMode: "horizontal",
   tajweed: false
 };
@@ -67,7 +69,7 @@ export function useQuranAppearance() {
           const parsed = JSON.parse(saved) as Partial<QuranAppearance> & { browseMode?: string };
           // v1.0.18+: Mushaf paging is Arabic-book horizontal only.
           // Migrate any older saved vertical preference permanently.
-          setAppearanceState({ ...DEFAULT_QURAN_APPEARANCE, ...parsed, browseMode: "horizontal" });
+          setAppearanceState({ ...DEFAULT_QURAN_APPEARANCE, ...parsed, surahLayout: parsed.surahLayout === "focused" ? "focused" : "mushaf", browseMode: "horizontal" });
         }
       } catch {}
       setReady(true);
@@ -436,6 +438,17 @@ export function ReaderSettingsSheet({
               ))}
             </View>
 
+
+            <Text style={[styles.sectionLabel, ar && styles.rtl]}>{t("SURAH LAYOUT", "عرض السور")}</Text>
+            <View style={styles.layoutRow}>
+              {(["mushaf", "focused"] as const).map((mode) => {
+                const selected = appearance.surahLayout === mode;
+                return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => setAppearance((previous) => ({ ...previous, surahLayout: mode }))} style={[styles.layoutChoice, selected && styles.layoutChoiceActive]}>
+                  <Text style={[styles.layoutLabel, selected && styles.layoutLabelActive]}>{mode === "mushaf" ? t("Original Mushaf", "المصحف الأصلي") : t("One surah at a time", "سورة واحدة")}</Text>
+                  <Text style={styles.layoutNote}>{mode === "mushaf" ? t("Keep shared pages as printed", "عرض صفحات المصحف كما هي") : t("Show only the current surah", "عرض السورة الحالية فقط")}</Text>
+                </Pressable>;
+              })}
+            </View>
 
             <Text style={[styles.sectionLabel, ar && styles.rtl]}>{t("PAGE BROWSING", "طريقة التنقل")}</Text>
             <View style={styles.browseRow}>

@@ -217,11 +217,13 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     void AsyncStorage.setItem("hassoun:last-active-tab:v2", activeTab).catch(() => undefined);
   }, [activeTab, runtimeNavRestored]);
 
-  const refreshHome = useCallback(async () => {
-    if (refreshingHome) return;
-    setRefreshingHome(true);
+  const prayerRefreshInFlight = useRef(false);
+  const refreshHome = useCallback(async ({ quiet = false }: { quiet?: boolean } = {}) => {
+    if (prayerRefreshInFlight.current) return;
+    prayerRefreshInFlight.current = true;
+    if (!quiet) setRefreshingHome(true);
     try {
-      const refreshed = await loadPrayerTimes({ forceLocation: true });
+      const refreshed = await loadPrayerTimes({ forceLocation: !quiet });
       setPrayerContext(refreshed);
       setPrayerTimes(refreshed.prayerTimes);
       setPrayerLocation(refreshed.location);
@@ -241,6 +243,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
       }
       void registerDeviceForServerPush(locale).catch(() => undefined);
     } catch (error) {
+      if (quiet) return;
       const message = String(error);
       Alert.alert(
         locale === "ar" ? "تعذر تحديث الموقع" : "Location refresh failed",
@@ -251,9 +254,10 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
             : (locale === "ar" ? "لم نتمكن من الحصول على موقع GPS جديد. لم يتم تغيير مواقيت الصلاة الحالية." : "Hassoun could not get a fresh GPS fix. Your current prayer data was left unchanged.")
       );
     } finally {
-      setRefreshingHome(false);
+      prayerRefreshInFlight.current = false;
+      if (!quiet) setRefreshingHome(false);
     }
-  }, [alertsEnabled, locale, phoneAlertPreferences, refreshingHome]);
+  }, [alertsEnabled, locale, phoneAlertPreferences]);
 
   useEffect(() => {
     return subscribePrayerCalculationChanges(() => {
@@ -351,24 +355,24 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     return () => clearInterval(timer);
   }, []);
 
-  // HASSOUN_BACKGROUND_RESUME_NO_RESET_V4
+  // Refresh data without resetting a mounted screen or showing a loading gate.
+  const backgroundAt = useRef<number | null>(null);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        backgroundAt.current ??= Date.now();
+        return;
+      }
       if (state !== "active") return;
-      // NORMAL RESUME: preserve the mounted React tree exactly as-is.
-      // Do not reload GPS/prayers, do not run startup, and do not change tabs/pages.
+      const since = backgroundAt.current;
+      backgroundAt.current = null;
       setNow(new Date());
+      if (startupAudioCleared && since !== null && Date.now() - since >= 30_000) {
+        void refreshHome({ quiet: true });
+      }
     });
     return () => subscription.remove();
-  }, []);
-
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setNow(new Date());
-    });
-    return () => subscription.remove();
-  }, []);
+  }, [refreshHome, startupAudioCleared]);
 
   // HOME_PRAYER_AUTOLOAD_V1: show saved prayer data immediately, then refresh location once on cold start.
   useEffect(() => {
@@ -433,20 +437,16 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
 
   useEffect(() => {
     refreshExactAlarmPermissionState();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        setTimeout(() => {
-          const allowed = canScheduleAndroidExactAlarms();
-          setExactAlarmAllowed(allowed);
-          if (!allowed) {
-            exactAlarmPromptShownRef.current = false;
-            setTimeout(showExactAlarmPermissionPrompt, 500);
-          }
-        }, 350);
-      }
+      clearTimeout(timer);
+      if (state === "active") timer = setTimeout(refreshExactAlarmPermissionState, 350);
     });
-    return () => subscription.remove();
-  }, [refreshExactAlarmPermissionState, showExactAlarmPermissionPrompt]);
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [refreshExactAlarmPermissionState]);
 
   // Fresh installs must always get a visible prompt if Android special access is
   // missing. Do not depend on startupAudioCleared or persisted storage flags because

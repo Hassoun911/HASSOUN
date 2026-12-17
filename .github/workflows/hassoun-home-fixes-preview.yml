@@ -33,7 +33,7 @@ jobs:
           java-version: '17'
       - run: npm ci --no-audit --no-fund
       - run: npm run quran:data
-      - run: node --test tests/home-email-entry.test.cjs
+      - run: node --test tests/*.test.cjs
       - run: npx --no-install tsc --noEmit
       - name: Generate a distinct install with no production Expo project
         run: |
