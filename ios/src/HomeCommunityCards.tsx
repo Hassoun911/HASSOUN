@@ -57,10 +57,9 @@ export default function HomeCommunityCards({ locale, onOpenNearbyMosques, onOpen
 
   if (!enabled && !onOpenEmailAlerts) return null;
   const textDirection = ar ? styles.rtl : undefined;
-  const distance = mosque ? new Intl.NumberFormat(ar ? "ar-CA" : "en-CA", {
-    style: "unit", unit: mosque.distanceKm < 1 ? "meter" : "kilometer",
-    maximumFractionDigits: mosque.distanceKm < 1 ? 0 : 1,
-  }).format(mosque.distanceKm < 1 ? mosque.distanceKm * 1000 : mosque.distanceKm) : "";
+  const distance = mosque ? (mosque.distanceKm < 1
+    ? `${Math.round(mosque.distanceKm * 1000)} ${t("m", "م")}`
+    : `${mosque.distanceKm.toFixed(1)} ${t("km", "كم")}`) : "";
 
   return (
     <View testID="home-community-cards" style={[styles.row, stacked ? styles.stacked : ar && styles.reversed]}>
@@ -90,7 +89,7 @@ export default function HomeCommunityCards({ locale, onOpenNearbyMosques, onOpen
         <Text style={[styles.title, textDirection]}>{t("Prayer Email Alerts", "تنبيهات الصلاة بالبريد")}</Text>
         <Text style={[styles.body, textDirection]}>{t("Choose which prayers to get emails for and when.", "اختر الصلوات وموعد وصول التنبيه.")}</Text>
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" testID="home-prayer-email-alerts" onPress={onOpenEmailAlerts} style={styles.primary}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("Prayer email alerts", "تنبيهات الصلاة عبر البريد")} testID="home-prayer-email-alerts" onPress={onOpenEmailAlerts} style={styles.primary}>
             <Text style={styles.primaryText}>{t("Set up email alerts", "إعداد التنبيهات")}</Text>
           </Pressable>
         </View>
