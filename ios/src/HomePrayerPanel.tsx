@@ -1,7 +1,7 @@
 import { NextPrayerSlider } from "./NextPrayerSlider";
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import type { PrayerAlertPreferences } from "./alertPreferences";
 import { formatPrayerTime } from "./time";
 import { PRAYER_KEYS, type PrayerDay, type PrayerKey, type PrayerTimes } from "./types";
@@ -62,26 +62,34 @@ function PrayerIcon({ prayer, active }: { prayer: PrayerKey; active: boolean }) 
   );
 }
 
+const PRAYER_LAYOUT_KEY = "hassoun:home-prayer-layout:v2";
+let pendingLayoutSave = Promise.resolve();
+export function canFitFivePrayerCards(width: number, fontScale: number) {
+  return width - 32 >= 324 * Math.max(1, fontScale);
+}
 export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, next, preferences, onTogglePrayer, onOpenQibla, onOpenCalendar }: Props) {
   const [scheduleMode, setScheduleMode] = useState<"week" | "month" | null>(null);
   const [periodOffset, setPeriodOffset] = useState(0);
   const [cardLayout, setCardLayout] = useState<"stacked" | "five-across">("stacked");
   const layoutTouched = useRef(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const fitsAcross = canFitFivePrayerCards(width, fontScale);
+  const [reduceMotion, setReduceMotion] = useState(true);
   useEffect(() => {
     let mounted = true;
-    void AsyncStorage.getItem("hassoun:home-prayer-layout:v2").then(value => {
+    let accessibilityChanged = false;
+    void pendingLayoutSave.then(() => AsyncStorage.getItem(PRAYER_LAYOUT_KEY)).then(value => {
       if (mounted && !layoutTouched.current && value === "five-across") setCardLayout(value);
     }).catch(() => {});
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (mounted) setReduceMotion(value); }).catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (mounted && !accessibilityChanged) setReduceMotion(value); }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", value => { accessibilityChanged = true; setReduceMotion(value); });
     return () => { mounted = false; subscription.remove(); };
   }, []);
   function toggleLayout() {
     layoutTouched.current = true;
     const layout = cardLayout === "stacked" ? "five-across" : "stacked";
     setCardLayout(layout);
-    void AsyncStorage.setItem("hassoun:home-prayer-layout:v2", layout).catch(() => {});
+    pendingLayoutSave = pendingLayoutSave.then(() => AsyncStorage.setItem(PRAYER_LAYOUT_KEY, layout)).catch(() => {});
   }
   const scheduleDays = scheduleMode ? (() => {
     const base = new Date(todayKey + "T12:00:00Z");
@@ -175,7 +183,10 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
           <Text style={styles.hint}>{locale === "ar" ? "جميع الصلوات الخمس في مكان واحد" : "All five daily prayers at a glance"}</Text>
         </View>
 
-        {today && cardLayout === "five-across" ? <View style={styles.compactRow}>
+        {cardLayout === "five-across" && !fitsAcross ? (
+          <Text accessibilityLiveRegion="polite" style={styles.fitNotice}>{locale === "ar" ? "سيظهر التخطيط الأفقي عندما تتوفر مساحة كافية." : "Five across will return when there’s enough room."}</Text>
+        ) : null}
+        {today && cardLayout === "five-across" && fitsAcross ? <View style={styles.compactRow}>
           {PRAYER_KEYS.map(prayer => {
             const active = next?.prayer === prayer;
             const tomorrow = Boolean(active && next?.isTomorrow);
@@ -288,6 +299,7 @@ const styles = StyleSheet.create({
   roundTool: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#edf5f1" },
   toolGlyph: { fontSize: 19, fontWeight: "800", color: deepGreen, textAlign: "center" },
   toolCaption: { fontSize: 8, fontWeight: "800", color: deepGreen, textAlign: "center" },
+  fitNotice: { color: "#4f6860", fontSize: 12, paddingBottom: 6 },
   compactRow: { flexDirection: "row", gap: 4 },
   compactCard: { flex: 1, minWidth: 0, backgroundColor: "#edf5f1", borderColor: "#cedfd7", borderWidth: 1, borderRadius: 12 },
   compactActive: { backgroundColor: green, borderColor: green },
