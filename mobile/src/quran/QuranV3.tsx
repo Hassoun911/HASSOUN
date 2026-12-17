@@ -241,13 +241,18 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const selectedIsBookmarked = Boolean(selectedAyah && bookmarks.includes(refKey(selectedAyah)));
   const autoSpread = width >= 700;
   const spreadMode = appearance.bookMode === "spread" || (appearance.bookMode === "auto" && autoSpread);
+  const focusedSurah = appearance.surahLayout === "focused" ? position.surah : null;
+  const firstFocusedPage = focusedSurah ? pageForAyah(focusedSurah, 1) ?? currentPage : 1;
+  const lastFocusedPage = focusedSurah ? pageForAyah(focusedSurah, readerAyahs[readerAyahs.length - 1]?.ayah ?? 1) ?? currentPage : 604;
+  const pageInFocus = (page: number) => page >= firstFocusedPage && page <= lastFocusedPage;
+  const readerPageAyahs = (page: number) => pageAyahsFor(page, pages).filter((ayah) => focusedSurah === null || ayah.surah === focusedSurah);
   const visibleReaderPages = (() => {
-    if (!spreadMode) return [currentPage];
+    if (!spreadMode || (focusedSurah !== null && currentPage === 1)) return [currentPage];
     const left = currentPage === 1 ? 1 : currentPage % 2 === 0 ? currentPage : currentPage - 1;
-    return left >= 604 ? [604] : [left, left + 1];
+    return (left >= 604 ? [604] : [left, left + 1]).filter(pageInFocus);
   })();
   const activeAyahOnVisiblePage = Boolean(
-    activeAyah && visibleReaderPages.includes(pageForAyah(activeAyah.surah, activeAyah.ayah) ?? -1)
+    activeAyah && (focusedSurah === null || activeAyah.surah === focusedSurah) && visibleReaderPages.includes(pageForAyah(activeAyah.surah, activeAyah.ayah) ?? -1)
   );
   // MULTI_SURAH_PLAY_CHOOSER_V061
   // A Mushaf page may contain the end of one Surah plus one or more new Surahs.
@@ -256,7 +261,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const visibleReaderSurahChoices = (() => {
     const firstVisible = new Map<number, QuranAyah>();
     for (const page of visibleReaderPages) {
-      for (const ayah of pageAyahsFor(page, pages)) {
+      for (const ayah of readerPageAyahs(page)) {
         if (!firstVisible.has(ayah.surah)) firstVisible.set(ayah.surah, ayah);
       }
     }
@@ -382,6 +387,12 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   };
 
   const turnReaderPage = (direction: -1 | 1) => {
+    if (focusedSurah !== null) {
+      const edge = direction > 0 ? Math.max(...visibleReaderPages) : Math.min(...visibleReaderPages);
+      const target = readerPageAyahs(edge + direction)[0];
+      if (target) openReader(target.surah, target.ayah);
+      return;
+    }
     if (spreadMode) {
       const left = currentPage === 1 ? 1 : currentPage % 2 === 0 ? currentPage : currentPage - 1;
       openPage(direction > 0 ? Math.min(604, left + 2) : Math.max(1, left - 2));
@@ -412,7 +423,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
         verticalGestureStartY.current = null;
       }
     }),
-    [currentPage, spreadMode]
+    [currentPage, spreadMode, focusedSurah, firstFocusedPage, lastFocusedPage]
   );
 
   const handleVerticalTouchStart = (_event: { nativeEvent: { pageY: number } }) => {
@@ -606,7 +617,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const playAyah = (ayah: QuranAyah, repeat = false) => playQueue([ayah], repeat);
   const playSurah = (surah: number, repeat = false) => playQueue(getSurahAyahs(surah), repeat);
   const playVisibleReaderPages = (repeat = false) => {
-    const queue = visibleReaderPages.flatMap((page) => pageAyahsFor(page, pages));
+    const queue = visibleReaderPages.flatMap(readerPageAyahs);
     playQueue(queue, repeat);
   };
   const playReaderSurahFromVisibleAyah = (surah: number, startAyah: number, repeat = false) => {
@@ -966,7 +977,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   );
 
   const renderMushafPage = (page: number) => {
-    const segments = pageSegmentsFor(page, pages);
+    const segments = pageSegmentsFor(page, pages).filter((segment) => focusedSurah === null || segment.surah === focusedSurah);
     const pageStart = pages[page - 1];
     const pageJuz = pageStart ? juzForAyah(pageStart.surah, pageStart.ayah) ?? currentJuz : currentJuz;
     const firstSurah = segments[0] ? getSurah(segments[0].surah) : undefined;
@@ -1028,7 +1039,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
           {...readerPanResponder.panHandlers}
         >
           <ScrollView
-            key={`mushaf-${currentPage}-${appearance.browseMode}`}
+            key={`mushaf-${currentPage}-${focusedSurah ?? "all"}-${appearance.browseMode}`}
             style={styles.flex}
             contentContainerStyle={[styles.bookCanvas, spreadMode && styles.bookCanvasSpread]}
             showsVerticalScrollIndicator={false}
@@ -1054,7 +1065,12 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
             }}
             onScrollEndDrag={() => { readerScrollDirection.current = null; }}
           >
-            {spreadMode ? <View style={styles.bookSpread}>{spreadLeftPage ? <View style={styles.bookPageSlot}>{renderMushafPage(spreadLeftPage)}</View> : <View style={[styles.bookPageSlot, styles.blankBookPage]} /> }<View style={styles.bookGutter} /><View style={styles.bookPageSlot}>{renderMushafPage(spreadRightPage)}</View></View> : renderMushafPage(currentPage)}
+            {spreadMode ? <View style={styles.bookSpread}>{spreadLeftPage && pageInFocus(spreadLeftPage) ? <View style={styles.bookPageSlot}>{renderMushafPage(spreadLeftPage)}</View> : <View style={[styles.bookPageSlot, styles.blankBookPage]} /> }<View style={styles.bookGutter} /><View style={styles.bookPageSlot}>{pageInFocus(spreadRightPage) ? renderMushafPage(spreadRightPage) : <View style={styles.blankBookPage} />}</View></View> : renderMushafPage(currentPage)}
+            {focusedSurah !== null && focusedSurah < 114 && visibleReaderPages.includes(lastFocusedPage) ? (
+              <Pressable accessibilityRole="button" onPress={() => openReader(focusedSurah + 1, 1)} style={styles.primary}>
+                <Text style={[styles.primaryText, ar && styles.rtl]}>{tr("Next surah: " + (getSurah(focusedSurah + 1)?.nameTransliterated ?? "") + " →", "← السورة التالية: " + (getSurah(focusedSurah + 1)?.nameArabic ?? ""))}</Text>
+              </Pressable>
+            ) : null}
           </ScrollView>
         </View>
       ) : (
