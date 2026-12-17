@@ -96,11 +96,17 @@ export async function scheduleTestReminder(delaySeconds = 15) {
   return { granted: true, identifier };
 }
 
+function iosAdhanSound(prayer: PrayerKey) {
+  return prayer === "fajr" ? "hassoun_fajr_athan.wav" : "hassoun_athan.wav";
+}
+
 export async function scheduleIosTestAdhan(prayer: PrayerKey = "fajr", delaySeconds = 30) {
   if (Platform.OS !== "ios") return { available: false, granted: false, exact: true, identifier: null as string | null };
   const granted = await requestNotificationPermission();
   if (!granted) return { available: true, granted: false, exact: true, identifier: null as string | null };
-  const sound = prayer === "fajr" ? "hassoun_fajr_athan.wav" : "hassoun_athan.wav";
+  const permission = await Notifications.getPermissionsAsync();
+  if (permission.ios?.allowsSound === false) return { available: true, granted: true, soundDisabled: true, exact: true, identifier: null as string | null };
+  const sound = iosAdhanSound(prayer);
   const identifier = await Notifications.scheduleNotificationAsync({
     content: {
       title: prayer === "fajr" ? "Hassoun Fajr Adhan test" : "Hassoun Adhan test",
@@ -177,7 +183,7 @@ function notificationContent(event: PrayerEvent, locale: "en" | "ar", locationLa
   const common = { data: { eventId: event.id, dateKey: event.dateKey, prayer: event.prayer, kind: event.kind } };
   if (event.kind === "twenty") return { ...common, title: locale === "ar" ? `بقي ٢٠ دقيقة على صلاة ${prayer}` : `${prayer} in 20 minutes`, body: `${time} • ${locationLabel}`, sound: "attention_chime.wav" };
   if (event.kind === "ten") return { ...common, title: locale === "ar" ? `بقي ١٠ دقائق على صلاة ${prayer}` : `${prayer} in 10 minutes`, body: `${time} • ${locationLabel}`, sound: "attention_chime.wav" };
-  return { ...common, title: locale === "ar" ? `حان الآن وقت صلاة ${prayer}` : `It is time for ${prayer}`, body: `${time} • ${locationLabel}`, ...(Platform.OS === "ios" ? { sound: event.prayer === "fajr" ? "hassoun_fajr_athan.wav" : "hassoun_athan.wav" } : {}) };
+  return { ...common, title: locale === "ar" ? `حان الآن وقت صلاة ${prayer}` : `It is time for ${prayer}`, body: `${time} • ${locationLabel}`, ...(Platform.OS === "ios" ? { sound: iosAdhanSound(event.prayer) } : {}) };
 }
 
 function eventEnabled(event: PrayerEvent, preferences: PrayerAlertPreferences) {
@@ -227,7 +233,7 @@ async function schedulePrayerNotificationsUnlocked(
   for (const event of events) {
     const identifier = await Notifications.scheduleNotificationAsync({
       content: notificationContent(event, locale, locationLabel),
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: event.scheduledAt, channelId: event.kind === "athan" ? ATHAN_CHANNEL_ID : REMINDER_CHANNEL_ID }
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: event.scheduledAt, ...(Platform.OS === "android" ? { channelId: event.kind === "athan" ? ATHAN_CHANNEL_ID : REMINDER_CHANNEL_ID } : {}) }
     });
     identifiers.push(identifier);
   }
