@@ -62,6 +62,45 @@ function PrayerIcon({ prayer, active }: { prayer: PrayerKey; active: boolean }) 
   );
 }
 
+type ScheduleIcon = "stacked" | "columns" | "week" | "month";
+
+function ScheduleControlIcon({ icon }: { icon: ScheduleIcon }) {
+  const calendar = icon === "week" || icon === "month";
+  return (
+    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={[styles.scheduleIcon, calendar && styles.calendarIcon]}>
+      {calendar ? <>
+        <View style={styles.calendarIconHeader} />
+        <View style={styles.calendarIconBody}>
+          {Array.from({ length: icon === "month" ? 2 : 1 }, (_, row) => (
+            <View key={row} style={styles.calendarIconRow}>
+              {[0, 1, 2].map(cell => <View key={cell} style={styles.calendarIconCell} />)}
+            </View>
+          ))}
+        </View>
+      </> : (
+        <View style={[styles.layoutIconBody, icon === "columns" && styles.layoutIconColumns]}>
+          {[0, 1, 2].map(panel => <View key={panel} style={styles.layoutIconPanel} />)}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ScheduleControl({ icon, label, accessibilityLabel, currentLayout, onPress, testID }: {
+  icon: ScheduleIcon; label: string; accessibilityLabel: string; currentLayout?: string;
+  onPress: () => void; testID: string;
+}) {
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+      accessibilityValue={currentLayout ? { text: currentLayout } : undefined} onPress={onPress}
+      style={({ pressed }) => [styles.scheduleControl, pressed && styles.scheduleControlPressed]}>
+      <ScheduleControlIcon icon={icon} />
+      <Text style={styles.scheduleControlLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const PRAYER_LAYOUT_KEY = "hassoun:home-prayer-layout:v2";
 let pendingLayoutSave = Promise.resolve();
 export function canFitFivePrayerCards(width: number, fontScale: number) {
@@ -175,10 +214,18 @@ export default function HomePrayerPanel({ locale, today, todayKey, prayerTimes, 
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeader}>
           <Text style={styles.heading}>{next?.isTomorrow ? (locale === "ar" ? "مواقيت الصلاة" : "Prayer Times") : (locale === "ar" ? "مواقيت الصلاة اليوم" : "Today’s Prayer Times")}</Text>
-          <View style={calendarStyles.openRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel={locale === "ar" ? "تبديل تخطيط الصلاة" : "Switch prayer layout"} onPress={toggleLayout} style={styles.roundTool}><Text style={styles.toolGlyph}>{cardLayout === "stacked" ? "▤" : "▥"}</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={locale === "ar" ? "عرض الأسبوع" : "Show Weekly"} onPress={() => { setScheduleMode("week"); setPeriodOffset(0); }} style={styles.roundTool}><Text style={styles.toolGlyph}>▦</Text><Text style={styles.toolCaption}>{locale === "ar" ? "٧" : "7"}</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={locale === "ar" ? "عرض الشهر" : "Show Monthly"} onPress={() => { setScheduleMode("month"); setPeriodOffset(0); }} style={styles.roundTool}><Text style={styles.toolGlyph}>▦</Text><Text style={styles.toolCaption}>{locale === "ar" ? "٣١" : "31"}</Text></Pressable>
+          <View style={[styles.scheduleControls, locale === "ar" && styles.scheduleControlsRtl]}>
+            <ScheduleControl testID="home-prayer-layout" label={locale === "ar" ? "التخطيط" : "Layout"}
+              icon={cardLayout === "stacked" || !fitsAcross ? "stacked" : "columns"}
+              accessibilityLabel={locale === "ar" ? "تبديل تخطيط الصلاة" : "Switch prayer layout"}
+              currentLayout={cardLayout === "five-across" && fitsAcross ? (locale === "ar" ? "أفقي" : "Five across") : (locale === "ar" ? "رأسي" : "Stacked")}
+              onPress={toggleLayout} />
+            <ScheduleControl testID="home-prayer-weekly" label={locale === "ar" ? "أسبوعي" : "Weekly"} icon="week"
+              accessibilityLabel={locale === "ar" ? "عرض الأسبوع" : "Show Weekly"}
+              onPress={() => { setScheduleMode("week"); setPeriodOffset(0); }} />
+            <ScheduleControl testID="home-prayer-monthly" label={locale === "ar" ? "شهري" : "Monthly"} icon="month"
+              accessibilityLabel={locale === "ar" ? "عرض الشهر" : "Show Monthly"}
+              onPress={() => { setScheduleMode("month"); setPeriodOffset(0); }} />
           </View>
           <Text style={styles.hint}>{locale === "ar" ? "جميع الصلوات الخمس في مكان واحد" : "All five daily prayers at a glance"}</Text>
         </View>
@@ -296,7 +343,20 @@ const styles = StyleSheet.create({
   sectionHeader: { paddingHorizontal: 5, paddingTop: 3, paddingBottom: 11 },
   heading: { color: deepGreen, fontSize: 20, fontWeight: "900" },
   hint: { color: "#7f8a85", fontSize: 9.5, marginTop: 3 },
-  roundTool: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#edf5f1" },
+  scheduleControls: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  scheduleControlsRtl: { flexDirection: "row-reverse" },
+  scheduleControl: { flex: 1, minWidth: 76, minHeight: 53, paddingHorizontal: 6, paddingVertical: 7, gap: 4, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: "#ccded5", backgroundColor: "#f1f7f3" },
+  scheduleControlPressed: { backgroundColor: "#deeee6" },
+  scheduleControlLabel: { color: deepGreen, fontSize: 11, fontWeight: "700", textAlign: "center" },
+  scheduleIcon: { width: 20, height: 18, borderWidth: 1.5, borderColor: green, borderRadius: 3, overflow: "hidden" },
+  layoutIconBody: { flex: 1, gap: 2, padding: 2 },
+  layoutIconColumns: { flexDirection: "row" },
+  layoutIconPanel: { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: green, borderRadius: 1 },
+  calendarIcon: { height: 19 },
+  calendarIconHeader: { height: 4, backgroundColor: "#dbece4", borderBottomColor: green, borderBottomWidth: 1 },
+  calendarIconBody: { flex: 1, justifyContent: "center", gap: 2 },
+  calendarIconRow: { flexDirection: "row", justifyContent: "center", gap: 2 },
+  calendarIconCell: { width: 2.5, height: 2.5, borderRadius: 0.6, backgroundColor: green },
   toolGlyph: { fontSize: 19, fontWeight: "800", color: deepGreen, textAlign: "center" },
   toolCaption: { fontSize: 8, fontWeight: "800", color: deepGreen, textAlign: "center" },
   fitNotice: { color: "#4f6860", fontSize: 12, paddingBottom: 6 },
@@ -355,7 +415,6 @@ const styles = StyleSheet.create({
 });
 
 const calendarStyles = StyleSheet.create({
-  openRow: { flexDirection: "row", gap: 8, marginTop: 10 },
   button: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: "#a7c8b8", backgroundColor: "#eaf5ee" },
   buttonText: { fontSize: 12, fontWeight: "800", color: "#075f4a" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
