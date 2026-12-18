@@ -1,0 +1,37 @@
+name: Reproduce clean Expo iOS install without charging
+on:
+  push:
+    branches: [fix/ios-widgetkit-parity-92]
+    paths: ['.github/workflows/hassoun-ios-clean-dependency-check.yml']
+permissions:
+  contents: read
+jobs:
+  clean-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify a clean strict npm install with the pinned iOS packages
+        run: |
+          set -euo pipefail
+          npm install --save-exact --ignore-scripts --no-audit --no-fund @expo/ui@57.0.8 expo-widgets@57.0.8 expo-font@57.0.1 expo-asset@57.0.10 react-dom@19.2.3
+          scratch="$(mktemp -d)"
+          cp package.json package-lock.json "$scratch/"
+          (cd "$scratch" && npm ci --include=optional --ignore-scripts --no-audit --no-fund --strict-peer-deps && npm ls react react-dom --depth 0)
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund --strict-peer-deps
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @typescript/typescript-linux-x64@7.0.2
+          npm run typecheck
+          node --test tests/*.test.cjs tests/*.test.mjs src/quran/quran-english.test.mjs
+          node scripts/test-app-store-parity.mjs
+          npx --no-install expo export --platform ios --output-dir "$RUNNER_TEMP/hassoun-js"
