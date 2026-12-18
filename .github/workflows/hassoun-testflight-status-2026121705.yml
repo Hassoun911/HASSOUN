@@ -1,0 +1,76 @@
+name: Verify Apple processing for Hassoun 2026121705
+on:
+  push:
+    branches: [release/testflight-hassoun-2026121705]
+    paths: ['.github/workflows/hassoun-testflight-status-2026121705.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hassoun-testflight-status-2026121705
+  cancel-in-progress: false
+jobs:
+  testflight:
+    if: github.ref == 'refs/heads/release/testflight-hassoun-2026121705' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_EAS_PROJECT_ID: '69276452-f6f2-4d13-80e8-399ab32746ff'
+      EXPO_PUBLIC_PUSH_API_URL: 'https://wopt-prayer-push.wopt-windsor.workers.dev'
+      EAS_BUILD_ID: '55b65f06-fd67-41f2-ac88-e306a9546f85'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install configuration dependencies (no build)
+        run: |
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund
+          npm install --save-exact --ignore-scripts --no-audit --no-fund @expo/ui@57.0.8 expo-widgets@57.0.8 expo-font@57.0.1 expo-asset@57.0.10 react-dom@19.2.3
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/hassoun-config.json"
+          node -e 'require("node:assert/strict").equal(require(process.argv[1]).ios.bundleIdentifier,"ca.wopt.windsorprayertimes")' "$RUNNER_TEMP/hassoun-config.json"
+      - name: Check exact build in App Store Connect
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/hassoun-asc.p8"' EXIT
+          if [[ -n "$ASC_API_KEY_ID" && -n "$ASC_API_ISSUER_ID" && -n "$ASC_API_KEY_P8_BASE64" ]]; then
+            printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 -d > "$RUNNER_TEMP/hassoun-asc.p8"
+            node - <<'JS'
+          const fs = require('node:fs');
+          const p = 'eas.json';
+          const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+          if (d.submit.production.ios.ascAppId !== '6804563934') process.exit(1);
+          Object.assign(d.submit.production.ios, {
+            ascApiKeyPath: process.env.RUNNER_TEMP + '/hassoun-asc.p8',
+            ascApiKeyId: process.env.ASC_API_KEY_ID,
+            ascApiKeyIssuerId: process.env.ASC_API_ISSUER_ID
+          });
+          fs.writeFileSync(p, JSON.stringify(d, null, 2));
+          JS
+          fi
+          for attempt in 1 2 3 4 5; do
+            npx --yes eas-cli@latest submit:status --platform ios --profile production --non-interactive --json > "$RUNNER_TEMP/hassoun-status.json"
+            state="$(node - "$RUNNER_TEMP/hassoun-status.json" <<'JS'
+          const {ios} = require(process.argv[2]);
+          if (!ios || ios.ascAppIdentifier !== '6804563934') process.exit(1);
+          const b = ios.testFlightBuilds.find(b => b.buildNumber === '2026121705' && b.appVersion === '1.0.46');
+          console.log(b ? [b.processingState,b.internalState??'UNKNOWN',b.externalState??'UNKNOWN'].join(' ') : 'NOT_LISTED');
+          JS
+            )"
+            echo "Apple TestFlight 1.0.46 (2026121705): $state"
+            case "$state" in VALID*|FAILED*|INVALID*) break;; esac
+            if [[ "$attempt" != 5 ]]; then sleep 75; fi
+          done
