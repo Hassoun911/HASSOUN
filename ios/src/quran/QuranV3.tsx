@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   BackHandler,
   FlatList,
@@ -222,6 +223,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const [loaded, setLoaded] = useState(false);
 
   const [radioSurah, setRadioSurah] = useState(1);
+  const [playingRadioSurah, setPlayingRadioSurah] = useState<number | null>(null);
   const [radioPlaylist, setRadioPlaylist] = useState<number[]>([]);
   const [radioStartSurah, setRadioStartSurah] = useState(1);
   const [radioEndSurah, setRadioEndSurah] = useState(114);
@@ -599,17 +601,19 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const playNativeAyah = (ayah: QuranAyah, reciterId = audioPrefs.reciter) => {
     if (!QuranAudio) return;
     completionRef.current = null;
+    setPlayingRadioSurah(null);
     QuranAudio.playQueue(nativeQueuePayload([ayah], reciterId), 0, false, audioPrefs.speed);
   };
 
-  const playQueue = (queue: QuranAyah[], repeat = false) => {
+  const playQueue = (queue: QuranAyah[], repeat = false, fromRadioSurah = false) => {
     const first = queue[0];
     if (!first || !QuranAudio) return;
+    setPlayingRadioSurah(fromRadioSurah ? first.surah : null);
     setAudioQueue(queue);
     setAudioIndex(0);
     setRepeatQueue(repeat);
     completionRef.current = null;
-    QuranAudio.playQueue(nativeQueuePayload(queue), 0, repeat, audioPrefs.speed);
+    QuranAudio.playQueue(nativeQueuePayload(queue), 0, repeat, audioPrefs.speed, fromRadioSurah);
   };
 
   const playAyah = (ayah: QuranAyah, repeat = false) => playQueue([ayah], repeat);
@@ -692,6 +696,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   };
 
   const togglePlayerPlayback = () => {
+    if (audioStatus.state === "loading" && screen === "radio") return;
     if (screen === "reader") {
       // Pause/resume only when this reader session was started from the current
       // visible page/spread. If the existing audio belongs somewhere else, Play
@@ -729,7 +734,8 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     const startAbsolute = absoluteIndex(start, 1) + 1;
     const endAbsolute = absoluteIndex(end, lastAyah.ayah) + 1;
     // Do not build thousands of JS objects or pass a multi-megabyte JSON Intent.
-    // Native foreground playback advances this compact range lazily, including on lock screen.
+    // Reset the single-Surah card when starting a continuous range.
+    setPlayingRadioSurah(null);
     setAudioQueue([]);
     setAudioIndex(-1);
     setRepeatQueue(repeat);
@@ -739,6 +745,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
 
   const stopAudio = () => {
     QuranAudio?.stop();
+    setPlayingRadioSurah(null);
     setAudioQueue([]);
     setAudioIndex(-1);
     setRepeatQueue(false);
@@ -753,23 +760,27 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     QuranAudio?.previous();
   };
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (!QuranAudio) return;
-      const status = QuranAudio.getStatus();
-      setAudioStatus(status);
-      if (typeof status.queueIndex === "number" && status.queueIndex >= 0 && status.queueIndex < audioQueue.length) {
-        setAudioIndex((current) => current === status.queueIndex ? current : status.queueIndex!);
-      }
-      if (typeof status.repeat === "boolean") setRepeatQueue(status.repeat);
-      if (status.state === "idle" && audioQueue.length) {
+  useEffect(() => QuranAudio?.subscribeStatus((status) => {
+    setAudioStatus((previous) => (
+      previous.state === status.state && previous.positionMs === status.positionMs &&
+      previous.durationMs === status.durationMs && previous.speed === status.speed &&
+      previous.url === status.url && previous.title === status.title && previous.subtitle === status.subtitle &&
+      previous.queueIndex === status.queueIndex && previous.queueSize === status.queueSize &&
+      previous.repeat === status.repeat && previous.mode === status.mode
+    ) ? previous : status);
+    if (typeof status.queueIndex === "number" && status.queueIndex >= 0 && status.queueIndex < audioQueue.length) {
+      setAudioIndex(status.queueIndex);
+    }
+    if (typeof status.repeat === "boolean") setRepeatQueue(status.repeat);
+    if (status.state === "idle") {
+      setPlayingRadioSurah(null);
+      if (audioQueue.length) {
         setAudioQueue([]);
         setAudioIndex(-1);
         setRepeatQueue(false);
       }
-    }, 450);
-    return () => clearInterval(timer);
-  }, [audioQueue.length]);
+    }
+  }), [audioQueue.length]);
 
   useEffect(() => {
     if (!activeAyah) return;
@@ -780,7 +791,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     persistAudioPrefs({ reciter: id });
     if (audioQueue.length) {
       const startIndex = Math.max(0, audioIndex);
-      setTimeout(() => QuranAudio?.playQueue(nativeQueuePayload(audioQueue, id), startIndex, repeatQueue, audioPrefs.speed), 20);
+      QuranAudio?.playQueue(nativeQueuePayload(audioQueue, id), startIndex, repeatQueue, audioPrefs.speed, playingRadioSurah != null);
     }
   };
 
@@ -992,6 +1003,30 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   };
 
   const radioAudioActive = audioStatus.state !== "idle" && audioStatus.state !== "error";
+  const radioLoading = audioStatus.state === "loading";
+  const radioPlaying = audioStatus.state === "playing";
+  const radioSelected = playingRadioSurah === radioSurah;
+  const selectedSurahLoading = radioSelected && radioLoading;
+  const selectedSurahPlaying = radioSelected && radioPlaying;
+  const radioLoadingLabel = tr("Loading…", "جارٍ التحميل…");
+  const radioPlayLabel = tr("Play", "تشغيل");
+  const radioPauseLabel = tr("Pause", "إيقاف مؤقت");
+  const radioSurahButtonLabel = selectedSurahLoading ? radioLoadingLabel : selectedSurahPlaying ? radioPauseLabel : radioPlayLabel;
+  const radioStatusLabel = radioLoading ? tr("LOADING AUDIO", "جارٍ تحميل الصوت") :
+    radioPlaying ? tr("NOW PLAYING", "يعمل الآن") :
+    audioStatus.state === "paused" ? tr("PAUSED", "متوقف مؤقتاً") :
+    audioStatus.state === "completed" ? tr("FINISHED", "انتهى التشغيل") : tr("HASSOUN QUR’AN AUDIO", "صوت القرآن • حسّون");
+  const toggleRadioSurah = () => {
+    if (selectedSurahLoading) return;
+    if (selectedSurahPlaying) QuranAudio.pause();
+    else if (radioSelected && audioStatus.state === "paused") QuranAudio.resume();
+    else playQueue(getSurahAyahs(radioSurah), false, true);
+  };
+  const loopRadioSurah = () => {
+    if (selectedSurahLoading) return;
+    if (radioSelected && (radioPlaying || audioStatus.state === "paused")) QuranAudio.setRepeat(!repeatQueue);
+    else playQueue(getSurahAyahs(radioSurah), true, true);
+  };
   const radioProgress = audioStatus.durationMs > 0 ? Math.min(1, Math.max(0, audioStatus.positionMs / audioStatus.durationMs)) : 0;
   const radioRemaining = Math.max(0, audioStatus.durationMs - audioStatus.positionMs);
 
@@ -1003,7 +1038,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
         <View style={styles.radioStudioTop}>
           <View style={styles.radioStudioBadge}><Text style={styles.radioStudioBadgeIcon}>{radioAudioActive ? "🎧" : "📻"}</Text></View>
           <View style={styles.topCopy}>
-            <Text style={[styles.radioStudioEyebrow, ar && styles.rtl]}>{radioAudioActive ? tr("NOW PLAYING", "يعمل الآن") : tr("HASSOUN QUR’AN AUDIO", "صوت القرآن • حسّون")}</Text>
+            <Text style={[styles.radioStudioEyebrow, ar && styles.rtl]}>{radioStatusLabel}</Text>
             <Text numberOfLines={1} style={[styles.radioStudioTitle, ar && styles.rtl]}>{radioAudioActive ? (audioStatus.title || tr("Qur’an playback", "تشغيل القرآن")) : tr("Your Qur’an listening studio", "استوديو الاستماع للقرآن")}</Text>
             <Text numberOfLines={1} style={[styles.radioStudioMeta, ar && styles.rtl]}>{radioAudioActive ? (audioStatus.subtitle || (ar ? activeReciter.ar : activeReciter.en)) : tr("Choose a reciter, Surah, playlist, or continuous range.", "اختر القارئ أو السورة أو قائمة تشغيل أو نطاقاً متواصلاً.")}</Text>
           </View>
@@ -1017,7 +1052,9 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
             <View style={styles.radioTransportRow}>
               <Pressable onPress={previousAudio} style={styles.radioTransportSide}><Text style={styles.radioTransportArrow}>‹</Text></Pressable>
               <Pressable onPress={() => QuranAudio?.seekBy(-10000)} style={styles.radioTransportMini}><Text style={styles.radioTransportMiniText}>−10</Text></Pressable>
-              <Pressable onPress={togglePlayerPlayback} style={styles.radioTransportMain}><Text style={styles.radioTransportMainText}>{audioStatus.state === "playing" ? "Ⅱ" : "▶"}</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={radioLoading ? radioLoadingLabel : radioPlaying ? radioPauseLabel : radioPlayLabel} accessibilityState={{ busy: radioLoading, disabled: radioLoading }} disabled={radioLoading} onPress={togglePlayerPlayback} style={styles.radioTransportMain}>
+                {radioLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.radioTransportMainText}>{radioPlaying ? "Ⅱ" : "▶"}</Text>}
+              </Pressable>
               <Pressable onPress={() => QuranAudio?.seekBy(10000)} style={styles.radioTransportMini}><Text style={styles.radioTransportMiniText}>+10</Text></Pressable>
               <Pressable onPress={nextAudio} style={styles.radioTransportSide}><Text style={styles.radioTransportArrow}>›</Text></Pressable>
             </View>
@@ -1036,9 +1073,13 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
       <View style={styles.radioStudioCard}>
         <View style={styles.radioCardHeader}><View style={styles.radioCardIconWrap}><Text style={styles.radioCardIconText}>▶</Text></View><View style={styles.topCopy}><Text style={styles.radioStudioCardTitle}>{tr("Play a Surah", "تشغيل سورة")}</Text><Text style={styles.radioStudioCardMeta}>{tr("Listen once, keep it looping, or save it to your queue.", "استمع مرة أو كرر السورة أو أضفها إلى قائمتك.")}</Text></View></View>
         {surahStepper(radioSurah, setRadioSurah)}
+        {radioSelected && audioStatus.state === "error" ? <Text accessibilityRole="alert" style={styles.radioStudioCardMeta}>{tr("Couldn’t play this Surah. Check your connection and try again.", "تعذر تشغيل السورة. تحقق من اتصالك وحاول مرة أخرى.")}</Text> : null}
         <View style={styles.radioPillActions}>
-          <Pressable onPress={() => playSurah(radioSurah, false)} style={styles.radioPrimaryPill}><Text style={styles.radioPrimaryPillIcon}>▶</Text><Text style={styles.radioPrimaryPillText}>{tr("Play", "تشغيل")}</Text></Pressable>
-          <Pressable onPress={() => playSurah(radioSurah, true)} style={styles.radioGlassPill}><Text style={styles.radioGlassPillText}>∞ {tr("Loop", "تكرار")}</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={radioSurahButtonLabel} accessibilityState={{ busy: selectedSurahLoading, disabled: selectedSurahLoading }} disabled={selectedSurahLoading} onPress={toggleRadioSurah} style={styles.radioPrimaryPill}>
+            {selectedSurahLoading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.radioPrimaryPillIcon}>{selectedSurahPlaying ? "Ⅱ" : "▶"}</Text>}
+            <Text style={styles.radioPrimaryPillText}>{radioSurahButtonLabel}</Text>
+          </Pressable>
+          <Pressable disabled={selectedSurahLoading} accessibilityRole="button" accessibilityState={{ selected: radioSelected && repeatQueue, disabled: selectedSurahLoading }} onPress={loopRadioSurah} style={styles.radioGlassPill}><Text style={styles.radioGlassPillText}>∞ {tr("Loop", "تكرار")}</Text></Pressable>
           <Pressable onPress={() => { if (!radioPlaylist.includes(radioSurah)) persistPlaylist([...radioPlaylist, radioSurah]); }} style={styles.radioGlassPill}><Text style={styles.radioGlassPillText}>＋ {tr("Queue", "القائمة")}</Text></Pressable>
         </View>
       </View>
