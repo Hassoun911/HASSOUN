@@ -30,7 +30,11 @@ jobs:
         with:
           node-version: '22'
       - name: Install configuration dependencies (no build)
-        run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
+        run: |
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund
+          npm install --save-exact --ignore-scripts --no-audit --no-fund @expo/ui@57.0.8 expo-widgets@57.0.8 expo-font@57.0.1 expo-asset@57.0.10 react-dom@19.2.3
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/hassoun-config.json"
+          node -e 'require("node:assert/strict").equal(require(process.argv[1]).ios.bundleIdentifier,"ca.wopt.windsorprayertimes")' "$RUNNER_TEMP/hassoun-config.json"
       - name: Verify and upload the exact existing App Store build
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
