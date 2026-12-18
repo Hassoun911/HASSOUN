@@ -19,14 +19,15 @@ type QueueItem = { url: string; title?: string; subtitle?: string };
 
 let playlist: AudioPlaylist | null = null;
 let listener: { remove(): void } | undefined;
-let appendTimer: ReturnType<typeof setTimeout> | undefined;
+let transitionTimer: ReturnType<typeof setTimeout> | undefined;
+const nativeWindowSize = 8;
 let startTimer: ReturnType<typeof setTimeout> | undefined;
 let reciterTimer: ReturnType<typeof setTimeout> | undefined;
 let requestedStartIndex = 0;
+let finishedWindowEnd: number | undefined;
 let generation = 0;
 let queue: QueueItem[] = [];
 let repeatQueue = false;
-let progressiveQueue = false;
 let requestedSpeed = 1;
 let wantsPlayback = false;
 let nativeStatus: AudioPlaylistStatus | undefined;
@@ -45,22 +46,24 @@ const configureAudio = () => readyAudio ??= setAudioModeAsync({
 });
 
 const normalizedSpeed = (value: number) => Math.min(2, Math.max(0.5, Number.isFinite(value) ? value : 1));
-const nativeLoopMode = () => repeatQueue ? (queue.length === 1 ? "single" : "all") : "none";
 const cancelReciterSwitch = () => { clearTimeout(reciterTimer); reciterTimer = undefined; };
 const clearStartupTimer = () => { clearTimeout(startTimer); startTimer = undefined; };
 
 const destroyPlaylist = () => {
   cancelReciterSwitch();
-  clearTimeout(appendTimer);
-  appendTimer = undefined;
+  clearTimeout(transitionTimer);
+  transitionTimer = undefined;
   clearStartupTimer();
-  listener?.remove();
+  try { listener?.remove(); } catch {}
   listener = undefined;
   const previous = playlist;
   playlist = null;
   nativeStatus = undefined;
+  finishedWindowEnd = undefined;
   try { previous?.pause(); } catch {}
-  try { previous?.destroy(); } catch {}
+  if (previous) {
+    try { previous.release(); } catch { try { previous.destroy(); } catch {} }
+  }
 };
 
 const publish = () => {
@@ -79,10 +82,7 @@ const reportError = (error: unknown) => {
 
 const applyStatus = (status: AudioPlaylistStatus) => {
   nativeStatus = status;
-  if (status.didJustFinish && status.trackCount === queue.length && !repeatQueue) {
-    wantsPlayback = false;
-    state = "completed";
-  } else if (!wantsPlayback) {
+  if (!wantsPlayback) {
     if (state !== "completed") state = "paused";
   } else if (status.playing) {
     clearStartupTimer();
@@ -104,87 +104,72 @@ const watchStartup = (request: number) => {
   }, 20000);
 };
 
-const startQueue = async (items: QueueItem[], startIndex: number, repeat: boolean, speed: number, progressively = false, autoplay = true) => {
+const openWindow = async (startIndex: number, autoplay: boolean, yieldToScreen = false) => {
   const request = ++generation;
   destroyPlaylist();
-  queue = items.filter((item) => typeof item?.url === "string" && item.url.startsWith("https://"));
-  repeatQueue = repeat;
-  progressiveQueue = progressively;
-  requestedSpeed = normalizedSpeed(speed);
-  startupError = "";
-  wantsPlayback = autoplay;
-
-  if (!queue.length) {
-    reportError(new Error("No valid Quran audio URLs"));
-    return;
-  }
-
   requestedStartIndex = Math.min(Math.max(Math.floor(startIndex) || 0, 0), queue.length - 1);
+  wantsPlayback = autoplay;
+  startupError = "";
   state = autoplay ? "loading" : "paused";
   publish();
   if (autoplay) watchStartup(request);
   try {
     await configureAudio();
-    if (progressively) {
-      // Let the Radio page paint its loading controls before allocating native items.
-      await new Promise<void>((done) => setTimeout(done, 0));
-    }
+    if (yieldToScreen) await new Promise<void>((done) => setTimeout(done, 0));
     if (request !== generation) return;
-    const safeIndex = requestedStartIndex;
-    // Expo's iOS playlist allocates an AVPlayerItem per source at construction.
-    // Start a selected Surah with a short head; append the rest in small batches.
-    const head = progressively ? Math.min(queue.length, safeIndex + 6) : queue.length;
-    let appended = head;
-    let appendInProgress = false;
+    const base = requestedStartIndex;
+    const end = Math.min(queue.length, base + nativeWindowSize);
+    // Never mutate a live AVQueuePlayer. Keep a short, fixed native window;
+    // advance to a fresh window only after the last item finishes.
     const player = createAudioPlaylist({
-      sources: queue.slice(0, head).map((item) => item.url),
-      loop: head === queue.length ? nativeLoopMode() : "none",
+      sources: queue.slice(base, end).map((item) => item.url),
+      loop: "none",
       updateInterval: 350
     });
     playlist = player;
     listener = player.addListener("playlistStatusUpdate", (status) => {
-      if (request !== generation || playlist !== player || appendInProgress) return;
-      if (status.didJustFinish && appended < queue.length && wantsPlayback) {
-        // If Skip outruns the lookahead, resume at the first not-yet-loaded ayah.
-        const resumeIndex = appended;
-        appendBatch();
-        if (request === generation) {
-          try {
-            player.skipTo(resumeIndex);
-            player.play();
-          } catch (error) {
-            reportError(error);
+      if (request !== generation || playlist !== player || transitionTimer || state === "completed") return;
+      const currentIndex = base + Math.min(Math.max(status.currentIndex, 0), end - base - 1);
+      const normalized = { ...status, currentIndex };
+      if (status.didJustFinish) {
+        nativeStatus = normalized;
+        finishedWindowEnd = end;
+        if (!wantsPlayback) return;
+        // Leave the native event callback before releasing its player.
+        transitionTimer = setTimeout(() => {
+          transitionTimer = undefined;
+          if (request !== generation || playlist !== player || !wantsPlayback) return;
+          if (end < queue.length || repeatQueue) {
+            void openWindow(end < queue.length ? end : 0, true);
+          } else {
+            clearStartupTimer();
+            wantsPlayback = false;
+            state = "completed";
+            publish();
           }
-        }
+        }, 0);
         return;
       }
-      applyStatus(status);
+      if (finishedWindowEnd === undefined) applyStatus(normalized);
     });
-
-    function appendBatch() {
-      if (request !== generation || playlist !== player || appended >= queue.length) return;
-      clearTimeout(appendTimer);
-      try {
-        appendInProgress = true;
-        const until = Math.min(appended + 12, queue.length);
-        while (appended < until) player.add(queue[appended++]!.url);
-        if (appended === queue.length) player.loop = nativeLoopMode();
-        else appendTimer = setTimeout(appendBatch, 20);
-      } catch (error) {
-        reportError(error);
-      } finally {
-        appendInProgress = false;
-      }
-    }
-
-    if (safeIndex > 0) player.skipTo(safeIndex);
     player.playbackRate = requestedSpeed;
     player.volume = 1;
     if (wantsPlayback) player.play();
-    if (appended < queue.length) appendTimer = setTimeout(appendBatch, 20);
   } catch (error) {
     if (request === generation) reportError(error);
   }
+};
+
+const startQueue = async (items: QueueItem[], startIndex: number, repeat: boolean, speed: number, yieldToScreen = false, autoplay = true) => {
+  queue = items.filter((item) => typeof item?.url === "string" && item.url.startsWith("https://"));
+  repeatQueue = repeat;
+  requestedSpeed = normalizedSpeed(speed);
+  if (!queue.length) {
+    requestedStartIndex = 0;
+    reportError(new Error("No valid Quran audio URLs"));
+    return;
+  }
+  await openWindow(startIndex, autoplay, yieldToScreen);
 };
 
 const play = async (url: string, speed: number) => {
@@ -238,8 +223,9 @@ const pause = () => {
 
 const resume = () => {
   if (state === "idle" || state === "error") return;
-  if (state === "completed") {
-    void startQueue(queue, 0, repeatQueue, requestedSpeed, progressiveQueue);
+  if (state === "completed" || finishedWindowEnd !== undefined) {
+    const nextIndex = state !== "completed" && finishedWindowEnd !== undefined && finishedWindowEnd < queue.length ? finishedWindowEnd : 0;
+    void openWindow(nextIndex, true);
     return;
   }
   try {
@@ -269,28 +255,39 @@ const stop = () => {
 };
 
 const next = () => {
-  try { playlist?.next(); } catch {}
+  if (!queue.length || state === "idle" || state === "error") return;
+  const index = getStatus().queueIndex ?? 0;
+  if (index + 1 < queue.length || repeatQueue) {
+    void openWindow(index + 1 < queue.length ? index + 1 : 0, wantsPlayback);
+  }
 };
 
 const previous = () => {
-  try { playlist?.previous(); } catch {}
+  if (!queue.length || state === "idle" || state === "error") return;
+  const index = getStatus().queueIndex ?? 0;
+  if (index > 0 || repeatQueue) {
+    void openWindow(index > 0 ? index - 1 : queue.length - 1, wantsPlayback);
+  }
 };
 
 const seekBy = (deltaMs: number) => {
-  if (!playlist) return;
-  const target = Math.max(0, playlist.currentTime + deltaMs / 1000);
-  void playlist.seekTo(target);
+  const player = playlist;
+  if (!player || !nativeStatus?.isLoaded || !Number.isFinite(deltaMs)) return;
+  const duration = nativeStatus.duration;
+  const position = nativeStatus.currentTime;
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return;
+  const target = Math.max(0, Math.min(duration, position + deltaMs / 1000));
+  try { void player.seekTo(target).catch(() => undefined); } catch {}
 };
 
 const setSpeed = (speed: number) => {
   requestedSpeed = normalizedSpeed(speed);
-  if (playlist) playlist.playbackRate = requestedSpeed;
+  try { if (playlist) playlist.playbackRate = requestedSpeed; } catch (error) { reportError(error); return; }
   publish();
 };
 
 const setRepeat = (repeat: boolean) => {
   repeatQueue = repeat;
-  if (playlist?.trackCount === queue.length) playlist.loop = nativeLoopMode();
   publish();
 };
 

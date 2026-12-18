@@ -1097,10 +1097,22 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
       {radioCreditsOpen && <View style={styles.radioCreditsPanel}>
         {RECITERS.map((item) => {
           const portrait = reciterPortraits[item.id];
-          return portrait && <Pressable key={item.id} accessibilityRole="link"
-            onPress={() => { void Linking.openURL(portrait.url).catch(() => undefined); }} style={styles.radioCreditsButton}>
-            <Text style={styles.radioCreditsText}>{ar ? item.ar : item.en} · {portrait.credit}</Text>
-          </Pressable>;
+          if (!portrait) return null;
+          const license = portrait.license;
+          const name = ar ? item.ar : item.en;
+          return <View key={item.id}>
+            <Text style={styles.radioCreditsText}>{name} · {portrait.credit}{portrait.modified ? tr(" · Cropped/resized", " · مقصوصة أو معدّلة الحجم") : ""}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+              <Pressable accessibilityRole="link" accessibilityLabel={`${name}: ${tr("Photo source", "مصدر الصورة")}`}
+                onPress={() => { void Linking.openURL(portrait.url).catch(() => undefined); }} style={styles.radioCreditsButton}>
+                <Text style={styles.radioCreditsText}>{tr("Source ↗", "المصدر ↗")}</Text>
+              </Pressable>
+              {license ? <Pressable accessibilityRole="link" accessibilityLabel={`${name}: ${tr("Photo license", "ترخيص الصورة")}`}
+                onPress={() => { void Linking.openURL(license).catch(() => undefined); }} style={styles.radioCreditsButton}>
+                <Text style={styles.radioCreditsText}>{tr("License ↗", "الترخيص ↗")}</Text>
+              </Pressable> : null}
+            </View>
+          </View>;
         })}
       </View>}
 
