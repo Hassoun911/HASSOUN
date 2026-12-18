@@ -6,6 +6,7 @@ import {
   Alert,
   BackHandler,
   FlatList,
+  Image,
   Linking,
   Modal,
   PanResponder,
@@ -20,6 +21,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import QuranAudio, { type QuranAudioStatus } from "../../modules/quran-audio";
+import { reciterPortraits } from "./reciterPortraits";
 import SmartMemorize from "./SmartMemorize";
 import BrandMark from "../BrandMark";
 import {
@@ -64,7 +66,7 @@ type AudioPrefs = {
   speed: number;
 };
 
-type Reciter = { id: string; en: string; ar: string; bitrate: number };
+type Reciter = { id: string; audioId?: string; en: string; ar: string; bitrate: number };
 
 const KEYS = {
   last: "wopt:quran:last:v3",
@@ -85,9 +87,9 @@ const RECITERS: Reciter[] = [
   { id: "ar.alafasy", en: "Mishary Alafasy", ar: "مشاري العفاسي", bitrate: 128 },
   { id: "ar.husary", en: "Mahmoud Al-Husary", ar: "محمود الحصري", bitrate: 128 },
   { id: "ar.minshawi", en: "Al-Minshawi", ar: "محمد صديق المنشاوي", bitrate: 128 },
-  { id: "ar.sudais", en: "Abdul Rahman Al-Sudais", ar: "عبدالرحمن السديس", bitrate: 192 },
-  { id: "ar.shuraim", en: "Saud Al-Shuraim", ar: "سعود الشريم", bitrate: 128 },
-  { id: "ar.abdulbasit", en: "Abdul Basit", ar: "عبد الباسط عبد الصمد", bitrate: 192 },
+  { id: "ar.sudais", audioId: "ar.abdurrahmaansudais", en: "Abdul Rahman Al-Sudais", ar: "عبدالرحمن السديس", bitrate: 192 },
+  { id: "ar.shuraim", audioId: "ar.saoodshuraym", en: "Saud Al-Shuraim", ar: "سعود الشريم", bitrate: 64 },
+  { id: "ar.abdulbasit", audioId: "ar.abdulbasitmurattal", en: "Abdul Basit", ar: "عبد الباسط عبد الصمد", bitrate: 192 },
   { id: "ar.hudhaify", en: "Ali Al-Hudhaify", ar: "علي الحذيفي", bitrate: 128 }
 ];
 
@@ -125,7 +127,7 @@ function reciterInfo(id: string) {
 
 function audioUrl(ayah: QuranAyah, reciterId: string) {
   const reciter = reciterInfo(reciterId);
-  return `https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/${absoluteIndex(ayah.surah, ayah.ayah) + 1}.mp3`;
+  return `https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.audioId ?? reciter.id}/${absoluteIndex(ayah.surah, ayah.ayah) + 1}.mp3`;
 }
 
 type SharedMushafPage = { page: number; firstAyah: number; companions: number[] };
@@ -223,6 +225,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   const [loaded, setLoaded] = useState(false);
 
   const [radioSurah, setRadioSurah] = useState(1);
+  const [radioCreditsOpen, setRadioCreditsOpen] = useState(false);
   const [playingRadioSurah, setPlayingRadioSurah] = useState<number | null>(null);
   const [radioPlaylist, setRadioPlaylist] = useState<number[]>([]);
   const [radioStartSurah, setRadioStartSurah] = useState(1);
@@ -740,7 +743,7 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
     setAudioIndex(-1);
     setRepeatQueue(repeat);
     completionRef.current = null;
-    QuranAudio.playRange(startAbsolute, endAbsolute, reciter.id, reciter.bitrate, ar ? reciter.ar : reciter.en, repeat, audioPrefs.speed);
+    QuranAudio.playRange(startAbsolute, endAbsolute, reciter.audioId ?? reciter.id, reciter.bitrate, ar ? reciter.ar : reciter.en, repeat, audioPrefs.speed);
   };
 
   const stopAudio = () => {
@@ -788,11 +791,10 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
   }, [audioIndex]);
 
   const updateReciter = (id: string) => {
+    if (id === audioPrefs.reciter) return;
     persistAudioPrefs({ reciter: id });
-    if (audioQueue.length) {
-      const startIndex = Math.max(0, audioIndex);
-      QuranAudio?.playQueue(nativeQueuePayload(audioQueue, id), startIndex, repeatQueue, audioPrefs.speed, playingRadioSurah != null);
-    }
+    const reciter = reciterInfo(id);
+    QuranAudio.switchReciter(reciter.audioId ?? id, reciter.bitrate, ar ? reciter.ar : reciter.en);
   };
 
   const updateSpeed = (speed: number) => {
@@ -1067,8 +1069,40 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
         ) : null}
       </View>
 
-      <View style={styles.radioSectionHead}><View><Text style={styles.radioSectionKicker}>{tr("VOICE", "الصوت")}</Text><Text style={styles.radioSectionTitle}>{tr("Choose your reciter", "اختر القارئ")}</Text></View><Text style={styles.radioSectionHint}>🎙️</Text></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reciterRow}>{RECITERS.map((item) => <Pressable key={item.id} onPress={() => updateReciter(item.id)} style={[styles.reciterChip, audioPrefs.reciter === item.id && styles.reciterChipActive]}><Text style={[styles.reciterChipText, audioPrefs.reciter === item.id && styles.reciterChipTextActive]}>{ar ? item.ar : item.en}</Text></Pressable>)}</ScrollView>
+      <View style={styles.radioSectionHead}><View><Text style={styles.radioSectionKicker}>{tr("VOICE", "الصوت")}</Text><Text style={styles.radioSectionTitle}>{tr("Choose your reciter", "اختر القارئ")}</Text></View><Text style={styles.radioGalleryHint}>{tr("Swipe for more ›", "اسحب للمزيد ‹")}</Text></View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.radioReciterGallery}>
+        {RECITERS.map((item) => {
+          const selected = audioPrefs.reciter === item.id;
+          const name = ar ? item.ar : item.en;
+          const portrait = reciterPortraits[item.id];
+          return (
+            <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected }}
+              testID={'radio-reciter-' + item.id} onPress={() => updateReciter(item.id)}
+              style={[styles.radioReciterCard, selected && styles.radioReciterCardSelected]}>
+              <View style={styles.radioReciterPhotoFrame}>
+                {portrait ?
+                  <Image accessible={false} source={portrait.source} style={styles.radioReciterPhoto} resizeMode="cover" /> :
+                  <View style={styles.radioReciterFallback}><Text style={styles.radioReciterFallbackText}>♫</Text></View>}
+                {selected && <View style={styles.radioReciterCheck}><Text style={styles.radioReciterCheckText}>✓</Text></View>}
+              </View>
+              <Text style={[styles.radioReciterName, selected && styles.radioReciterNameSelected]}>{name}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: radioCreditsOpen }}
+        onPress={() => setRadioCreditsOpen((open) => !open)} style={styles.radioCreditsButton}>
+        <Text style={styles.radioCreditsText}>{tr("Photo credits", "مصادر الصور")} {radioCreditsOpen ? "⌃" : "⌄"}</Text>
+      </Pressable>
+      {radioCreditsOpen && <View style={styles.radioCreditsPanel}>
+        {RECITERS.map((item) => {
+          const portrait = reciterPortraits[item.id];
+          return portrait && <Pressable key={item.id} accessibilityRole="link"
+            onPress={() => { void Linking.openURL(portrait.url).catch(() => undefined); }} style={styles.radioCreditsButton}>
+            <Text style={styles.radioCreditsText}>{ar ? item.ar : item.en} · {portrait.credit}</Text>
+          </Pressable>;
+        })}
+      </View>}
 
       <View style={styles.radioStudioCard}>
         <View style={styles.radioCardHeader}><View style={styles.radioCardIconWrap}><Text style={styles.radioCardIconText}>▶</Text></View><View style={styles.topCopy}><Text style={styles.radioStudioCardTitle}>{tr("Play a Surah", "تشغيل سورة")}</Text><Text style={styles.radioStudioCardMeta}>{tr("Listen once, keep it looping, or save it to your queue.", "استمع مرة أو كرر السورة أو أضفها إلى قائمتك.")}</Text></View></View>
@@ -1403,6 +1437,22 @@ export default function QuranV3({ locale, onBackHome, onAppNavVisibilityChange, 
 }
 
 const styles = StyleSheet.create({
+  radioGalleryHint: { fontSize: 11, fontWeight: "700", color: "#0b654f" },
+  radioReciterGallery: { gap: 9, paddingHorizontal: 14, paddingBottom: 3 },
+  radioReciterCard: { width: 106, padding: 6, backgroundColor: "#fff", borderRadius: 17, borderWidth: 1, borderColor: "#ddd9ce" },
+  radioReciterCardSelected: { backgroundColor: "#e9f3ee", borderColor: "#0b654f", borderWidth: 2, padding: 5 },
+  radioReciterPhotoFrame: { height: 82, borderRadius: 11, backgroundColor: "#edf0e8", overflow: "hidden" },
+  radioReciterPhoto: { width: "100%", height: "100%" },
+  radioReciterFallback: { flex: 1, alignItems: "center", justifyContent: "center" },
+  radioReciterFallbackText: { fontSize: 30, color: "#0b654f" },
+  radioReciterCheck: { position: "absolute", top: 5, right: 5, borderRadius: 11, backgroundColor: "#0b654f", width: 22, height: 22, alignItems: "center", justifyContent: "center" },
+  radioReciterCheckText: { color: "#fff", fontWeight: "900", fontSize: 13 },
+  radioReciterName: { flex: 1, fontSize: 11, fontWeight: "700", color: "#23463d", textAlign: "center", paddingHorizontal: 2, paddingVertical: 7, minHeight: 41, textAlignVertical: "center" },
+  radioReciterNameSelected: { color: "#075440" },
+  radioCreditsButton: { paddingVertical: 7, paddingHorizontal: 15, alignSelf: "flex-start" },
+  radioCreditsText: { fontSize: 11, color: "#47655b", textDecorationLine: "underline" },
+  radioCreditsPanel: { marginHorizontal: 14, borderRadius: 12, backgroundColor: "#fff" },
+
   inlineReciterList: { padding: 8, borderRadius: 12, gap: 3, backgroundColor: "#f5f8f4" },
   inlineReciterSearch: { minHeight: 45, borderRadius: 10, paddingHorizontal: 12, backgroundColor: "#e8f2ed", color: "#173f35", fontSize: 16 },
   inlineReciterChoice: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 9 },

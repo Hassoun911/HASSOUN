@@ -21,6 +21,8 @@ let playlist: AudioPlaylist | null = null;
 let listener: { remove(): void } | undefined;
 let appendTimer: ReturnType<typeof setTimeout> | undefined;
 let startTimer: ReturnType<typeof setTimeout> | undefined;
+let reciterTimer: ReturnType<typeof setTimeout> | undefined;
+let requestedStartIndex = 0;
 let generation = 0;
 let queue: QueueItem[] = [];
 let repeatQueue = false;
@@ -44,9 +46,11 @@ const configureAudio = () => readyAudio ??= setAudioModeAsync({
 
 const normalizedSpeed = (value: number) => Math.min(2, Math.max(0.5, Number.isFinite(value) ? value : 1));
 const nativeLoopMode = () => repeatQueue ? (queue.length === 1 ? "single" : "all") : "none";
+const cancelReciterSwitch = () => { clearTimeout(reciterTimer); reciterTimer = undefined; };
 const clearStartupTimer = () => { clearTimeout(startTimer); startTimer = undefined; };
 
 const destroyPlaylist = () => {
+  cancelReciterSwitch();
   clearTimeout(appendTimer);
   appendTimer = undefined;
   clearStartupTimer();
@@ -100,7 +104,7 @@ const watchStartup = (request: number) => {
   }, 20000);
 };
 
-const startQueue = async (items: QueueItem[], startIndex: number, repeat: boolean, speed: number, progressively = false) => {
+const startQueue = async (items: QueueItem[], startIndex: number, repeat: boolean, speed: number, progressively = false, autoplay = true) => {
   const request = ++generation;
   destroyPlaylist();
   queue = items.filter((item) => typeof item?.url === "string" && item.url.startsWith("https://"));
@@ -108,16 +112,17 @@ const startQueue = async (items: QueueItem[], startIndex: number, repeat: boolea
   progressiveQueue = progressively;
   requestedSpeed = normalizedSpeed(speed);
   startupError = "";
-  wantsPlayback = true;
+  wantsPlayback = autoplay;
 
   if (!queue.length) {
     reportError(new Error("No valid Quran audio URLs"));
     return;
   }
 
-  state = "loading";
+  requestedStartIndex = Math.min(Math.max(Math.floor(startIndex) || 0, 0), queue.length - 1);
+  state = autoplay ? "loading" : "paused";
   publish();
-  watchStartup(request);
+  if (autoplay) watchStartup(request);
   try {
     await configureAudio();
     if (progressively) {
@@ -125,10 +130,10 @@ const startQueue = async (items: QueueItem[], startIndex: number, repeat: boolea
       await new Promise<void>((done) => setTimeout(done, 0));
     }
     if (request !== generation) return;
-    const safeIndex = Math.min(Math.max(Math.floor(startIndex) || 0, 0), queue.length - 1);
+    const safeIndex = requestedStartIndex;
     // Expo's iOS playlist allocates an AVPlayerItem per source at construction.
     // Start a selected Surah with a short head; append the rest in small batches.
-    const head = progressively && safeIndex === 0 ? Math.min(queue.length, 6) : queue.length;
+    const head = progressively ? Math.min(queue.length, safeIndex + 6) : queue.length;
     let appended = head;
     let appendInProgress = false;
     const player = createAudioPlaylist({
@@ -256,6 +261,7 @@ const stop = () => {
   wantsPlayback = false;
   destroyPlaylist();
   queue = [];
+  requestedStartIndex = 0;
   repeatQueue = false;
   state = "idle";
   startupError = "";
@@ -291,7 +297,7 @@ const setRepeat = (repeat: boolean) => {
 const toMs = (seconds = 0) => Number.isFinite(seconds) ? Math.max(0, Math.round(seconds * 1000)) : 0;
 
 const getStatus = (): QuranAudioStatus => {
-  const currentIndex = nativeStatus?.currentIndex ?? 0;
+  const currentIndex = nativeStatus?.currentIndex ?? requestedStartIndex;
   const item = queue[currentIndex];
   return {
     available: true,
@@ -315,6 +321,30 @@ const subscribeStatus = (subscriber: (status: QuranAudioStatus) => void) => {
   return () => { subscribers.delete(subscriber); };
 };
 
+const switchReciter = (reciterId: string, bitrate: number, reciterName: string) => {
+  cancelReciterSwitch();
+  if (!/^[a-z0-9]+(?:\.[a-z0-9]+)*$/i.test(reciterId) || !Number.isInteger(bitrate) || bitrate < 32) return;
+  if (state !== "playing" && state !== "loading" && state !== "paused") return;
+  const request = generation;
+  // Give the selected chip time to paint, and apply only the most recent tap.
+  reciterTimer = setTimeout(() => {
+    reciterTimer = undefined;
+    if (request !== generation || (state !== "playing" && state !== "loading" && state !== "paused")) return;
+    const current = getStatus();
+    const cdnAyah = /^https:\/\/cdn\.islamic\.network\/quran\/audio\/\d+\/[a-z0-9.]+\/(\d+\.mp3)$/i;
+    if (!queue.length || !queue.every((item) => cdnAyah.test(item.url))) return;
+    const prefix = "https://cdn.islamic.network/quran/audio/" + bitrate + "/" + reciterId + "/";
+    const nextQueue = queue.map((item) => ({
+      ...item,
+      url: item.url.replace(cdnAyah, (_url, filename: string) => prefix + filename),
+      subtitle: reciterName + " • Hassoun"
+    }));
+    if (nextQueue[0]?.url === queue[0]?.url) return;
+    // Different recitations have different timing. Restart the same ayah, not the same second.
+    void startQueue(nextQueue, current.queueIndex ?? 0, repeatQueue, requestedSpeed, true, wantsPlayback);
+  }, 80);
+};
+
 const QuranAudioIOS = {
   play,
   playQueue,
@@ -328,7 +358,8 @@ const QuranAudioIOS = {
   setSpeed,
   setRepeat,
   getStatus,
-  subscribeStatus
+  subscribeStatus,
+  switchReciter
 };
 
 export default QuranAudioIOS;

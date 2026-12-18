@@ -148,3 +148,64 @@ test("An unplayable stream leaves Loading and can be started again", async () =>
   assert.equal(audio.getStatus().state, "playing");
 });
 
+
+function cdnFixture(count) {
+  return JSON.stringify(Array.from({length: count}, (_, i) => ({
+    title: "Ayah " + (i + 1),
+    subtitle: "Original • Hassoun",
+    url: "https://cdn.islamic.network/quran/audio/128/ar.alafasy/" + (i + 1) + ".mp3"
+  })));
+}
+
+test("Rapid reciter taps only restart once and keep the current ayah", async () => {
+  const { audio, players, runTimers } = setup();
+  audio.playQueue(cdnFixture(50), 0, false, 1);
+  await tick();
+  players[0].index = 4;
+  players[0].emit({ isLoaded: true, playing: true, currentTime: 3 });
+  audio.switchReciter("ar.husary", 128, "First choice");
+  audio.switchReciter("ar.abdurrahmaansudais", 192, "Last choice");
+  assert.equal(players.length, 1);
+  assert.equal(players[0].destroyed, false);
+  runTimers(80);
+  await tick();
+  assert.equal(audio.getStatus().queueIndex, 4);
+  assert.equal(audio.getStatus().state, "loading");
+  runTimers(0);
+  await tick();
+  assert.equal(players.length, 2);
+  assert.equal(players[1].index, 4);
+  assert.equal(players[1].loadedAtCreation, 10);
+  assert.equal(players[1].rows[4], "https://cdn.islamic.network/quran/audio/192/ar.abdurrahmaansudais/5.mp3");
+  players[1].emit({ isLoaded: true, playing: true });
+  assert.equal(audio.getStatus().subtitle, "Last choice • Hassoun");
+});
+
+test("Changing a paused reciter does not play, and Stop cancels a pending change", async () => {
+  const { audio, players, runTimers } = setup();
+  audio.playQueue(cdnFixture(7), 0, false, 1);
+  await tick();
+  audio.pause();
+  audio.switchReciter("ar.husary", 128, "Husary");
+  runTimers(80);
+  await tick();
+  runTimers(0);
+  await tick();
+  assert.equal(players.length, 2);
+  assert.equal(players[1].plays, 0);
+  assert.equal(audio.getStatus().state, "paused");
+  audio.switchReciter("ar.abdurrahmaansudais", 192, "Sudais");
+  audio.stop();
+  runTimers(80);
+  await tick();
+  assert.equal(players.length, 2);
+  assert.equal(audio.getStatus().state, "idle");
+});
+
+test("Radio keeps stored reciter choices while routing the three corrected CDN editions", () => {
+  const screen = readFileSync(new URL("../src/quran/QuranV3.tsx", import.meta.url), "utf8");
+  assert.match(screen, /id: "ar.sudais", audioId: "ar.abdurrahmaansudais"/);
+  assert.match(screen, /id: "ar.abdulbasit", audioId: "ar.abdulbasitmurattal"/);
+  assert.match(screen, /id: "ar.shuraim", audioId: "ar.saoodshuraym"[^}]*bitrate: 64/);
+  assert.equal(screen.split("reciter.audioId ??").length - 1, 3);
+});
