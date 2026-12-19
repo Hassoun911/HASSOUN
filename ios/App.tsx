@@ -216,10 +216,10 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     return () => subscription.remove();
   }, [alertsEnabled, locale, phoneAlertPreferences]);
 
-  async function onPrayerCalculationChanged(preferences: PrayerCalculationPreferences): Promise<boolean> {
+  async function onPrayerCalculationChanged(preferences: PrayerCalculationPreferences | null): Promise<boolean> {
     return serializePrayerRefresh(async () => {
       const refreshed = await loadPrayerTimes(preferences);
-      if (!refreshed.live || refreshed.location.source !== "local_calculation") return false;
+      if (!refreshed.live || (preferences !== null && refreshed.location.source !== "local_calculation")) return false;
       await savePrayerCalculationPreferences(preferences);
       await cachePrayerTimes(refreshed).catch(() => undefined);
       setPrayerTimes(refreshed.prayerTimes);

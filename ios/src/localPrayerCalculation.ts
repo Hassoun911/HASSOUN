@@ -1,14 +1,16 @@
 import type { PrayerDay, PrayerTimes } from "./types";
 import type { PrayerCalculationPreferences } from "./prayerCalculationSettings";
 
+// Parameters: https://praytimes.org/docs/methods
 function methodAngles(method: number) {
-  const table: Record<number, { fajr: number; isha?: number; ishaMinutes?: number }> = {
+  const table: Record<number, { fajr: number; isha?: number; ishaMinutes?: number; maghrib?: number }> = {
+    0: { fajr: 16, isha: 14, maghrib: 4 },
     1: { fajr: 18, isha: 18 },
     2: { fajr: 15, isha: 15 },
     3: { fajr: 18, isha: 17 },
     4: { fajr: 18.5, ishaMinutes: 90 },
     5: { fajr: 19.5, isha: 17.5 },
-    7: { fajr: 17.7, isha: 14 },
+    7: { fajr: 17.7, isha: 14, maghrib: 4.5 },
     8: { fajr: 19.5, ishaMinutes: 90 },
     9: { fajr: 18, isha: 17.5 },
     10: { fajr: 18, ishaMinutes: 90 },
@@ -67,9 +69,17 @@ function clock(minutes: number) {
   return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
 }
 
-function applyTune(time: string, offset = 0) {
-  const [h, m] = time.split(":").map(Number);
-  return clock(h * 60 + m + offset);
+function hijriMonthEvening(date: Date): number | null {
+  try {
+    // Hijri dates change at sunset, so use the following daytime date for Isha.
+    const eveningDay = new Date(date.getTime() + 86_400_000);
+    const fmt = new Intl.DateTimeFormat("en-US-u-ca-islamic-umalqura", { month: "numeric", timeZone: "UTC" });
+    if (fmt.resolvedOptions().calendar !== "islamic-umalqura") return null;
+    const month = Number(fmt.formatToParts(eveningDay).find(part => part.type === "month")?.value);
+    return month >= 1 && month <= 12 ? month : null;
+  } catch {
+    return null;
+  }
 }
 
 export function localPrayerDay(date: Date, latitude: number, longitude: number, timezone: string, preferences: PrayerCalculationPreferences): PrayerDay | null {
@@ -83,19 +93,24 @@ export function localPrayerDay(date: Date, latitude: number, longitude: number, 
   // Do not claim a custom timetable where daylight geometry is undefined.
   if (sunriseHa === null || asrHa === null) return null;
   const night = 1440 - 2 * sunriseHa;
-  const fajrLimit = sunriseHa + (angles.fajr / 60) * night;
-  const ishaLimit = sunriseHa + ((angles.isha ?? 18) / 60) * night;
-  const fajrHa = Math.min(hourAngle(latitude, decl, -angles.fajr) ?? fajrLimit, fajrLimit);
-  const ishaHa = angles.isha ? Math.min(hourAngle(latitude, decl, -angles.isha) ?? ishaLimit, ishaLimit) : ishaLimit;
-  const sunset = noon + sunriseHa;
-  const offsets = preferences.offsets || {};
-  return {
-    fajr: applyTune(clock(noon - fajrHa), Number(offsets.fajr || 0)),
-    dhuhr: applyTune(clock(noon), Number(offsets.dhuhr || 0)),
-    asr: applyTune(clock(noon + asrHa), Number(offsets.asr || 0)),
-    maghrib: applyTune(clock(sunset), Number(offsets.maghrib || 0)),
-    isha: applyTune(clock(angles.ishaMinutes ? sunset + angles.ishaMinutes : noon + ishaHa), Number(offsets.isha || 0))
-  };
+  const fraction = (angle: number) => preferences.highLatitude === 1 ? 1 / 2 : preferences.highLatitude === 2 ? 1 / 7 : angle / 60;
+  const limit = (angle: number) => sunriseHa + fraction(angle) * night;
+  const boundedAngle = (angle: number) => Math.min(hourAngle(latitude, decl, -angle) ?? limit(angle), limit(angle));
+  const fajr = noon - boundedAngle(angles.fajr) + preferences.offsets.fajr;
+  const dhuhr = noon + preferences.offsets.dhuhr;
+  const asr = noon + asrHa + preferences.offsets.asr;
+  const maghribBase = noon + (angles.maghrib ? boundedAngle(angles.maghrib) : sunriseHa);
+  const maghrib = maghribBase + preferences.offsets.maghrib;
+  const month = method === 4 ? hijriMonthEvening(date) : null;
+  if (method === 4 && month === null) return null;
+  const isha = (angles.ishaMinutes
+    ? maghribBase + angles.ishaMinutes + (month === 9 ? 30 : 0)
+    : noon + boundedAngle(angles.isha ?? 17)) + preferences.offsets.isha;
+  // Existing widget and alert schedules store only the day's wall-clock time.
+  // Refuse times that cannot be represented for that day without a date shift.
+  const rounded = [fajr, dhuhr, asr, maghrib, isha].map(Math.round);
+  if (rounded.some((value, index) => value < 0 || value >= 1440 || (index > 0 && value <= rounded[index - 1]))) return null;
+  return { fajr: clock(fajr), dhuhr: clock(dhuhr), asr: clock(asr), maghrib: clock(maghrib), isha: clock(isha) };
 }
 
 export function calculateLocalWindow(latitude: number, longitude: number, timezone: string, preferences: PrayerCalculationPreferences) {

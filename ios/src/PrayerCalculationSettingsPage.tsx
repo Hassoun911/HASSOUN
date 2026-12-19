@@ -7,10 +7,10 @@ type Props = {
   locale: "en" | "ar";
   officialSchedule: boolean;
   onBack: () => void;
-  onApply: (preferences: PrayerCalculationPreferences) => Promise<boolean>;
+  onApply: (preferences: PrayerCalculationPreferences | null) => Promise<boolean>;
 };
 const labels = { fajr: ["Fajr", "الفجر"], dhuhr: ["Dhuhr", "الظهر"], asr: ["Asr", "العصر"], maghrib: ["Maghrib", "المغرب"], isha: ["Isha", "العشاء"] };
-const methods: Record<number, string> = { 1: "جامعة كراتشي", 2: "أمريكا الشمالية (ISNA)", 3: "رابطة العالم الإسلامي", 4: "أم القرى، مكة المكرمة", 5: "الهيئة المصرية العامة للمساحة", 7: "معهد الجيوفيزياء، طهران" };
+const methods: Record<number, string> = { 0: "الجعفري", 1: "جامعة كراتشي", 2: "أمريكا الشمالية (ISNA)", 3: "رابطة العالم الإسلامي", 4: "أم القرى، مكة المكرمة", 5: "الهيئة المصرية العامة للمساحة", 7: "معهد الجيوفيزياء، طهران" };
 
 export default function PrayerCalculationSettingsPage({ locale, officialSchedule, onBack, onApply }: Props) {
   const t = (en: string, ar: string) => locale === "ar" ? ar : en;
@@ -32,11 +32,15 @@ export default function PrayerCalculationSettingsPage({ locale, officialSchedule
     setResult(null);
     setDraft(update);
   }
-  async function apply() {
-    if (disabled) return;
+  async function apply(reset = false) {
+    if (loading || saving || (!reset && officialSchedule)) return;
     setSaving(true);
     setResult(null);
-    try { setResult(await onApply(draft) ? "saved" : "failed"); }
+    try {
+      const saved = await onApply(reset ? null : draft);
+      if (saved && reset) setDraft(DEFAULT_CALCULATION_PREFS);
+      setResult(saved ? "saved" : "failed");
+    }
     catch { setResult("failed"); }
     finally { setSaving(false); }
   }
@@ -58,6 +62,10 @@ export default function PrayerCalculationSettingsPage({ locale, officialSchedule
     <Text accessibilityRole="header" style={styles.heading}>{t("Asr school", "مذهب صلاة العصر")}</Text>
     {choice(t("Standard", "القياسي"), draft.school === 0, () => change(previous => ({ ...previous, school: 0 })))}
     {choice(t("Hanafi", "الحنفي"), draft.school === 1, () => change(previous => ({ ...previous, school: 1 })))}
+    <Text accessibilityRole="header" style={styles.heading}>{t("High-latitude rule", "قاعدة خطوط العرض العليا")}</Text>
+    {choice(t("Middle of the night", "منتصف الليل"), draft.highLatitude === 1, () => change(previous => ({ ...previous, highLatitude: 1 })))}
+    {choice(t("One seventh of the night", "سُبع الليل"), draft.highLatitude === 2, () => change(previous => ({ ...previous, highLatitude: 2 })))}
+    {choice(t("Angle-based", "حسب الزاوية"), draft.highLatitude === 3, () => change(previous => ({ ...previous, highLatitude: 3 })))}
     <Text accessibilityRole="header" style={styles.heading}>{t("Minute adjustments", "التعديلات بالدقائق")}</Text>
     {PRAYER_KEYS.map(key => {
       const name = t(labels[key][0], labels[key][1]);
@@ -75,6 +83,9 @@ export default function PrayerCalculationSettingsPage({ locale, officialSchedule
     <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy: saving }} disabled={disabled} onPress={() => void apply()}
       style={[styles.apply, disabled && styles.unavailable]}>
       <Text style={styles.applyText}>{saving ? t("Applying…", "جارٍ التطبيق…") : t("Apply to prayer times", "تطبيق على مواقيت الصلاة")}</Text>
+    </Pressable>
+    <Pressable accessibilityRole="button" disabled={loading || saving} onPress={() => void apply(true)} style={styles.choice}>
+      <Text style={styles.copy}>{t("Restore automatic prayer times", "استعادة مواقيت الصلاة التلقائية")}</Text>
     </Pressable>
     {!!result && <Text accessibilityLiveRegion="polite" style={styles.note}>{result === "saved"
       ? t("Prayer times updated.", "تم تحديث مواقيت الصلاة.")

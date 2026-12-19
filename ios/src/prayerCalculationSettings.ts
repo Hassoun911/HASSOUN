@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 export type PrayerCalculationPreferences = {
   method: number;
   school: 0 | 1;
+  highLatitude: 1 | 2 | 3;
   offsets: {
     fajr: number;
     dhuhr: number;
@@ -17,6 +18,7 @@ export const CALCULATION_PREFS_KEY = "hassoun:ios-prayer-calculation:v1";
 export const DEFAULT_CALCULATION_PREFS: PrayerCalculationPreferences = {
   method: 3,
   school: 0,
+  highLatitude: 3,
   offsets: { fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }
 };
 
@@ -27,6 +29,7 @@ export const METHOD_OPTIONS = [
   { id: 5, name: "Egyptian Authority", note: "Egypt / nearby regions" },
   { id: 1, name: "University of Karachi", note: "South Asia" },
   { id: 7, name: "Tehran", note: "Institute of Geophysics" },
+  { id: 0, name: "Jafari", note: "Ithna-Ashari" },
 ] as const;
 
 export const PRAYER_OFFSET_LIMIT = 15;
@@ -36,6 +39,7 @@ export function normalizePrayerCalculation(value: unknown): PrayerCalculationPre
   const result: PrayerCalculationPreferences = {
     method: METHOD_OPTIONS.some(({ id }) => id === p.method) ? p.method! : DEFAULT_CALCULATION_PREFS.method,
     school: p.school === 1 ? 1 : 0,
+    highLatitude: p.highLatitude === 1 || p.highLatitude === 2 ? p.highLatitude : 3,
     offsets: { ...DEFAULT_CALCULATION_PREFS.offsets }
   };
   for (const key of Object.keys(result.offsets) as Array<keyof typeof result.offsets>) {
@@ -56,6 +60,7 @@ export async function loadPrayerCalculationPreferences(): Promise<PrayerCalculat
   }
 }
 
-export async function savePrayerCalculationPreferences(value: PrayerCalculationPreferences) {
+export async function savePrayerCalculationPreferences(value: PrayerCalculationPreferences | null) {
+  if (value === null) return AsyncStorage.removeItem(CALCULATION_PREFS_KEY);
   await AsyncStorage.setItem(CALCULATION_PREFS_KEY, JSON.stringify(normalizePrayerCalculation(value)));
 }
