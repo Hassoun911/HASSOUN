@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   ActivityIndicator,
@@ -20,6 +20,7 @@ import QuizGamesHub from "./src/QuizGamesHub";
 import IslamicEventsPage from "./src/IslamicEventsPage";
 import { islamicEventCountdown, islamicEventTimeline } from "./src/islamicEvents";
 import SettingsHub from "./src/SettingsHub";
+import { savePrayerCalculationPreferences, type PrayerCalculationPreferences } from "./src/prayerCalculationSettings";
 import HomePrayerPanel from "./src/HomePrayerPanel";
 import DailyIslamicCards from "./src/DailyIslamicCards";
 import IosPrayerDisplay from "./src/IosPrayerDisplay";
@@ -42,7 +43,7 @@ import {
 import { badgeForWins, EMPTY_QUIZ_STATS, loadQuizStats, nextBadge, type QuizStats } from "./src/islamicQuiz";
 import { disablePrayerNotifications, scheduleIslamicEventReminders, schedulePrayerNotifications, scheduleTestReminder, scheduleIosTestAdhan } from "./src/notifications";
 import { openExactAlarmSettings, scheduleAndroidTestAdhan } from "./src/prayerAudio";
-import { loadPrayerTimes, type PrayerLocation } from "./src/prayerData";
+import { cachePrayerTimes, loadPrayerTimes, type PrayerLocation } from "./src/prayerData";
 import PrayerAlertPreferenceGrid from "./src/PrayerAlertPreferenceGrid";
 import { registerDeviceForServerPush } from "./src/push";
 import Quran from "./src/quran/Quran";
@@ -129,6 +130,13 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
   const [phoneAlertPreferences, setPhoneAlertPreferences] = useState<PrayerAlertPreferences>(DEFAULT_PHONE_PRAYER_ALERTS);
   const [alertPreferencesBusy, setAlertPreferencesBusy] = useState(false);
 
+  const prayerRefreshTail = useRef<Promise<unknown>>(Promise.resolve());
+  function serializePrayerRefresh<T>(work: () => Promise<T>): Promise<T> {
+    const task = prayerRefreshTail.current.then(work, work);
+    prayerRefreshTail.current = task.catch(() => undefined);
+    return task;
+  }
+
   const activeTimeZone = prayerLocation.timezone || WINDSOR_TIME_ZONE;
   const activeLocationLabel = prayerLocation.label || CITY_LABEL;
   const todayKey = windsorDateKey(now, activeTimeZone);
@@ -146,7 +154,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1_000);
-    void (async () => {
+    void serializePrayerRefresh(async () => {
       const [savedLocale, savedAlerts, savedPhoneAlertPreferences, loaded, storedQuizStats] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.locale),
         AsyncStorage.getItem(STORAGE_KEYS.alertsEnabled),
@@ -172,7 +180,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
         await scheduleIslamicEventReminders(windsorDateKey(new Date(), loaded.location.timezone), chosenLocale, loaded.location.timezone).catch(() => undefined);
         void registerDeviceForServerPush(chosenLocale).catch(() => undefined);
       }
-    })();
+    }).catch(() => setBusy(false));
     return () => clearInterval(timer);
   }, []);
 
@@ -187,7 +195,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
       if (state !== "active") return;
       setNow(new Date());
       void loadQuizStats().then(setQuizStats).catch(() => undefined);
-      void (async () => {
+      void serializePrayerRefresh(async () => {
         const refreshed = await loadPrayerTimes();
         setPrayerTimes(refreshed.prayerTimes);
         setPrayerLocation(refreshed.location);
@@ -203,10 +211,30 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
           locale,
           refreshed.location.timezone
         ).catch(() => undefined);
-      })().catch(() => undefined);
+      }).catch(() => undefined);
     });
     return () => subscription.remove();
   }, [alertsEnabled, locale, phoneAlertPreferences]);
+
+  async function onPrayerCalculationChanged(preferences: PrayerCalculationPreferences): Promise<boolean> {
+    return serializePrayerRefresh(async () => {
+      const refreshed = await loadPrayerTimes(preferences);
+      if (!refreshed.live || refreshed.location.source !== "local_calculation") return false;
+      await savePrayerCalculationPreferences(preferences);
+      await cachePrayerTimes(refreshed).catch(() => undefined);
+      setPrayerTimes(refreshed.prayerTimes);
+      setPrayerLocation(refreshed.location);
+      setLive(refreshed.live);
+      if (alertsEnabled) {
+        const result = await schedulePrayerNotifications(refreshed.prayerTimes, locale, phoneAlertPreferences, {
+          timeZone: refreshed.location.timezone,
+          locationLabel: refreshed.location.label
+        }).catch(() => null);
+        if (result) setScheduledCount(result.count);
+      }
+      return true;
+    });
+  }
 
   const toggleLocale = async () => {
     const nextLocale = locale === "en" ? "ar" : "en";
@@ -419,7 +447,7 @@ export default function App({ onOpenEmailAlerts }: AppProps) {
     </ScrollView>
   );
 
-  const moreScreen = <SettingsHub locale={locale} onToggleLocale={toggleLocale} onOpenAlerts={() => setActiveTab("alerts")} onOpenEmailAlerts={onOpenEmailAlerts} />;
+  const moreScreen = <SettingsHub locale={locale} onToggleLocale={toggleLocale} onOpenAlerts={() => setActiveTab("alerts")} onOpenEmailAlerts={onOpenEmailAlerts} onPrayerCalculationChanged={onPrayerCalculationChanged} officialPrayerSchedule={prayerLocation.source === "windsor_islamic_association"} />;
 
   const body = activeTab === "quran"
     ? <Quran locale={locale} onBackHome={() => { setQuranAppNavVisible(true); setQuranOwnsAudioSurface(false); setActiveTab("home"); }} onAppNavVisibilityChange={setQuranAppNavVisible} onLocalAudioSurfaceChange={setQuranOwnsAudioSurface} />

@@ -3,13 +3,16 @@ import * as Location from "expo-location";
 import bundledSchedule from "../assets/windsor_islamic_association_2026_prayer_times.json";
 import { CITY_LABEL, PRAYER_API_URL, STORAGE_KEYS, WINDSOR_TIME_ZONE } from "./config";
 import type { PrayerFile, PrayerTimes } from "./types";
+import { windsorDateKey } from "./time";
+import { calculateLocalWindow } from "./localPrayerCalculation";
+import { loadPrayerCalculationPreferences, normalizePrayerCalculation, type PrayerCalculationPreferences } from "./prayerCalculationSettings";
 
 export type PrayerLocation = {
   latitude: number;
   longitude: number;
   timezone: string;
   label: string;
-  source: "windsor_islamic_association" | "aladhan" | "saved";
+  source: "windsor_islamic_association" | "aladhan" | "saved" | "local_calculation";
 };
 
 export type LoadedPrayerTimes = {
@@ -118,13 +121,14 @@ export async function loadInitialPrayerTimes(): Promise<LoadedPrayerTimes> {
 }
 
 /** Refresh GPS and live prayer data. Safe to run after the UI is already visible. */
-export async function loadPrayerTimes(): Promise<LoadedPrayerTimes> {
+export async function loadPrayerTimes(requested?: PrayerCalculationPreferences): Promise<LoadedPrayerTimes> {
   const fallback = await loadInitialPrayerTimes();
+  const prefs = requested ? normalizePrayerCalculation(requested) : await loadPrayerCalculationPreferences();
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || fallback.location.timezone || WINDSOR_TIME_ZONE;
 
   try {
     const existingPermission = await Location.getForegroundPermissionsAsync();
-    const permission = existingPermission.granted ? existingPermission : await Location.requestForegroundPermissionsAsync();
+    const permission = existingPermission.granted || requested ? existingPermission : await Location.requestForegroundPermissionsAsync();
     if (!permission.granted) return fallback;
 
     let position: Location.LocationObject;
@@ -139,6 +143,15 @@ export async function loadPrayerTimes(): Promise<LoadedPrayerTimes> {
     const latitude = position.coords.latitude;
     const longitude = position.coords.longitude;
     const months = monthPair(timezone);
+    const nearWindsor = distanceFromWindsorKm(latitude, longitude) <= 35;
+    if (prefs && !nearWindsor) {
+      const calculated = await localSchedule(latitude, longitude, timezone, prefs, fallback);
+      if (calculated) {
+        if (!requested) await cachePrayerTimes(calculated);
+        return calculated;
+      }
+      return fallback;
+    }
     // The published Windsor schedule is authoritative. If the next month has
     // not been published yet, keep the current month live instead of discarding
     // valid data and falling back to an older bundled schedule.
@@ -147,6 +160,14 @@ export async function loadPrayerTimes(): Promise<LoadedPrayerTimes> {
       throw new Error("Current prayer month unavailable");
     }
     const currentData = current.value;
+    if (prefs && currentData.source === "aladhan") {
+      const calculated = await localSchedule(latitude, longitude, timezone, prefs, fallback);
+      if (calculated) {
+        if (!requested) await cachePrayerTimes(calculated);
+        return calculated;
+      }
+      return fallback;
+    }
     const nextData = next.status === "fulfilled" ? next.value.prayer_times || {} : {};
     const prayerTimes = mergePrayerTimes(currentData.prayer_times || {}, nextData);
     const apiLabel = currentData.location?.label && currentData.location.label !== "Current location" ? currentData.location.label : null;
@@ -158,9 +179,31 @@ export async function loadPrayerTimes(): Promise<LoadedPrayerTimes> {
       label: currentData.source === "windsor_islamic_association" && label === "Current location" ? "Windsor, Ontario" : label,
       source: currentData.source || "aladhan"
     };
-    await AsyncStorage.setItem(STORAGE_KEYS.locationSchedule, JSON.stringify({ prayerTimes, location, savedAt: new Date().toISOString() } satisfies CachedLocationPayload));
+    if (!requested) await cachePrayerTimes({ prayerTimes, live: true, location });
     return { prayerTimes, live: true, location };
   } catch {
     return fallback;
   }
+}
+
+function distanceFromWindsorKm(latitude: number, longitude: number) {
+  const radians = Math.PI / 180;
+  const a = Math.sin((latitude - 42.3149) * radians / 2) ** 2 +
+    Math.cos(latitude * radians) * Math.cos(42.3149 * radians) * Math.sin((longitude + 83.0364) * radians / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
+}
+
+async function localSchedule(latitude: number, longitude: number, timezone: string, prefs: PrayerCalculationPreferences, previous: LoadedPrayerTimes): Promise<LoadedPrayerTimes | null> {
+  const prayerTimes = calculateLocalWindow(latitude, longitude, timezone, prefs);
+  if (!prayerTimes[windsorDateKey(new Date(), timezone)]) return null;
+  const sameLocation = Math.abs(latitude - previous.location.latitude) < 0.09 && Math.abs(longitude - previous.location.longitude) < 0.09;
+  const label = sameLocation ? previous.location.label : await Promise.race([
+    locationLabel(latitude, longitude),
+    new Promise<string>((resolve) => setTimeout(() => resolve("Current location"), 1800))
+  ]);
+  return { prayerTimes, live: true, location: { latitude, longitude, timezone, label, source: "local_calculation" } };
+}
+
+export async function cachePrayerTimes({ prayerTimes, location }: LoadedPrayerTimes) {
+  await AsyncStorage.setItem(STORAGE_KEYS.locationSchedule, JSON.stringify({ prayerTimes, location, savedAt: new Date().toISOString() } satisfies CachedLocationPayload));
 }
