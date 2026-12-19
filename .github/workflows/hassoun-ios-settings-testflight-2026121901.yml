@@ -4,6 +4,7 @@ on:
     branches: [fix/ios-settings-parity]
     paths:
       - '.github/workflows/hassoun-ios-settings-testflight-2026121901.yml'
+      - 'ios/tests/settings-parity-ios.test.mjs'
 permissions:
   contents: read
 concurrency:
