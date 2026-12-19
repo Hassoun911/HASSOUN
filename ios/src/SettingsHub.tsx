@@ -1,4 +1,7 @@
 import NearbyMosquesPage from "./NearbyMosquesPage";
+import IosDisplaysSettings from "./IosDisplaysSettings";
+import PrayerCalculationSettingsPage from "./PrayerCalculationSettingsPage";
+import type { PrayerCalculationPreferences } from "./prayerCalculationSettings";
 import Constants from "expo-constants";
 import { useEffect, useState } from "react";
 import {
@@ -23,13 +26,15 @@ import BrandMark from "./BrandMark";
 import FeatureGuidePage from "./FeatureGuidePage";
 import AboutHassounPage from "./AboutHassounPage";
 
-type SettingsPage = "root" | "about" | "guide" | "contact" | "privacy" | "terms" | "data" | "permissions" | "widgets" | "mosques";
+type SettingsPage = "root" | "about" | "guide" | "contact" | "privacy" | "terms" | "data" | "permissions" | "widgets" | "mosques" | "prayerCalculation" | "displays" | "voiceAssistants";
 
 type Props = {
   locale: "en" | "ar";
   onToggleLocale: () => void;
   onOpenAlerts: () => void;
   onOpenEmailAlerts?: () => void;
+  officialPrayerSchedule: boolean;
+  onPrayerCalculationChanged: (preferences: PrayerCalculationPreferences | null) => Promise<boolean>;
 };
 
 const PUBLIC_BASE = "https://hassoun.app";
@@ -44,7 +49,7 @@ const WIDGET_THEME_META: Record<HassounWidgetTheme, { bg: string; fg: string; mu
 
 function Row({ emoji, title, text, onPress }: { emoji: string; title: string; text: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={styles.row}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={text} onPress={onPress} style={styles.row}>
       <View style={styles.rowIcon}><Text style={styles.rowEmoji}>{emoji}</Text></View>
       <View style={styles.rowCopy}><Text style={styles.rowTitle}>{title}</Text><Text style={styles.rowText}>{text}</Text></View>
       <Text style={styles.arrow}>›</Text>
@@ -69,7 +74,7 @@ function LegalCard({ title, children }: { title: string; children: React.ReactNo
   return <View style={styles.legalCard}><Text style={styles.legalTitle}>{title}</Text><View style={styles.legalBody}>{children}</View></View>;
 }
 
-export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOpenEmailAlerts }: Props) {
+export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOpenEmailAlerts, onPrayerCalculationChanged, officialPrayerSchedule }: Props) {
   const ar = locale === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const systemColorScheme = useColorScheme();
@@ -106,8 +111,11 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
 
       <Section title={t("APP SETTINGS", "إعدادات التطبيق")}>
         <Row emoji="📖" title={t("Qur’an reading", "إعدادات قراءة القرآن")} text={t("Font, Tajweed, page browsing, layout, size and colors", "الخط والتجويد والتنقل وشكل الصفحات والحجم والألوان")} onPress={() => setReaderOpen(true)} />
-        <Row emoji="🧩" title={t("Widgets", "الويدجت")} text={t("Preview prayer widgets and see how to add them on iOS", "عاين ويدجت الصلاة وتعرّف على كيفية إضافته على iOS")} onPress={() => setPage("widgets")} />
+        <Row emoji="🧩" title={t("Widgets", "الويدجت")} text={t("Customize prayer widgets and add them through the iOS widget gallery", "خصّص ويدجت الصلاة وأضفه من معرض ويدجت iOS")} onPress={() => setPage("widgets")} />
+        <Row emoji="🖥️" title={t("Displays", "الشاشات")} text={t("Pair and manage tablet and TV displays", "اقرن شاشات الأجهزة اللوحية والتلفاز وأدرها")} onPress={() => setPage("displays")} />
         <Row emoji="🔔" title={t("Prayer & Adhan alerts", "تنبيهات الصلاة والأذان")} text={t("Notification, Adhan and email alert controls", "التحكم بالتنبيهات والأذان وتنبيهات البريد")} onPress={onOpenAlerts} />
+        <Row emoji="🎙️" title={t("Voice Assistants", "المساعدات الصوتية")} text={t("Alexa setup and supported voice features", "إعداد Alexa والميزات الصوتية المدعومة")} onPress={() => setPage("voiceAssistants")} />
+        <Row emoji="🧭" title={t("Prayer calculation", "حساب مواقيت الصلاة")} text={t("Choose a calculation method, Asr school and minute adjustments", "اختر طريقة الحساب ومذهب العصر واضبط المواقيت بالدقائق")} onPress={() => setPage("prayerCalculation")} />
         <Row emoji="🌐" title={t("Language", "اللغة")} text={t("Switch to Arabic", "التبديل إلى الإنجليزية")} onPress={onToggleLocale} />
       </Section>
 
@@ -115,7 +123,7 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
         <Row emoji="🕌" title={t("Nearby Mosques", "المساجد القريبة")} text={t("Find nearby mosques and driving directions", "اعثر على المساجد القريبة والاتجاهات")} onPress={() => setPage("mosques")} />
         <Row emoji="🧭" title={t("Learn the App", "تعرّف على التطبيق")} text={t("Easy feature guide with search, steps, examples, emojis and troubleshooting", "دليل سهل للميزات مع البحث والخطوات والأمثلة والإيموجي وحل المشاكل")} onPress={() => setPage("guide")} />
         <Row emoji="✉️" title={t("Contact us", "اتصل بنا")} text={t("Send Hassoun support a message from inside the app", "أرسل رسالة إلى دعم Hassoun من داخل التطبيق")} onPress={() => setPage("contact")} />
-        <Row emoji="🔐" title={t("Permissions", "الأذونات")} text={t("Why Hassoun requests location, notifications, alarms and microphone", "لماذا يطلب Hassoun الموقع والتنبيهات والمنبهات والميكروفون")} onPress={() => setPage("permissions")} />
+        <Row emoji="🔐" title={t("Permissions", "الأذونات")} text={t("Why Hassoun requests location and notifications", "لماذا يطلب Hassoun الموقع والإشعارات")} onPress={() => setPage("permissions")} />
         <Row emoji="ℹ️" title={t("About Hassoun", "حول Hassoun")} text={t(`Version ${appVersion} • Prayer • Qur’an • Knowledge`, `الإصدار ${appVersion} • الصلاة • القرآن • المعرفة`)} onPress={() => setPage("about")} />
       </Section>
 
@@ -256,6 +264,28 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
     );
   }
 
+  if (page === "displays") return <IosDisplaysSettings locale={locale} onBack={() => setPage("root")} />;
+
+  if (page === "prayerCalculation") return <PrayerCalculationSettingsPage locale={locale} onBack={() => setPage("root")} onApply={onPrayerCalculationChanged} officialSchedule={officialPrayerSchedule} />;
+
+  if (page === "voiceAssistants") {
+    const openSetup = () => void Linking.openURL(`${PUBLIC_BASE}/voice-assistants/`).catch(() => {
+      Alert.alert(t("Couldn’t open Alexa setup", "تعذّر فتح إعداد Alexa"), t("Check your connection and try again.", "تحقّق من الاتصال وحاول مجدداً."));
+    });
+    return (
+      <ScrollView style={styles.flex} contentContainerStyle={styles.content}>
+        <BackHeader title={t("Voice Assistants", "المساعدات الصوتية")} onBack={() => setPage("root")} />
+        <LegalCard title="Amazon Alexa">
+          <Text style={styles.legalText}>{t("Use the Hassoun Alexa skill to ask about prayer times and see the prayer dashboard on supported Echo Show devices. See setup for availability and account-linking status.", "استخدم مهارة Hassoun في Alexa للسؤال عن مواقيت الصلاة وعرضها على أجهزة Echo Show المدعومة. راجع الإعداد لمعرفة التوفّر وحالة ربط الحساب.")}</Text>
+          <Text style={styles.legalText}>{t("Try: “Alexa, ask Hassoun when Maghrib is.”", "جرّب: Alexa, ask Hassoun when Maghrib is.")}</Text>
+          <Pressable accessibilityRole="link" onPress={openSetup} style={styles.primaryButton}>
+            <Text style={styles.primaryButtonText}>{t("Open Alexa setup in browser", "افتح إعداد Alexa في المتصفح")}</Text>
+          </Pressable>
+        </LegalCard>
+      </ScrollView>
+    );
+  }
+
   if (page === "mosques") return <NearbyMosquesPage locale={locale} onBack={() => setPage("root")} />;
   if (page === "guide") return <FeatureGuidePage locale={locale} onBack={() => setPage("root")} />;
 
@@ -267,9 +297,8 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
     return (
       <ScrollView style={styles.flex} contentContainerStyle={styles.content}>
         <BackHeader title={t("Permissions", "الأذونات")} onBack={() => setPage("root")} />
-        <LegalCard title={t("📍 Location", "📍 الموقع")}><Text style={styles.legalText}>{t("Used to select local prayer times and the correct time zone for optional email alerts. Hassoun should still offer manual/local schedule options when location is not granted.", "يستخدم لاختيار مواقيت الصلاة المحلية والمنطقة الزمنية الصحيحة لتنبيهات البريد الاختيارية. يجب أن تبقى الخيارات اليدوية والمحلية متاحة عند عدم منح إذن الموقع.")}</Text></LegalCard>
-        <LegalCard title={t("🔔 Notifications & exact alarms", "🔔 التنبيهات والمنبهات الدقيقة")}><Text style={styles.legalText}>{t("Used for 20-minute and 10-minute reminders and for starting the native Adhan at prayer time, including while the screen is locked.", "تستخدم لتنبيهات 20 و10 دقائق وتشغيل الأذان الأصلي في وقت الصلاة حتى عند قفل الشاشة.")}</Text></LegalCard>
-        <LegalCard title={t("🎙️ Microphone", "🎙️ الميكروفون")}><Text style={styles.legalText}>{t("Used only when you choose recitation practice. Hassoun uses the device’s Android speech-recognition service to compare your recitation; Hassoun does not intentionally upload or store raw microphone recordings on its own server.", "يستخدم فقط عند اختيار تدريب التلاوة. يستخدم Hassoun خدمة التعرف على الكلام في Android لمقارنة التلاوة ولا يقوم Hassoun عمداً برفع أو تخزين تسجيلات الميكروفون الخام على خادمه.")}</Text></LegalCard>
+        <LegalCard title={t("📍 Location", "📍 الموقع")}><Text style={styles.legalText}>{t("Location helps find local prayer times, Qibla direction and nearby mosques. If you don’t allow it, the app still works with a saved or fallback schedule.", "يساعد الموقع في العثور على مواقيت الصلاة المحلية واتجاه القبلة والمساجد القريبة. إذا لم تسمح به، يستمر التطبيق باستخدام جدول محفوظ أو بديل.")}</Text></LegalCard>
+        <LegalCard title={t("🔔 Notifications", "🔔 الإشعارات")}><Text style={styles.legalText}>{t("Optional prayer reminders and a short Adhan sound. Delivery and sound follow your iPhone notification settings.", "لتذكيرات الصلاة الاختيارية وتشغيل مقطع قصير من الأذان. تخضع التنبيهات والصوت لإعدادات الإشعارات على الآيفون.")}</Text></LegalCard>
       </ScrollView>
     );
   }
@@ -292,7 +321,7 @@ export default function SettingsHub({ locale, onToggleLocale, onOpenAlerts, onOp
         <Text style={styles.updated}>{t("Effective: August 17, 2026", "سارية من: 17 أغسطس 2026")}</Text>
         <LegalCard title={t("Information Hassoun uses", "المعلومات التي يستخدمها Hassoun")}><Text style={styles.legalText}>{t("Depending on the features you choose, Hassoun may process location, push-notification tokens, prayer email address and preferences, support-form contact details, Qur’an reading settings, bookmarks and memorization progress. Microphone access is only requested for recitation practice.", "بحسب الميزات التي تختارها، قد يعالج Hassoun الموقع ورموز التنبيه والبريد وخيارات تنبيهات الصلاة وبيانات نموذج الدعم وإعدادات قراءة القرآن والإشارات المرجعية وتقدم الحفظ. يطلب الميكروفون فقط لتدريب التلاوة.")}</Text></LegalCard>
         <LegalCard title={t("How information is used", "كيفية استخدام المعلومات")}><Text style={styles.legalText}>{t("Data is used to provide prayer times and alerts, synchronize optional email reminders, operate Qur’an and memorization features, respond to support requests, protect the service and maintain reliability. Hassoun does not sell personal information and does not use personal information for third-party advertising.", "تستخدم البيانات لتوفير مواقيت الصلاة والتنبيهات ومزامنة تنبيهات البريد الاختيارية وتشغيل ميزات القرآن والحفظ والرد على طلبات الدعم وحماية الخدمة والمحافظة على موثوقيتها. لا يبيع Hassoun المعلومات الشخصية ولا يستخدمها لإعلانات أطراف ثالثة.")}</Text></LegalCard>
-        <LegalCard title={t("Service providers", "مزودو الخدمات")}><Text style={styles.legalText}>{t("Hassoun may rely on platform and infrastructure providers such as Expo push services, Cloudflare, Resend email delivery, Android speech recognition and Qur’an/prayer-data services. Only information needed for the selected feature is sent to those services.", "قد يعتمد Hassoun على خدمات البنية والمنصة مثل Expo للتنبيهات وCloudflare وResend للبريد وخدمة التعرف على الكلام في Android وخدمات بيانات القرآن والصلاة. يتم إرسال المعلومات اللازمة فقط للميزة المختارة.")}</Text></LegalCard>
+        <LegalCard title={t("Service providers", "مزودو الخدمات")}><Text style={styles.legalText}>{t("Hassoun may rely on platform and infrastructure providers such as Expo push services, Cloudflare, Resend email delivery and Qur’an/prayer-data services. Only information needed for the selected feature is sent to those services.", "قد يعتمد Hassoun على خدمات البنية والمنصة مثل Expo للتنبيهات وCloudflare وResend للبريد وخدمات بيانات القرآن والصلاة. يتم إرسال المعلومات اللازمة فقط للميزة المختارة.")}</Text></LegalCard>
         <LegalCard title={t("Retention, deletion & consent", "الاحتفاظ والحذف والموافقة")}><Text style={styles.legalText}>{t("Local settings remain until you change them, clear app data or uninstall. Email subscriptions remain until you unsubscribe. Support messages may be retained as needed to answer and document the request. You can revoke operating-system permissions at any time in device settings and can contact Hassoun for privacy or deletion requests.", "تبقى الإعدادات المحلية حتى تغيرها أو تمسح بيانات التطبيق أو تحذفه. تبقى اشتراكات البريد حتى تلغيها. قد يتم الاحتفاظ برسائل الدعم بقدر الحاجة للرد وتوثيق الطلب. يمكنك سحب أذونات النظام في أي وقت من إعدادات الجهاز والتواصل مع Hassoun لطلبات الخصوصية أو الحذف.")}</Text></LegalCard>
         <Pressable onPress={() => Linking.openURL(`${PUBLIC_BASE}/privacy/`)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{t("Open public Privacy Policy", "فتح سياسة الخصوصية العامة")}</Text></Pressable>
       </ScrollView>

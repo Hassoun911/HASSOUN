@@ -1,0 +1,291 @@
+name: Build Hassoun iOS Settings Parity 2026121901 for TestFlight
+on:
+  push:
+    branches: [fix/ios-settings-parity]
+    paths:
+      - '.github/workflows/hassoun-ios-settings-testflight-2026121901.yml'
+permissions:
+  contents: read
+concurrency:
+  group: hassoun-ios-settings-testflight-2026121901
+  cancel-in-progress: false
+jobs:
+  signed:
+    if: github.ref == 'refs/heads/fix/ios-settings-parity' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_EAS_PROJECT_ID: '69276452-f6f2-4d13-80e8-399ab32746ff'
+      EXPO_PUBLIC_PUSH_API_URL: 'https://wopt-prayer-push.wopt-windsor.workers.dev'
+      IOS_VERSION: '1.0.46'
+      IOS_BUILD: '2026121901'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ios/package-lock.json
+      - name: Prepare and verify exact iOS sources
+        run: |
+          set -euo pipefail
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund
+          npm install --save-exact --ignore-scripts --no-audit --no-fund @expo/ui@57.0.8 expo-widgets@57.0.8 expo-font@57.0.1 expo-asset@57.0.10 react-dom@19.2.3
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund --strict-peer-deps
+          npm ls react react-dom --depth 0
+          test -x node_modules/.bin/tsc
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @typescript/typescript-linux-x64@7.0.2
+          npm run typecheck
+          node --test tests/*.test.cjs tests/*.test.mjs src/quran/quran-english.test.mjs
+          node scripts/test-app-store-parity.mjs
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          bash scripts/prepare-ios-athan-sounds.sh
+          python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          p=Path('app.config.ts')
+          s,n=re.subn(r'  version: "[^"]+"','  version: "'+os.environ["IOS_VERSION"]+'"',p.read_text(),count=1)
+          assert n==1
+          s,n=re.subn(r'    buildNumber: "[^"]+"','    buildNumber: "'+os.environ["IOS_BUILD"]+'"',s,count=1)
+          assert n==1
+          p.write_text(s)
+          p=Path('.gitignore')
+          s=p.read_text()
+          for name in ('android','ios'):
+              needle='\n'+name+'/\n'
+              assert s.count(needle)==1, name
+              s=s.replace(needle,'\n/'+name+'/\n')
+          p.write_text(s)
+          p=Path('eas.json')
+          d=json.loads(p.read_text())
+          d['cli']['appVersionSource']='local'
+          d['build']['production']['ios'].update({'credentialsSource':'remote','resourceClass':'medium','autoIncrement':False})
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/hassoun-config.json"
+          node - "$RUNNER_TEMP/hassoun-config.json" <<'JS'
+          const c=require(process.argv[2]);
+          const a=require("node:assert/strict");
+          a.equal(c.ios.bundleIdentifier,"ca.wopt.windsorprayertimes");
+          a.equal(c.ios.buildNumber,process.env.IOS_BUILD);
+          a.equal(c.version,process.env.IOS_VERSION);
+          a.equal(c.ios.supportsTablet,true);
+          const widgets=c.plugins.find(p=>Array.isArray(p)&&p[0]==="expo-widgets")[1];
+          a.equal(widgets.bundleIdentifier,"ca.wopt.windsorprayertimes.widgets");
+          a.equal(widgets.groupIdentifier,"group.ca.wopt.windsorprayertimes");
+          JS
+          npx --no-install expo export --platform ios --output-dir "$RUNNER_TEMP/hassoun-js"
+      - name: Verify the no-cost Expo upload archive before signing
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/hassoun-ios-upload"
+          npx --yes eas-cli@latest build:inspect --platform ios --stage archive --profile production --output "$out"
+          project="$(find "$out" -type f -path '*/assets/hassoun_fajr_athan.wav' -print -quit)"
+          test -n "$project"
+          project="${project%/assets/hassoun_fajr_athan.wav}"
+          for name in hassoun_fajr_athan.wav hassoun_athan.wav attention_chime.wav; do test -s "$project/assets/$name"; done
+          count=0
+          while IFS= read -r -d '' source; do
+            case "$source" in
+              modules/*/ios/*)
+                test -f "$project/$source" || { echo "Missing iOS native source: $source"; exit 1; }
+                count=$((count+1))
+                ;;
+            esac
+          done < <(git ls-files -z -- modules)
+          test "$count" -gt 0
+          echo "Expo archive retained $count native iOS source files and all three audio assets."
+      - name: Verify App Store Connect app and unused build number
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/hassoun-asc.p8"' EXIT
+          if [[ -n "$ASC_API_KEY_ID" && -n "$ASC_API_ISSUER_ID" && -n "$ASC_API_KEY_P8_BASE64" ]]; then
+            printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 -d > "$RUNNER_TEMP/hassoun-asc.p8"
+            node - <<'JS'
+          const fs = require('node:fs');
+          const p = 'eas.json';
+          const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+          if (d.submit.production.ios.ascAppId !== '6804563934') process.exit(1);
+          Object.assign(d.submit.production.ios, {
+            ascApiKeyPath: process.env.RUNNER_TEMP + '/hassoun-asc.p8',
+            ascApiKeyId: process.env.ASC_API_KEY_ID,
+            ascApiKeyIssuerId: process.env.ASC_API_ISSUER_ID
+          });
+          fs.writeFileSync(p, JSON.stringify(d, null, 2));
+          JS
+          fi
+          npx --yes eas-cli@latest submit:status --platform ios --profile production --non-interactive --json > "$RUNNER_TEMP/hassoun-status.json"
+          node - "$RUNNER_TEMP/hassoun-status.json" <<'JS'
+          const {ios} = require(process.argv[2]);
+          const a = require('node:assert/strict');
+          a.equal(ios?.ascAppIdentifier, '6804563934');
+          a.ok(Array.isArray(ios.testFlightBuilds));
+          a.ok(!ios.testFlightBuilds.some(b => String(b.buildNumber) === process.env.IOS_BUILD), 'Build number already exists');
+          JS
+      - name: Build signed candidate without submitting
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@latest build --platform ios --profile production --non-interactive --freeze-credentials --wait --json --message "Hassoun iOS Settings 1.0.46 build 2026121901 ${GITHUB_SHA}" > "$RUNNER_TEMP/hassoun-build.json"
+          node - "$RUNNER_TEMP/hassoun-build.json" <<'JS'
+          const rows = require(process.argv[2]);
+          const assert = require('node:assert/strict');
+          const finished = rows.filter(b => b.status === 'FINISHED');
+          assert.equal(finished.length, 1);
+          const b = finished[0];
+          assert.match(b.id, /^[0-9a-f-]{36}$/i);
+          assert.equal(b.platform, 'IOS');
+          assert.equal(b.distribution, 'STORE');
+          assert.equal(b.appVersion, process.env.IOS_VERSION);
+          assert.equal(String(b.appBuildVersion), process.env.IOS_BUILD);
+          assert.equal(b.gitCommitHash, process.env.GITHUB_SHA);
+          require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'EAS_BUILD_ID=' + b.id + '\n');
+          JS
+          archive="$(node -e 'const rows=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));const b=rows.find(x=>x.status==="FINISHED");if(!b)process.exit(1);const u=new URL(b.artifacts.applicationArchiveUrl??b.artifacts.buildUrl);if(u.protocol!=="https:")process.exit(1);process.stdout.write(u.href);' "$RUNNER_TEMP/hassoun-build.json")"
+          mkdir -p "$RUNNER_TEMP/hassoun-ipa"
+          curl -fsSL --retry 2 --max-time 180 --proto '=https' "$archive" -o "$RUNNER_TEMP/hassoun-ipa/Hassoun-1.0.46-2026121901.ipa"
+      - name: Verify original app, signed widget, app group, and all Adhan sounds
+        run: |
+          python3 - "$RUNNER_TEMP/hassoun-ipa/Hassoun-1.0.46-2026121901.ipa" <<'PY'
+          import io,os,plistlib,subprocess,sys,wave,zipfile
+          team="WZ49WVUVU4"
+          bid="ca.wopt.windsorprayertimes"
+          group="group."+bid
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=z.namelist()
+              apps=[n for n in names if n.startswith('Payload/') and n.count('/')==2 and n.endswith('.app/Info.plist')]
+              assert len(apps)==1, apps
+              prefix=apps[0].removesuffix('Info.plist')
+              app=plistlib.loads(z.read(apps[0]))
+              assert app["CFBundleIdentifier"]==bid
+              assert app["CFBundleVersion"]==os.environ["IOS_BUILD"]
+              assert app["CFBundleShortVersionString"]==os.environ["IOS_VERSION"]
+              assert {1,2}.issubset(app["UIDeviceFamily"])
+              assert "NSSpeechRecognitionUsageDescription" not in app
+              assert "audio" in app["UIBackgroundModes"]
+              extensions=[n for n in names if n.startswith(prefix+'PlugIns/') and n.endswith('.appex/Info.plist')]
+              widget=next(n for n in extensions if plistlib.loads(z.read(n))["CFBundleIdentifier"]==bid+".widgets")
+              for target,identifier in ((prefix,bid),(widget.removesuffix('Info.plist'),bid+'.widgets')):
+                  assert target+"_CodeSignature/CodeResources" in names
+                  signed_profile=z.read(target+"embedded.mobileprovision")
+                  plist=subprocess.run(["openssl","cms","-verify","-noverify","-inform","DER"],input=signed_profile,capture_output=True,check=True).stdout
+                  p=plistlib.loads(plist)
+                  assert team in p["TeamIdentifier"]
+                  e=p["Entitlements"]
+                  assert e["application-identifier"]==team+'.'+identifier
+                  assert group in e.get("com.apple.security.application-groups",[])
+              samples=[]
+              for name in ("attention_chime.wav","hassoun_fajr_athan.wav","hassoun_athan.wav"):
+                  with wave.open(io.BytesIO(z.read(prefix+name)),"rb") as s:
+                      assert 0<s.getnframes()/s.getframerate()<30 and s.getsampwidth()==2 and s.getcomptype()=="NONE",name
+                      raw=s.readframes(s.getnframes())
+                      assert len(raw)==s.getnframes()*s.getnchannels()*2 and any(raw),name
+                      samples.append(raw)
+              assert len(set(samples))==3
+          print("Verified existing iPhone/iPad app, signed WidgetKit extension, shared group, and three distinct notification sounds.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hassoun-iOS-1.0.46-2026121901-WidgetKit-signed-IPA
+          path: ${{ runner.temp }}/hassoun-ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload the verified build to TestFlight only
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/hassoun-asc.p8"' EXIT
+          npx --yes eas-cli@latest build:view "$EAS_BUILD_ID" --json > "$RUNNER_TEMP/hassoun-eas-build.json"
+          node - "$RUNNER_TEMP/hassoun-eas-build.json" <<'JS'
+          const b = require(process.argv[2]);
+          const a = require('node:assert/strict');
+          a.equal(b.id, process.env.EAS_BUILD_ID);
+          a.equal(b.status, 'FINISHED');
+          a.equal(b.platform, 'IOS');
+          a.equal(b.distribution, 'STORE');
+          a.equal(b.appVersion, process.env.IOS_VERSION);
+          a.equal(String(b.appBuildVersion), process.env.IOS_BUILD);
+          a.equal(b.gitCommitHash, process.env.GITHUB_SHA);
+          console.log('Exact signed Hassoun build confirmed.');
+          JS
+          if [[ -n "$ASC_API_KEY_ID" && -n "$ASC_API_ISSUER_ID" && -n "$ASC_API_KEY_P8_BASE64" ]]; then
+            printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 -d > "$RUNNER_TEMP/hassoun-asc.p8"
+            node - <<'JS'
+          const fs = require('node:fs');
+          const p = 'eas.json';
+          const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+          if (d.submit.production.ios.ascAppId !== '6804563934') process.exit(1);
+          Object.assign(d.submit.production.ios, {
+            ascApiKeyPath: process.env.RUNNER_TEMP + '/hassoun-asc.p8',
+            ascApiKeyId: process.env.ASC_API_KEY_ID,
+            ascApiKeyIssuerId: process.env.ASC_API_ISSUER_ID
+          });
+          fs.writeFileSync(p, JSON.stringify(d, null, 2));
+          JS
+          fi
+          npx --yes eas-cli@latest submit --platform ios --profile production --id "$EAS_BUILD_ID" --non-interactive --wait
+      - name: Verify exact build processing in TestFlight
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/hassoun-asc.p8"' EXIT
+          if [[ -n "$ASC_API_KEY_ID" && -n "$ASC_API_ISSUER_ID" && -n "$ASC_API_KEY_P8_BASE64" ]]; then
+            printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 -d > "$RUNNER_TEMP/hassoun-asc.p8"
+            node - <<'JS'
+          const fs = require('node:fs');
+          const p = 'eas.json';
+          const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+          if (d.submit.production.ios.ascAppId !== '6804563934') process.exit(1);
+          Object.assign(d.submit.production.ios, {
+            ascApiKeyPath: process.env.RUNNER_TEMP + '/hassoun-asc.p8',
+            ascApiKeyId: process.env.ASC_API_KEY_ID,
+            ascApiKeyIssuerId: process.env.ASC_API_ISSUER_ID
+          });
+          fs.writeFileSync(p, JSON.stringify(d, null, 2));
+          JS
+          fi
+          for attempt in $(seq 1 9); do
+            npx --yes eas-cli@latest submit:status --platform ios --profile production --non-interactive --json > "$RUNNER_TEMP/hassoun-status.json"
+            state="$(node - "$RUNNER_TEMP/hassoun-status.json" <<'JS'
+          const {ios} = require(process.argv[2]);
+          if (!ios || ios.ascAppIdentifier !== '6804563934') process.exit(1);
+          const b = ios.testFlightBuilds.find(b => String(b.buildNumber) === process.env.IOS_BUILD && b.appVersion === process.env.IOS_VERSION);
+          console.log(b ? [b.processingState,b.internalState??'UNKNOWN',b.externalState??'UNKNOWN'].join(' ') : 'NOT_LISTED');
+          JS
+            )"
+            echo "Apple TestFlight $IOS_VERSION ($IOS_BUILD): $state"
+            case "$state" in VALID*) exit 0;; FAILED*|INVALID*) exit 1;; esac
+            if [[ "$attempt" != 9 ]]; then sleep 75; fi
+          done
+          echo 'Upload succeeded; Apple processing is still pending.'

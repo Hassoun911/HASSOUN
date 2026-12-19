@@ -16,9 +16,7 @@ const config: ExpoConfig = {
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: ["remote-notification", "audio"],
-      NSLocationWhenInUseUsageDescription: "Hassoun uses your location to support location-aware features and prayer-time settings when you choose to use them.",
-      NSMicrophoneUsageDescription: "Hassoun uses the microphone only when you choose Qur’an recitation practice so the device speech-recognition service can compare your recitation.",
-      NSSpeechRecognitionUsageDescription: "Hassoun uses speech recognition only when you choose Qur’an recitation practice so your recitation can be compared on your device."
+      NSLocationWhenInUseUsageDescription: "Hassoun uses your location to support location-aware features and prayer-time settings when you choose to use them."
     }
   },
   android: {
@@ -39,7 +37,7 @@ const config: ExpoConfig = {
     ]
   },
   plugins: [
-    "expo-audio",
+    ["expo-audio", { microphonePermission: false, enableBackgroundPlayback: true }],
     [
       "expo-widgets",
       {
