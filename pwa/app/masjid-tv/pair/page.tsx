@@ -20,7 +20,7 @@ export default function PairMasjidDisplayPage(){
     if(!valid)return;
     setBusy(true);setError("");
     try{
-      const r=await fetch(`${API}/masjid-displays/pair`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,controllerName:(controllerName.trim()||"Hassoun Browser").slice(0,50)})});
+      const r=await fetch(`${API}/masjid-displays/pair`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,controllerName:(controllerName.trim()||"Hassoun Browser").slice(0,50)})}).catch(()=>null);if(!r||r.status>=500)throw new Error("Cannot reach the pairing service. Check your connection and try again.");
       const data=await r.json() as {ok?:boolean;deviceId?:string;name?:string;token?:string;error?:string};
       if(!r.ok||!data.ok||!data.deviceId||!data.token)throw new Error(data.error||"Could not pair display");
       let list:Display[]=[];try{list=JSON.parse(localStorage.getItem(LIST_KEY)||"[]")}catch{}

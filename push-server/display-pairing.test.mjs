@@ -1,0 +1,31 @@
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {handleMasjidDisplays} from './src/masjidDisplays.ts';
+const db=new DatabaseSync(':memory:');
+db.exec(readFileSync(new URL('./migrations/0015_masjid_display_pairing.sql',import.meta.url),'utf8'));
+const DB={prepare:sql=>({bind:(...args)=>({first:()=>db.prepare(sql).get(...args),run:()=>db.prepare(sql).run(...args)})})};
+async function call(path,data,token,status=200){
+  const url=new URL('https://example.org/masjid-displays/'+path);
+  const req=new Request(url,{method:data?'POST':'GET',body:JSON.stringify(data),headers:token?{Authorization:'Bearer '+token}:{}});
+  const res=await handleMasjidDisplays(req,{DB},url);
+  assert.equal(res.status,status);
+  return res.json();
+}
+const registration={deviceId:'tabletTest12345',deviceSecret:'testOnlyDeviceSecret123456',pairCode:'012345',settings:{displayMode:'native-tablet-grand',displayMarker:'test'}};
+const poll='device/'+registration.deviceId+'?secret='+registration.deviceSecret;
+const control='control/'+registration.deviceId;
+await call('register',registration);
+assert.equal((await call(poll)).paired,false);
+await call('pair',{code:'000000'},null,404);
+const {token}=await call('pair',{code:registration.pairCode});
+assert.equal((await call(poll)).paired,true);
+await call(control,{},null,401);
+const settings={tabletTheme:{sliderSeconds:12}};
+await call(control,{name:'Kitchen',settings},token);
+await call('register',registration);
+const result=await call(poll);
+assert.deepEqual(result.settings,settings);
+assert.equal(result.name,'Kitchen');
+assert.equal(result.paired,true);
+console.log('Pairing and restart checks passed');

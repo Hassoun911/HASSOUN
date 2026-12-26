@@ -146,6 +146,7 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
   const [setup, setSetup] = useState(false);
   const [device, setDevice] = useState<Device | null>(null);
   const [paired, setPaired] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [slide, setSlide] = useState(0);
   const [slideSeconds, setSlideSeconds] = useState(8);
   const [tabletPrayerRuntimeStatus, setTabletPrayerRuntimeStatus] = useState("arming");
@@ -294,21 +295,22 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
     let dead = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const register = async () => {
-      try {
-        await fetch(`${API}/masjid-displays/register`, {
+        const response = await fetch(`${API}/masjid-displays/register`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ deviceId: device.id, pairCode: device.code, deviceSecret: device.secret, name: device.name, settings: { displayMode: "native-tablet-grand", displayMarker: DISPLAY_MARKER } }),
         });
-      } catch {}
+        if (!response.ok) throw new Error("Registration failed");
     };
     const poll = async () => {
       if (dead) return;
       try {
         const r = await fetch(`${API}/masjid-displays/device/${encodeURIComponent(device.id)}?secret=${encodeURIComponent(device.secret)}`, { cache: "no-store" });
-        if (r.status === 404) await register();
+        if (dead) return;
+        if (r.status === 404) { setPaired(false); await register(); }
         else if (r.ok) {
           const data = await r.json() as { pairCode?: string; settings?: Record<string, any>; paired?: boolean; controllerCount?: number };
+          setOffline(false);
           if (data.pairCode && /^\d{6}$/.test(data.pairCode) && data.pairCode !== device.code) {
             const n = { ...device, code: data.pairCode };
             setDevice(n);
@@ -321,11 +323,17 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
           if (remoteSlide >= 4 && remoteSlide <= 60) setSlideSeconds(remoteSlide);
           await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...incomingSettings, tabletTheme: incomingTheme }));
           setPaired(Boolean(data.paired) || (Number(data.controllerCount) || 0) > 0);
-        }
-      } catch {}
-      timer = setTimeout(poll, 1000);
+        } else throw new Error("Display unavailable");
+      } catch {
+        if (dead) return;
+        setOffline(true);
+        setPaired(false);
+        timer = setTimeout(poll, 5000);
+        return;
+      }
+      if (!dead) timer = setTimeout(poll, 1000);
     };
-    void register().then(poll);
+    void poll();
     return () => { dead = true; if (timer) clearTimeout(timer); };
   }, [device?.id]);
 
@@ -446,6 +454,23 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
   const pageA = themeHex(remoteTheme.pageGradientA, CLASSIC.pageA);
   const pageB = themeHex(remoteTheme.pageGradientB, CLASSIC.pageB);
   const mainCardWidthScale = Number(remoteTheme.mainCardWidthScale) > 0 ? Number(remoteTheme.mainCardWidthScale) : 1;
+  // Share the available height across visible rows. Native text fitting handles
+  // long names and narrow cards. Remote sliders change the relative row sizes.
+  const hasCountdown = showCountdown && (isNext || isImminent) && !isPrayerNow;
+  const hasMessage = showCustomMessage && !!customMessage;
+  const inset = Math.min(14, heroAvailableHeight * .025);
+  const available = heroAvailableHeight - 2 * inset - 6;
+  const weights = [
+    145 * arabicScale, 95 * englishScale, 145 * prayerTimeScale,
+    hasCountdown ? 54 * countdownScale : 0, hasMessage ? 85 * customMessageScale : 0,
+  ];
+  const extras = 24 + (showPrayerLabel ? 42 : 0) + (showAdhan ? 38 : 0) + (customLogoUrl ? 70 : 0);
+  const unit = available / (extras + weights.reduce((sum, n) => sum + n, 0));
+  const [arabicRow, englishRow, timeRow, countdownRow, messageRow] = weights.map(n => n * unit);
+  const timeFont = Math.min(timeRow * .8, Math.max(1, width * Math.min(1, mainCardWidthScale) - 64) / (currentTime.period ? 3.65 : 3));
+  const fit = {numberOfLines:1, adjustsFontSizeToFit:true, minimumFontScale:.01, allowFontScaling:false};
+  const centered = {width:"98%", marginTop:0, textAlign:"center", textAlignVertical:"center"} as const;
+  const badge = {maxWidth:"96%", marginTop:0, marginBottom:0, paddingVertical:0, justifyContent:"center", alignItems:"center"} as const;
   const mainCardHeightScale = Number(remoteTheme.mainCardHeightScale) > 0 ? Number(remoteTheme.mainCardHeightScale) : 1;
   const backgroundPlayer = useVideoPlayer(backgroundMode === "video" && backgroundVideoUrl && !backgroundYouTubeId ? backgroundVideoUrl : null, player => { player.loop = true; player.muted = true; if (backgroundVideoUrl && !backgroundYouTubeId) player.play(); });
   const mainCardHeight = Math.round((landscape ? height * .48 : height * .57) * mainCardScale);
@@ -507,15 +532,25 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.clock, { width:"100%", maxWidth:"100%", height:"100%", textAlign:"center", textAlignVertical:"center", alignSelf:"stretch", fontSize: Math.max(72,width*.19*clockScale), color: clockColor, fontFamily: clockFont, includeFontPadding:true, letterSpacing:-1 }]}>{forcedClockTextV1033}</Text>
         </Pressable>
 
-        <Animated.View style={{width:"100%",height:heroAvailableHeight,alignItems:"center",justifyContent:"center",transform:[{scale:beatAnim}]}}><LinearGradient colors={[cardA, cardB]} style={[styles.hero, { borderColor: cardBorder, width: `${Math.min(100,Math.max(1,Math.round(mainCardWidthScale*100)))}%`, alignSelf:"center", flexShrink:1, minHeight:100 }, { flex:0, height:heroAvailableHeight }]}>
-          <View style={styles.ornamentRow}><View style={styles.ornamentLine} /><Text style={styles.diamond}>◆</Text><View style={styles.ornamentLine} /></View>
-          {showPrayerLabel ? <View style={styles.prayerPill}><Text style={styles.pillText}>{prayerLabelEmoji ? `${prayerLabelEmoji} ` : ""}{prayerLabelText}</Text></View> : null}
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.arabic,{width:"96%",alignSelf:"center",textAlign:"center",paddingVertical:8,includeFontPadding:true,fontSize:(landscape?58:78)*arabicScale,lineHeight:(landscape?68:92)*arabicScale,color:arabicColor,fontFamily:arabicFont,flexShrink:1}]}>{current.ar}</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.english,{width:"96%",alignSelf:"center",textAlign:"center",paddingVertical:5,includeFontPadding:true,fontSize:(landscape?42:54)*englishScale,lineHeight:(landscape?50:64)*englishScale,color:englishColor,fontFamily:englishFont,flexShrink:1}]}>{current.en}</Text>
-          <View style={styles.ruleRow}><View style={styles.rule} /><Text style={styles.ruleIcon}>۞</Text><View style={styles.rule} /></View>
-          <View style={[styles.timeRow,{width:"96%",maxHeight:"24%",alignSelf:"center",flexShrink:1}]}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.prayerTime,{flexShrink:1,fontSize:(landscape?62:82)*prayerTimeScale,color:prayerTimeColor,fontFamily:prayerTimeFont}]}>{currentTime.main}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={[styles.prayerPeriod,{flexShrink:1,fontSize:26*prayerTimeScale,color:prayerTimeColor,fontFamily:prayerTimeFont}]}>{currentTime.period}</Text></View>
-          {showCountdown && (isNext || isImminent) && !isPrayerNow ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.01} style={[styles.countdown,{color:countdownColor,fontSize:22*countdownScale,fontFamily:countdownFont}]}>◉ {humanLeft(isImminent ? imminentSeconds : nextSeconds)}</Text> : null}
-          {customLogoUrl ? <Image source={{uri:customLogoUrl}} style={{width:72,height:72,resizeMode:"contain",alignSelf:"center",marginVertical:4}} /> : null}{showCustomMessage && customMessage ? <Text numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.01} allowFontScaling={false} style={{width:"92%",maxHeight:"24%",alignSelf:"center",textAlign:"center",color:customMessageColor,fontFamily:customMessageFont,fontSize:24*customMessageScale,flexShrink:1,paddingHorizontal:8}}>{customMessage}</Text> : null}{showAdhan ? <View style={styles.adhan}><Text style={styles.adhanText}>{adhanEmoji} {adhanText}</Text></View> : null}
+        <Animated.View style={{width:"100%",height:heroAvailableHeight,alignItems:"center",justifyContent:"center",transform:[{scale:beatAnim}]}}><LinearGradient colors={[cardA, cardB]} style={[styles.hero, { borderColor: cardBorder, width: `${Math.min(100,Math.max(1,Math.round(mainCardWidthScale*100)))}%`, alignSelf:"center", flexShrink:1, minHeight:100 }, { flex:0, height:heroAvailableHeight, paddingVertical:inset }]}>
+          {showPrayerLabel && <View style={[styles.prayerPill, badge, {height: unit * 42}]}>
+            <Text {...fit} style={[styles.pillText, centered, {fontSize: unit * 24}]}>{prayerLabelEmoji ? `${prayerLabelEmoji} ` : ""}{prayerLabelText}</Text>
+          </View>}
+          <Text {...fit} style={[styles.arabic, centered, {height: arabicRow, fontSize: arabicRow * .73, color: arabicColor, fontFamily: arabicFont}]}>{current.ar}</Text>
+          <Text {...fit} style={[styles.english, centered, {height: englishRow, fontSize: englishRow * .8, color: englishColor, fontFamily: englishFont}]}>{current.en}</Text>
+          <View style={[styles.ruleRow, {height: unit * 24, marginVertical: 0}]}>
+            <View style={styles.rule} /><Text {...fit} style={[styles.ruleIcon, {fontSize: unit * 16}]}>۞</Text><View style={styles.rule} />
+          </View>
+          <View style={[styles.timeRow, {height: timeRow, width:"98%", alignItems:"center"}]}>
+            <Text {...fit} style={[styles.prayerTime, {flexShrink:1, fontSize: timeFont, color:prayerTimeColor, fontFamily:prayerTimeFont}]}>{currentTime.main}</Text>
+            {!!currentTime.period && <Text {...fit} style={[styles.prayerPeriod, {fontSize: timeFont * .35, color:prayerTimeColor, fontFamily:prayerTimeFont}]}>{currentTime.period}</Text>}
+          </View>
+          {hasCountdown && <Text {...fit} style={[styles.countdown, centered, {height: countdownRow, color:countdownColor, fontSize: countdownRow * .72, fontFamily:countdownFont}]}>◉ {humanLeft(isImminent ? imminentSeconds : nextSeconds)}</Text>}
+          {!!customLogoUrl && <Image source={{uri:customLogoUrl}} style={{width:unit*70,height:unit*70,resizeMode:"contain"}} />}
+          {hasMessage && <Text {...fit} numberOfLines={4} style={[centered, {height: messageRow, color:customMessageColor, fontFamily:customMessageFont, fontSize:messageRow*.4}]}>{customMessage}</Text>}
+          {showAdhan && <View style={[styles.adhan, badge, {height:unit*38}]}>
+            <Text {...fit} style={[styles.adhanText, centered, {fontSize:unit*21}]}>{adhanEmoji} {adhanText}</Text>
+          </View>}
         </LinearGradient></Animated.View>
 
         <View style={[styles.miniRow,{height:miniBandHeight,flexShrink:0,alignItems:"stretch"}]}>
@@ -560,7 +595,7 @@ export default function MasjidDisplayPage({ locale, onBack }: Props) {
                 <Text style={styles.label}>{t("CONNECT THIS TABLET", "ربط هذا الجهاز")}</Text>
                 <View style={styles.pair}>
                   {qr ? <Image source={{ uri: qr }} style={styles.qr} /> : null}
-                  <View style={styles.pairCopy}><Text style={styles.codeLabel}>PAIRING CODE</Text><Text style={styles.code}>{device?.code || "------"}</Text><Text style={styles.pairHelp}>{t("Use Hassoun → Settings → Displays → Connect Display.", "استخدم حسّون ← الإعدادات ← الشاشات ← ربط شاشة.")}</Text><Text style={[styles.status, paired && styles.statusOn]}>{paired ? "● CONNECTED · LIVE" : "○ WAITING FOR APP"}</Text></View>
+                  <View style={styles.pairCopy}><Text style={styles.codeLabel}>PAIRING CODE</Text><Text style={styles.code}>{device?.code || "------"}</Text><Text style={styles.pairHelp}>{t("Use Hassoun → Settings → Displays → Connect Display.", "استخدم حسّون ← الإعدادات ← الشاشات ← ربط شاشة.")}</Text><Text style={[styles.status, paired && styles.statusOn]}>{offline ? t("Offline · retrying…", "غير متصل · إعادة المحاولة…") : paired ? "● PAIRED" : "○ WAITING FOR APP"}</Text></View>
                 </View>
                 <Pressable onPress={onBack} style={styles.exit}><Text style={styles.exitText}>{t("Exit tablet display", "الخروج من وضع الشاشة")}</Text></Pressable>
               </ScrollView>
@@ -585,7 +620,7 @@ const styles = StyleSheet.create({
   diamond: { color: CLASSIC.gold, fontSize: 13, marginHorizontal: 8 },
   prayerPill: { borderWidth: 1.5, borderColor: CLASSIC.gold, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 6, marginBottom: 18 },
   pillText: { color: CLASSIC.gold, fontSize: 14, fontWeight: "900", letterSpacing: 1.2 },
-  arabic: { color: CLASSIC.gold, fontWeight: "900", lineHeight: 88, textAlign: "center" },
+  arabic: { color: CLASSIC.gold, fontWeight: "900", textAlign: "center" },
   english: { color: "#f2eee8", fontWeight: "900", marginTop: 8 },
   ruleRow: { width: "68%", flexDirection: "row", alignItems: "center", marginVertical: 18 },
   rule: { flex: 1, height: 1, backgroundColor: CLASSIC.gold, opacity: .75 },
